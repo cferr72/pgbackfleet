@@ -1,0 +1,26 @@
+Feature,pgBackRest,Barman,WAL-G,check_pgbackrest,pgbackrest_exporter,pg_backup_auditor,Probavi,pgbackrest_auto,Crunchy PGO,Percona Operator,CloudNativePG,Rundeck,AWX,pgms,pgbackrest-tui,Databasus,Rubrik,Veeam,Commvault
+Multiple PostgreSQL hosts,Documented,Documented,Partial,Partial,Partial,Documented,Partial,Absent,Partial,Partial,Partial,Documented,Documented,Unknown,Absent,Documented,Documented,Documented,Documented
+Multiple stanza,Documented,Documented,Partial,Documented,Documented,Documented,Partial,Partial,Documented,Documented,Documented,Unknown,Unknown,Unknown,Absent,Partial,Unknown,Unknown,Unknown
+Multiple repositories,Documented,Partial,Documented,Tested,Partial,Partial,Partial,Partial,Documented,Documented,Documented,Unknown,Unknown,Unknown,Partial,Documented,Documented,Documented,Documented
+Local and remote execution,Documented,Documented,Documented,Partial,Partial,Partial,Documented,Partial,Documented,Documented,Documented,Documented,Documented,Unknown,Partial,Documented,Documented,Documented,Documented
+Full/differential/incremental,Documented,Partial,Partial,Documented,Documented,Partial,Partial,Documented,Partial,Partial,Partial,Unknown,Unknown,Unknown,Documented,Partial,Unknown,Partial,Partial
+Static scheduling,Absent,Documented,Absent,Absent,Absent,Absent,Partial,Documented,Documented,Documented,Documented,Documented,Documented,Unknown,Partial,Documented,Documented,Documented,Documented
+Dynamic scheduling,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Partial,Partial,Partial,Partial,Partial,Unknown,Absent,Partial,Partial,Partial,Partial
+Host-level concurrency,Partial,Partial,Partial,Absent,Absent,Absent,Partial,Absent,Partial,Partial,Partial,Partial,Partial,Unknown,Absent,Partial,Partial,Partial,Partial
+Repository-level concurrency,Partial,Partial,Partial,Absent,Absent,Absent,Partial,Absent,Partial,Partial,Partial,Partial,Unknown,Unknown,Absent,Unknown,Partial,Partial,Partial
+Shared network bandwidth constraints,Absent,Partial,Partial,Absent,Absent,Absent,Absent,Absent,Unknown,Unknown,Unknown,Unknown,Unknown,Unknown,Absent,Unknown,Partial,Partial,Partial
+Historical duration estimation,Absent,Partial,Absent,Partial,Partial,Partial,Documented,Absent,Absent,Absent,Absent,Partial,Partial,Unknown,Absent,Unknown,Partial,Partial,Partial
+Deadline-aware scheduling,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Partial,Partial,Partial,Partial,Partial,Unknown,Absent,Partial,Partial,Partial,Partial
+Backup policy compliance,Partial,Partial,Absent,Partial,Partial,Partial,Absent,Partial,Partial,Partial,Partial,Unknown,Unknown,Unknown,Partial,Partial,Documented,Documented,Documented
+Backup retries,Partial,Partial,Partial,Absent,Absent,Absent,Unknown,Partial,Partial,Partial,Partial,Documented,Documented,Unknown,Absent,Partial,Partial,Documented,Documented
+WAL continuity verification,Unknown,Documented,Partial,Tested,Partial,Documented,Partial,Partial,Partial,Partial,Partial,Unknown,Unknown,Unknown,Partial,Tested,Partial,Partial,Partial
+PITR coverage assessment,Partial,Documented,Partial,Partial,Partial,Documented,Documented,Partial,Documented,Documented,Documented,Unknown,Unknown,Unknown,Partial,Documented,Documented,Documented,Documented
+Timeline awareness,Documented,Documented,Partial,Tested,Unknown,Partial,Partial,Unknown,Partial,Partial,Partial,Unknown,Unknown,Unknown,Partial,Tested,Partial,Partial,Partial
+Log analysis,Partial,Partial,Absent,Partial,Absent,Absent,Partial,Partial,Partial,Partial,Partial,Partial,Partial,Unknown,Partial,Partial,Partial,Partial,Partial
+Persistent execution history,Documented,Documented,Partial,Absent,Partial,Partial,Documented,Partial,Documented,Documented,Documented,Documented,Documented,Unknown,Absent,Documented,Documented,Documented,Documented
+TUI,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Absent,Documented,Documented,Absent,Absent,Absent,Absent
+CLI,Documented,Documented,Documented,Tested,Documented,Documented,Documented,Documented,Documented,Documented,Documented,Documented,Documented,Documented,Partial,Partial,Partial,Documented,Documented
+Headless daemon,Partial,Documented,Partial,Absent,Partial,Absent,Absent,Absent,Documented,Documented,Documented,Documented,Documented,Unknown,Absent,Documented,Documented,Documented,Documented
+Audit capability,Partial,Partial,Absent,Partial,Absent,Documented,Documented,Partial,Partial,Partial,Partial,Documented,Documented,Unknown,Partial,Documented,Documented,Documented,Documented
+High availability,Partial,Partial,Partial,Absent,Absent,Absent,Unknown,Absent,Documented,Documented,Documented,Documented,Partial,Unknown,Absent,Documented,Documented,Documented,Documented
+Security model,Documented,Documented,Documented,Partial,Partial,Partial,Documented,Partial,Documented,Documented,Documented,Documented,Documented,Documented,Partial,Documented,Documented,Documented,Documented

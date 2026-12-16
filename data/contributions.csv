@@ -1,0 +1,22 @@
+rank,repository,issue_or_source_location,problem_and_proposed_contribution,effort_range_hours,complexity,maintainer_activity_and_acceptance_likelihood,effort_plain,professional_value
+1,pgstef/check_pgbackrest,tests/e2e/test_40_timeline.py; tests/e2e/test_45_diverged_timeline.py,Custom segment size/history-file ancestry regression fixtures,16-32,medium,Recent v2.5; medium-high,16-32h,Recovery/backup testing
+2,pgstef/check_pgbackrest,multi-repository archive tests,repo key gaps and per-repo missing-WAL tests,20-40,medium,Recent; medium-high,20-40h,Cross-version diagnostics
+3,woblerr/pgbackrest_exporter,backrest/backrest_wal_metrics.go,Clarify min/max status semantics and optional continuity-check metric,12-24,low-medium,Active; medium,12-24h,Observability correctness
+4,woblerr/pgbackrest_exporter,backrest/*_test.go,"Add pgBackRest 2.60.1 fixture for repo key, parent label and JSON drift",20-36,medium,Active; medium-high,20-36h,Release compatibility
+5,dlepikhova/pg_backup_auditor,src/adapters/pgbackrest; tests,"Add 2.60 JSON, multi-repo and encrypted metadata fixtures",24-48,medium,Experimental; medium,24-48h,Recovery audit
+6,dlepikhova/pg_backup_auditor,src/common/wal_archive_group.c; tests,"Property tests for WAL ordering, ancestry, custom segment sizes",32-60,high,Active but young; medium,32-60h,PostgreSQL internals
+7,probavi/probavi,adapters/postgres/physical.go; integration_test.go,Validate pgBackRest 2.60.1 restore drill evidence,24-48,medium,Pre-alpha; medium,24-48h,Restore assurance
+8,probavi/probavi,adapters/postgres tests/CI,Add PostgreSQL 19 verification matrix and regression fixtures,32-56,medium,Pre-alpha; medium,32-56h,Cross-version restore proof
+9,pgbackrest/pgbackrest,doc/xml/reference.xml scheduling/expire-auto,Clarify scheduler boundary and non-destructive orchestration example,8-16,low,Active; medium,8-16h,Backup safety docs
+10,pgbackrest/pgbackrest,test/ backup expiration tests,Prove expire-auto=n behavior for orchestrators and all configured repos,24-50,medium,Active; low-medium,24-50h,Destructive-operation safety
+11,pgbackrest/pgbackrest,doc examples for info JSON,Document per-repo backup ancestry and machine-readable field caveats,12-24,low-medium,Active; medium,12-24h,Adapter compatibility
+12,pgbackrest/pgbackrest,verify command documentation,Differentiate object integrity from recovery boot proof,8-20,low,Active; medium,8-20h,DR evidence quality
+13,CrunchyData/postgres-operator,PostgresCluster CRD and Chainsaw backup tests,Test/document schedule + shared repository resource contention boundaries,24-48,medium,Active; medium,24-48h,Operator operations
+14,percona/percona-postgresql-operator,docs/content/backups-schedule.md and e2e tests,Explain/reconcile user cron overlapping operator schedules,20-40,medium,Active; medium,20-40h,Operator safety
+15,cloudnative-pg/cloudnative-pg,api/v1/scheduledbackup_funcs.go and tests,"Document plugin schedule, retry and capacity ownership contracts",20-40,medium,Active; medium,20-40h,Backup plugin integration
+16,pgsty/pgsty,monitoring alert rules/templates,Alert on evidence freshness and separate unknown/stale from failed,16-32,low-medium,Active; medium-high,16-32h,Fleet operations
+17,prometheus-community/postgres_exporter,collector queries/docs/tests,Add archiver failure/freshness example with version caveats,12-24,low-medium,Active; medium,12-24h,PostgreSQL telemetry
+18,postgres/postgres,src/test/recovery/meson.build TAP tests,Contribute reproducible pg_basebackup/WAL race test after confirming specific upstream bug,40-100,high,Active; review-dependent,40-100h,Core PostgreSQL testing
+19,postgres/postgres,recovery test contribution docs,Explain TAP registration and branch test numbering/backpatch practice,12-24,medium,Review-dependent,12-24h,Core test infrastructure
+20,pgBackRest/check_pgbackrest docs,synthetic deployment example,Demonstrate named shared resource groups and archive headroom without claiming a scheduler,16-32,low-medium,Maintainer appetite unknown,16-32h,Operational expertise
+21,databasus/databasus,https://github.com/databasus/databasus/issues/967,"Improve physical restore-verification disk-budget estimate; add peak-space regression fixture and clearer preflight/abort evidence. This is an observed adjacent resource-estimation defect, not proof of pgBackFleet demand.",24-48,medium,Issue open at 2026-12-16 snapshot; maintainer response/acceptance not established,24-48h,Backup verification and resource estimation

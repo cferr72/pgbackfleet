@@ -1,0 +1,93 @@
+[
+  {
+    "name": "demo",
+    "repo": [
+      {
+        "cipher": "none",
+        "key": 1,
+        "status": {
+          "code": 0,
+          "message": "ok"
+        }
+      },
+      {
+        "cipher": "none",
+        "key": 2,
+        "status": {
+          "code": 0,
+          "message": "ok"
+        }
+      }
+    ],
+    "backup": [
+      {
+        "type": "full",
+        "label": "20261216-142615F",
+        "timestamp": {
+          "start": 1797431175,
+          "stop": 1797431187
+        },
+        "prior": null,
+        "info": {
+          "delta": 24330232,
+          "repository": {
+            "delta": 3135897,
+            "size": 3135897
+          },
+          "size": 24330232
+        }
+      },
+      {
+        "type": "diff",
+        "label": "20261216-142615F_20261216-142627D",
+        "timestamp": {
+          "start": 1797431187,
+          "stop": 1797431190
+        },
+        "prior": "20261216-142615F",
+        "info": {
+          "delta": 1351940,
+          "repository": {
+            "delta": 244107,
+            "size": 3163166
+          },
+          "size": 24412152
+        }
+      },
+      {
+        "type": "incr",
+        "label": "20261216-142615F_20261216-142630I",
+        "timestamp": {
+          "start": 1797431190,
+          "stop": 1797431192
+        },
+        "prior": "20261216-142615F_20261216-142627D",
+        "info": {
+          "delta": 8452,
+          "repository": {
+            "delta": 403,
+            "size": 3163165
+          },
+          "size": 24412152
+        }
+      },
+      {
+        "type": "full",
+        "label": "20261216-142632F",
+        "timestamp": {
+          "start": 1797431192,
+          "stop": 1797431196
+        },
+        "prior": null,
+        "info": {
+          "delta": 24412152,
+          "repository": {
+            "delta": 3163165,
+            "size": 3163165
+          },
+          "size": 24412152
+        }
+      }
+    ]
+  }
+]

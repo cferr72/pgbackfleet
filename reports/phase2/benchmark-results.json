@@ -1,0 +1,1255 @@
+{
+  "metadata": {
+    "captured_on": "2026-12-16",
+    "toolchain": "go version go1.23.12 linux/amd64",
+    "host": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "seed_start": 20261216,
+    "seed_count": 30,
+    "notes": [
+      "All workloads/durations/capacities are synthetic.",
+      "Planning latency includes independent validation.",
+      "Resource violation values count over-capacity event points, not unique jobs.",
+      "Runtime variation is applied after planning; it is not future recommendation input.",
+      "B/op is cumulative allocation, not peak resident memory."
+    ]
+  },
+  "single_seed_algorithm_comparison": {
+    "50_clusters": {
+      "scenario": "medium",
+      "seed": 20261216,
+      "horizon_ns": 604800000000000,
+      "results": [
+        {
+          "algorithm": "cron",
+          "metrics": {
+            "required_jobs": 150,
+            "scheduled_jobs": 150,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-13T03:30:00Z",
+            "peak_concurrency": 150,
+            "resource_violations": 1769,
+            "external_conflicts": 59,
+            "fleet_utilization": 6.919642857142857,
+            "starvation_count": 0,
+            "planning_latency_ns": 1778006
+          }
+        },
+        {
+          "algorithm": "staggered-cron",
+          "metrics": {
+            "required_jobs": 150,
+            "scheduled_jobs": 150,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-17T14:23:00Z",
+            "peak_concurrency": 6,
+            "resource_violations": 272,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.2194058583723388,
+            "starvation_count": 125,
+            "planning_latency_ns": 1757414
+          }
+        },
+        {
+          "algorithm": "fifo",
+          "metrics": {
+            "required_jobs": 150,
+            "scheduled_jobs": 150,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-15T17:25:00Z",
+            "peak_concurrency": 3,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.37022292993630573,
+            "starvation_count": 120,
+            "planning_latency_ns": 42148214
+          }
+        },
+        {
+          "algorithm": "edf",
+          "metrics": {
+            "required_jobs": 150,
+            "scheduled_jobs": 150,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-15T17:13:00Z",
+            "peak_concurrency": 3,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.3713582928699208,
+            "starvation_count": 120,
+            "planning_latency_ns": 40835583
+          }
+        },
+        {
+          "algorithm": "least-slack",
+          "metrics": {
+            "required_jobs": 150,
+            "scheduled_jobs": 150,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-15T16:43:00Z",
+            "peak_concurrency": 3,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.37422740149369044,
+            "starvation_count": 126,
+            "planning_latency_ns": 44456481
+          }
+        },
+        {
+          "algorithm": "weighted",
+          "metrics": {
+            "required_jobs": 150,
+            "scheduled_jobs": 150,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-15T16:43:00Z",
+            "peak_concurrency": 3,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.37422740149369044,
+            "starvation_count": 126,
+            "planning_latency_ns": 44212818
+          }
+        }
+      ]
+    },
+    "250_clusters": {
+      "scenario": "enterprise",
+      "seed": 20261216,
+      "horizon_ns": 604800000000000,
+      "results": [
+        {
+          "algorithm": "cron",
+          "metrics": {
+            "required_jobs": 2500,
+            "scheduled_jobs": 2500,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-13T03:41:00Z",
+            "peak_concurrency": 2500,
+            "resource_violations": 33176,
+            "external_conflicts": 336,
+            "fleet_utilization": 18.327394419306184,
+            "starvation_count": 0,
+            "planning_latency_ns": 34678273
+          }
+        },
+        {
+          "algorithm": "staggered-cron",
+          "metrics": {
+            "required_jobs": 2500,
+            "scheduled_jobs": 2500,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-17T15:57:00Z",
+            "peak_concurrency": 42,
+            "resource_violations": 8276,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.6030004714406233,
+            "starvation_count": 2207,
+            "planning_latency_ns": 28660681
+          }
+        },
+        {
+          "algorithm": "fifo",
+          "metrics": {
+            "required_jobs": 2500,
+            "scheduled_jobs": 2460,
+            "unscheduled_jobs": 40,
+            "deadline_violations": 40,
+            "weighted_deadline_violations": 3600,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-17T13:13:00Z",
+            "peak_concurrency": 37,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.6084426980009157,
+            "starvation_count": 2179,
+            "planning_latency_ns": 28853200
+          }
+        },
+        {
+          "algorithm": "edf",
+          "metrics": {
+            "required_jobs": 2500,
+            "scheduled_jobs": 2500,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-17T21:16:00Z",
+            "peak_concurrency": 37,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.575661479060072,
+            "starvation_count": 2337,
+            "planning_latency_ns": 30097323
+          }
+        },
+        {
+          "algorithm": "least-slack",
+          "metrics": {
+            "required_jobs": 2500,
+            "scheduled_jobs": 2500,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-17T16:57:00Z",
+            "peak_concurrency": 39,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.5976618218484089,
+            "starvation_count": 2359,
+            "planning_latency_ns": 32735548
+          }
+        },
+        {
+          "algorithm": "weighted",
+          "metrics": {
+            "required_jobs": 2500,
+            "scheduled_jobs": 2500,
+            "unscheduled_jobs": 0,
+            "deadline_violations": 0,
+            "weighted_deadline_violations": 0,
+            "maximum_lateness_ns": 0,
+            "total_lateness_ns": 0,
+            "completion": "2026-12-17T16:57:00Z",
+            "peak_concurrency": 39,
+            "resource_violations": 0,
+            "external_conflicts": 0,
+            "fleet_utilization": 0.5976618218484089,
+            "starvation_count": 2359,
+            "planning_latency_ns": 28899765
+          }
+        }
+      ]
+    }
+  },
+  "thirty_seed_simulations": {
+    "small": [
+      {
+        "scenario": "small",
+        "clusters": 5,
+        "jobs": 5,
+        "seeds": 30,
+        "runtime_error_percent": 25,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "cron",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 34718,
+              "p90_planning_latency_ns": 43988,
+              "worst_planning_latency_ns": 57058,
+              "median_resource_violations": 11,
+              "p90_resource_violations": 11,
+              "worst_resource_violations": 11,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.267211275301206,
+              "p90_fleet_utilization": 0.29378694982554104,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "staggered-cron",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 34994,
+              "p90_planning_latency_ns": 63747,
+              "worst_planning_latency_ns": 340586,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.05526347997707329,
+              "p90_fleet_utilization": 0.06312396639732502,
+              "maximum_starvation": 1
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "fifo",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 42276,
+              "p90_planning_latency_ns": 64194,
+              "worst_planning_latency_ns": 68283,
+              "median_resource_violations": 2,
+              "p90_resource_violations": 6,
+              "worst_resource_violations": 8,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.23673640044869956,
+              "p90_fleet_utilization": 0.28043854831945103,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 19,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 43281,
+              "p90_planning_latency_ns": 57276,
+              "worst_planning_latency_ns": 141372,
+              "median_resource_violations": 2,
+              "p90_resource_violations": 6,
+              "worst_resource_violations": 8,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.23344474563059453,
+              "p90_fleet_utilization": 0.28443415937109384,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 19,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "least-slack",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 41898,
+              "p90_planning_latency_ns": 49763,
+              "worst_planning_latency_ns": 57668,
+              "median_resource_violations": 2,
+              "p90_resource_violations": 4,
+              "worst_resource_violations": 8,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.23344474563059453,
+              "p90_fleet_utilization": 0.2752956978940611,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 22,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "weighted",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 42667,
+              "p90_planning_latency_ns": 48324,
+              "worst_planning_latency_ns": 94590,
+              "median_resource_violations": 2,
+              "p90_resource_violations": 4,
+              "worst_resource_violations": 8,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.23344474563059453,
+              "p90_fleet_utilization": 0.2752956978940611,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 22,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      }
+    ],
+    "medium": [
+      {
+        "scenario": "medium",
+        "clusters": 50,
+        "jobs": 150,
+        "seeds": 30,
+        "runtime_error_percent": 0,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "cron",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 1011590,
+              "p90_planning_latency_ns": 1433041,
+              "worst_planning_latency_ns": 3383856,
+              "median_resource_violations": 1769,
+              "p90_resource_violations": 1769,
+              "worst_resource_violations": 1769,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 6.919642857142857,
+              "p90_fleet_utilization": 7.138349514563107,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "staggered-cron",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 761205,
+              "p90_planning_latency_ns": 934688,
+              "worst_planning_latency_ns": 1223892,
+              "median_resource_violations": 258,
+              "p90_resource_violations": 282,
+              "worst_resource_violations": 291,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.21849485938917448,
+              "p90_fleet_utilization": 0.22747849705749207,
+              "maximum_starvation": 125
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "fifo",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 41775982,
+              "p90_planning_latency_ns": 47832541,
+              "worst_planning_latency_ns": 64402203,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.371667098110277,
+              "p90_fleet_utilization": 0.3737987012987013,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 42758230,
+              "p90_planning_latency_ns": 52051322,
+              "worst_planning_latency_ns": 55272281,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37030974565600605,
+              "p90_fleet_utilization": 0.37354023863924857,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "least-slack",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 41863933,
+              "p90_planning_latency_ns": 44947931,
+              "worst_planning_latency_ns": 50344787,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3723670690983817,
+              "p90_fleet_utilization": 0.37323594949244865,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "weighted",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 40702524,
+              "p90_planning_latency_ns": 48342572,
+              "worst_planning_latency_ns": 52167117,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3723670690983817,
+              "p90_fleet_utilization": 0.37323594949244865,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      },
+      {
+        "scenario": "medium",
+        "clusters": 50,
+        "jobs": 150,
+        "seeds": 30,
+        "runtime_error_percent": 25,
+        "shared_slowdown_percent": 10,
+        "results": [
+          {
+            "algorithm": "cron",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 863469,
+              "p90_planning_latency_ns": 1136703,
+              "worst_planning_latency_ns": 1535972,
+              "median_resource_violations": 1769,
+              "p90_resource_violations": 1769,
+              "worst_resource_violations": 1769,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 6.43368694258785,
+              "p90_fleet_utilization": 6.7851076842548625,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "staggered-cron",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 800215,
+              "p90_planning_latency_ns": 1059135,
+              "worst_planning_latency_ns": 1245930,
+              "median_resource_violations": 281,
+              "p90_resource_violations": 394,
+              "worst_resource_violations": 590,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.22516377944800653,
+              "p90_fleet_utilization": 0.2979681292472579,
+              "maximum_starvation": 125
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "fifo",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 42590279,
+              "p90_planning_latency_ns": 49862942,
+              "worst_planning_latency_ns": 57094443,
+              "median_resource_violations": 128,
+              "p90_resource_violations": 339,
+              "worst_resource_violations": 467,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3750152584487999,
+              "p90_fleet_utilization": 0.5067108809736608,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 41713783,
+              "p90_planning_latency_ns": 48611211,
+              "worst_planning_latency_ns": 58032635,
+              "median_resource_violations": 133,
+              "p90_resource_violations": 349,
+              "worst_resource_violations": 474,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37359433420427757,
+              "p90_fleet_utilization": 0.5036471778721626,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "least-slack",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 41049459,
+              "p90_planning_latency_ns": 48417979,
+              "worst_planning_latency_ns": 52634268,
+              "median_resource_violations": 135,
+              "p90_resource_violations": 341,
+              "worst_resource_violations": 494,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37610803497726925,
+              "p90_fleet_utilization": 0.5160914303259598,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "weighted",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 41570471,
+              "p90_planning_latency_ns": 45281491,
+              "worst_planning_latency_ns": 58783847,
+              "median_resource_violations": 135,
+              "p90_resource_violations": 341,
+              "worst_resource_violations": 494,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37610803497726925,
+              "p90_fleet_utilization": 0.5160914303259598,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      },
+      {
+        "scenario": "medium",
+        "clusters": 50,
+        "jobs": 150,
+        "seeds": 30,
+        "runtime_error_percent": 50,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "cron",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 992812,
+              "p90_planning_latency_ns": 1429077,
+              "worst_planning_latency_ns": 1731626,
+              "median_resource_violations": 1769,
+              "p90_resource_violations": 1769,
+              "worst_resource_violations": 1769,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 5.699747639923555,
+              "p90_fleet_utilization": 6.092472925687786,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "staggered-cron",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 690858,
+              "p90_planning_latency_ns": 940552,
+              "worst_planning_latency_ns": 1040137,
+              "median_resource_violations": 248,
+              "p90_resource_violations": 285,
+              "worst_resource_violations": 302,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.21787935419538193,
+              "p90_fleet_utilization": 0.22911692936234399,
+              "maximum_starvation": 125
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "fifo",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 43166427,
+              "p90_planning_latency_ns": 50343682,
+              "worst_planning_latency_ns": 60949990,
+              "median_resource_violations": 124,
+              "p90_resource_violations": 148,
+              "worst_resource_violations": 159,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37102280756198236,
+              "p90_fleet_utilization": 0.38349869035657935,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 44187069,
+              "p90_planning_latency_ns": 49821259,
+              "worst_planning_latency_ns": 52783408,
+              "median_resource_violations": 132,
+              "p90_resource_violations": 152,
+              "worst_resource_violations": 159,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3695413277474548,
+              "p90_fleet_utilization": 0.38283372920900743,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "least-slack",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 42844693,
+              "p90_planning_latency_ns": 47071203,
+              "worst_planning_latency_ns": 49930289,
+              "median_resource_violations": 129,
+              "p90_resource_violations": 162,
+              "worst_resource_violations": 167,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3728487127567257,
+              "p90_fleet_utilization": 0.3841584295714398,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "weighted",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 44181486,
+              "p90_planning_latency_ns": 52702832,
+              "worst_planning_latency_ns": 74152659,
+              "median_resource_violations": 129,
+              "p90_resource_violations": 162,
+              "worst_resource_violations": 167,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3728487127567257,
+              "p90_fleet_utilization": 0.3841584295714398,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      },
+      {
+        "scenario": "medium",
+        "clusters": 50,
+        "jobs": 150,
+        "seeds": 30,
+        "runtime_error_percent": 100,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "cron",
+            "duration_error_percent": 100,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 966219,
+              "p90_planning_latency_ns": 1212416,
+              "worst_planning_latency_ns": 1494619,
+              "median_resource_violations": 1769,
+              "p90_resource_violations": 1769,
+              "worst_resource_violations": 1769,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 4.629127786424212,
+              "p90_fleet_utilization": 5.205074180435109,
+              "maximum_starvation": 0
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "staggered-cron",
+            "duration_error_percent": 100,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 789478,
+              "p90_planning_latency_ns": 1048002,
+              "worst_planning_latency_ns": 1125252,
+              "median_resource_violations": 253,
+              "p90_resource_violations": 287,
+              "worst_resource_violations": 312,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.21997072041879692,
+              "p90_fleet_utilization": 0.23218258732399563,
+              "maximum_starvation": 125
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "fifo",
+            "duration_error_percent": 100,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 51116960,
+              "p90_planning_latency_ns": 57854277,
+              "worst_planning_latency_ns": 62144379,
+              "median_resource_violations": 147,
+              "p90_resource_violations": 175,
+              "worst_resource_violations": 193,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3703880961976453,
+              "p90_fleet_utilization": 0.3926182256067831,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 100,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 56515800,
+              "p90_planning_latency_ns": 66212137,
+              "worst_planning_latency_ns": 76625412,
+              "median_resource_violations": 160,
+              "p90_resource_violations": 189,
+              "worst_resource_violations": 193,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.36783982575482127,
+              "p90_fleet_utilization": 0.39194098621130835,
+              "maximum_starvation": 123
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "least-slack",
+            "duration_error_percent": 100,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 52822578,
+              "p90_planning_latency_ns": 59050973,
+              "worst_planning_latency_ns": 74518678,
+              "median_resource_violations": 152,
+              "p90_resource_violations": 175,
+              "worst_resource_violations": 228,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37419301961204465,
+              "p90_fleet_utilization": 0.39537124836044446,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          },
+          {
+            "algorithm": "weighted",
+            "duration_error_percent": 100,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 65828984,
+              "p90_planning_latency_ns": 77686448,
+              "worst_planning_latency_ns": 100759676,
+              "median_resource_violations": 152,
+              "p90_resource_violations": 175,
+              "worst_resource_violations": 228,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.37419301961204465,
+              "p90_fleet_utilization": 0.39537124836044446,
+              "maximum_starvation": 129
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      }
+    ],
+    "enterprise": [
+      {
+        "scenario": "enterprise",
+        "clusters": 250,
+        "jobs": 2500,
+        "seeds": 30,
+        "runtime_error_percent": 0,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 23084450,
+              "p90_planning_latency_ns": 25163076,
+              "worst_planning_latency_ns": 29440122,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.5645879797416598,
+              "p90_fleet_utilization": 0.5765715586220114,
+              "maximum_starvation": 2347
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      },
+      {
+        "scenario": "enterprise",
+        "clusters": 250,
+        "jobs": 2500,
+        "seeds": 30,
+        "runtime_error_percent": 50,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 50,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 0,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 22859895,
+              "p90_planning_latency_ns": 25872208,
+              "worst_planning_latency_ns": 29850701,
+              "median_resource_violations": 1570,
+              "p90_resource_violations": 1652,
+              "worst_resource_violations": 1738,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.5643451807933093,
+              "p90_fleet_utilization": 0.5766269909916137,
+              "maximum_starvation": 2347
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      }
+    ],
+    "stress": [
+      {
+        "scenario": "stress",
+        "clusters": 1000,
+        "jobs": 10000,
+        "seeds": 30,
+        "runtime_error_percent": 0,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 0,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 2,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 107154716,
+              "p90_planning_latency_ns": 116320816,
+              "worst_planning_latency_ns": 143471884,
+              "median_resource_violations": 0,
+              "p90_resource_violations": 0,
+              "worst_resource_violations": 0,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3492994332493703,
+              "p90_fleet_utilization": 0.3538125980078987,
+              "maximum_starvation": 9364
+            },
+            "seeds_with_resource_violations": 0,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      },
+      {
+        "scenario": "stress",
+        "clusters": 1000,
+        "jobs": 10000,
+        "seeds": 30,
+        "runtime_error_percent": 25,
+        "shared_slowdown_percent": 0,
+        "results": [
+          {
+            "algorithm": "edf",
+            "duration_error_percent": 25,
+            "summary": {
+              "seeds": 30,
+              "median_deadline_violations": 0,
+              "p90_deadline_violations": 0,
+              "worst_deadline_violations": 2,
+              "median_unscheduled": 0,
+              "median_planning_latency_ns": 107703731,
+              "p90_planning_latency_ns": 115565277,
+              "worst_planning_latency_ns": 133144879,
+              "median_resource_violations": 6204,
+              "p90_resource_violations": 6305,
+              "worst_resource_violations": 6366,
+              "median_weighted_deadline_violations": 0,
+              "median_maximum_lateness_ns": 0,
+              "worst_maximum_lateness_ns": 0,
+              "median_fleet_utilization": 0.3499981859558208,
+              "p90_fleet_utilization": 0.3546829288227664,
+              "maximum_starvation": 9364
+            },
+            "seeds_with_resource_violations": 30,
+            "total_seeds": 30
+          }
+        ],
+        "seed_start": 20261216
+      }
+    ]
+  },
+  "benchmarks": {
+    "stress_10k_jobs": {
+      "command": "go test ./internal/scheduler -run ^$ -bench BenchmarkScheduleStress10k -benchtime=1x -benchmem",
+      "iterations": 1,
+      "goos": "linux",
+      "goarch": "amd64",
+      "cpu": "Intel Core i7-1185G7 @ 3.00GHz",
+      "ns_per_op": 135109392,
+      "bytes_allocated_per_op": 81004408,
+      "allocations_per_op": 183305
+    },
+    "medium_150_jobs": {
+      "command": "go test ./internal/scheduler -run ^$ -bench BenchmarkScheduleMedium -benchtime=3x -benchmem",
+      "iterations": 3,
+      "ns_per_op": 46107415,
+      "bytes_allocated_per_op": 31455560,
+      "allocations_per_op": 159044
+    }
+  },
+  "independent_validator": {
+    "50_clusters": "pass, 0 violations",
+    "250_clusters": "pass, 0 violations",
+    "10000_jobs": "pass, 0 violations"
+  },
+  "reproduction_commands": [
+    "go test ./...",
+    "go test -race ./...",
+    "go vet ./...",
+    "go build ./...",
+    "go test ./internal/scheduler -run ^$ -fuzz FuzzEstimateDuration -fuzztime=2s",
+    "go test ./internal/scheduler -run ^$ -bench BenchmarkScheduleMedium -benchtime=3x -benchmem",
+    "go test ./internal/scheduler -run ^$ -bench BenchmarkScheduleStress10k -benchtime=1x -benchmem",
+    "go run ./cmd/pgbackfleet schedule compare --scenario medium --horizon 7d --seed 20261216",
+    "go run ./cmd/pgbackfleet schedule validate --scenario enterprise --horizon 7d --algorithm edf --json",
+    "go run ./cmd/pgbackfleet simulate --scenario stress --horizon 7d --seeds 30 --error-percent 25 --algorithm edf --json"
+  ]
+}

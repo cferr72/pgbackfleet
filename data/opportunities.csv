@@ -1,0 +1,11 @@
+rank,candidate,score_100,verdict,demand_evidence,differentiation,evidence_quality,mvp_hours,annual_hours
+1,Resource-aware cross-host pgBackRest scheduler,70.5,CONDITIONAL GO,"pgBackRest docs explicitly delegate scheduling; demand not measured","Shared host/repo/storage/network constraints plus explanation","Direct gap; inferred buyer demand",430-700,300-600
+2,Backup policy evidence aggregator,69.5,GO integration first,"Existing checker/exporter complementary","Single normalized timeline across inventory, policy, scheduled work","Tool capabilities verified; adoption inferred",250-450,180-360
+3,Synthetic scheduler simulator,68,GO experimental research,"No buyer demand measured","Public reproducible scheduling datasets for DBA workload","Hypothesis only",100-180,40-100
+4,External job reconciliation,66.5,CONDITIONAL,"Unmodified cron may bypass controller","Detect ambiguous/external pgBackRest activity","Safety need inferred",350-600,300-550
+5,PITR evidence integration,65,GO contribution/integration,"Recovery need documented; projects exist","Use chain + observed continuity + exact restore proof","Native requirements verified; duplicate scope strong",200-400,160-320
+6,Capacity forecast,63,CONDITIONAL,"Fleet capacity planning common but no interviews","Backup type/duration/repository growth joins","Hypothesis",220-380,180-300
+7,Multi-repository policy drift,62,CONTRIBUTE,"pgBackRest multi-repo behavior complex","Policy state comparison per repo/stanza","Docs + implementation detail",160-300,100-220
+8,pgUpgradeGuard workload regressions,61,CONDITIONAL,"Upgrades risk enterprise workload","PG compatibility + plan/workload delta","Native pg_upgrade and tools counterexample",300-550,220-420
+9,pgAccessDiff,59.5,EXPERIMENT,"Privilege drift concerns inferred","Effective SET ROLE and DDL before/after","Semantics verified; no demand sample",400-700,240-450
+10,pgBehaviorLab,57,UPSTREAM,"Test learning need community evidence","Runnable behavior records across versions","Native test framework counterexample",180-320,120-240

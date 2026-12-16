@@ -1,0 +1,21 @@
+$ pgbackfleet history import --config testdata/fleets/phase3-demo.yaml --target demo-main --file testdata/fixtures/pgbackrest-2.60.1-info-all.json --observed-at 2026-12-16T18:00:00Z --database /tmp/pgbf-history.db
+Imported observations=3 backups=4 warnings=0 duplicate=false
+$ pgbackfleet history list --database /tmp/pgbf-history.db --fleet lab-fleet
+cluster01 repo-east full 20261216-142615F 12s 2026-12-16T18:00:00Z observed_metadata
+cluster01 repo-west full 20261216-142632F 4s 2026-12-16T18:00:00Z observed_metadata
+cluster01 repo-east diff 20261216-142615F_20261216-142627D 3s 2026-12-16T18:00:00Z observed_metadata
+cluster01 repo-east incr 20261216-142615F_20261216-142630I 2s 2026-12-16T18:00:00Z observed_metadata
+$ pgbackfleet estimate --database /tmp/pgbf-history.db --fleet lab-fleet --cluster cluster01 --repository repo-east --type full --json
+{"duration_ns":12000000000,"planning_duration_ns":12000000000,"method":"p90","observations":1,"evidence_quality":"low","p75_ns":12000000000,"p90_ns":12000000000}
+$ pgbackfleet history check --database /tmp/pgbf-history.db
+SQLite integrity_check: ok
+$ pgbackfleet simulate adaptive --scenario medium --runtime-error 25 --seeds 30 --seed 20261216
+ADVISORY SIMULATION — NO JOBS EXECUTED
+Scenario: medium | clusters: 50 | jobs: 150 | seeds: 30 from 20261216 | runtime error: ±25%
+cron-unconstrained   missed p50/p90=0/0 scheduler violations=1769 external/infrastructure=67 wait=0s util=6.8% replans=0 churn=0 planning=1ms
+cron-admitted        missed p50/p90=0/0 scheduler violations=0 external/infrastructure=0 wait=4809h26m7s util=6.8% replans=0 churn=0 planning=1ms
+staggered-admitted   missed p50/p90=0/0 scheduler violations=0 external/infrastructure=0 wait=6723h31m45s util=6.8% replans=0 churn=0 planning=1ms
+buffered-edf         missed p50/p90=0/0 scheduler violations=0 external/infrastructure=0 wait=5837h43m45s util=6.8% replans=0 churn=0 planning=45ms
+edf-unconstrained    missed p50/p90=0/0 scheduler violations=116 external/infrastructure=0 wait=0s util=6.8% replans=0 churn=0 planning=44ms
+edf-admitted         missed p50/p90=0/0 scheduler violations=0 external/infrastructure=0 wait=4739h2m3s util=6.8% replans=0 churn=0 planning=46ms
+adaptive-edf         missed p50/p90=0/0 scheduler violations=0 external/infrastructure=0 wait=4709h2m48s util=6.8% replans=12 churn=1684 planning=553ms

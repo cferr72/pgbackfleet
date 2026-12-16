@@ -1,0 +1,9 @@
+# pgBackRest adapter boundaries
+
+The adapter owns version/capability negotiation, safe argv construction, explicit `--config`, stanza and repository selection, JSON parsing, stderr/log capture and a typed result. It does not reimplement repository format or backup chains. Pin supported output fixtures for pgBackRest 2.55+ through current 2.60.1, and fail closed on unknown JSON/schema; test future version with fixtures and explicit unsupported fields.
+
+Observe: `--version`, bounded `info --output=json`, local process/lock read, supported exporter/check integrations. Avoid `check` in strict read-only mode because it can initiate WAL activity/restore point; do not invoke verify or archive pushes without separate authorization. Recommend uses only normalized observed snapshots. Orchestrate: explicitly select `--repo`, `--type`, fixed config path and `--expire-auto=n`; never allow config-provided arbitrary command options. Check `--dry-run` support only if command documents it; do not assume.
+
+Record source host, executable version, command class (not secret-bearing argv), exit status, start/end, stdout/stderr hashes or safe excerpts, exec-id if available, snapshot freshness, repository and stanza. Redact secrets before persistence; prefer fixed config paths and secret files outside the agent. Handle pgBackRest log exec IDs and multi-process IDs only as correlation fields, not globally unique IDs.
+
+Topology must follow pgBackRest's configured pg1-host/repository-host remote protocol: default command executes where config, pgBackRest binary and filesystem permissions are valid, commonly as postgres on the DB host or a dedicated repo host. Inventory the actual topology; do not assume SSH to DB node is always correct. Avoid nested SSH or executing user-supplied command strings.

@@ -1,0 +1,272 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"pgbackfleet/internal/app"
+	"pgbackfleet/internal/scheduler"
+	"strings"
+	"testing"
+	"time"
+)
+
+func commandFiles(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	out, e := os.CreateTemp(t.TempDir(), "out")
+	if e != nil {
+		t.Fatal(e)
+	}
+	err, e := os.CreateTemp(t.TempDir(), "err")
+	if e != nil {
+		t.Fatal(e)
+	}
+	return out, err
+}
+func TestVersionAndFixtureStatusJSON(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"version"}, out, err); code != 0 {
+		t.Fatalf("version exit %d", code)
+	}
+	out.Seek(0, 0)
+	buf, _ := os.ReadFile(out.Name())
+	if strings.TrimSpace(string(buf)) != "0.4.0-dev" {
+		t.Fatalf("version output %q", buf)
+	}
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "fleet.yaml")
+	content := `schema_version: 1
+fleet: {id: fleet}
+sites: [{id: site}]
+hosts: [{id: host, site_id: site}]
+clusters: [{id: cluster, host_id: host, system_id: "7719908104412958852", criticality: critical}]
+targets:
+ - id: target
+   execution_host: host
+   cluster_id: cluster
+   stanza: demo
+   config_path: /synthetic/pgbackrest.conf
+   policy: critical
+   repositories: [{id: east, pgbackrest_index: 1}]
+policies:
+ critical: {full_max_age: 999999h, latest_backup_max_age: 999999h, required_repositories: [east], criticality: critical, full_satisfies_latest: true}
+`
+	if e := os.WriteFile(cfg, []byte(content), 0600); e != nil {
+		t.Fatal(e)
+	}
+	fixture := "../../testdata/fixtures/pgbackrest-2.60.1-info-all.json"
+	out, err = commandFiles(t)
+	if code := run([]string{"status", "--config", cfg, "--fixture", fixture, "--json"}, out, err); code != 0 {
+		t.Fatalf("status exit %d: %s", code, readFile(t, err.Name()))
+	}
+	out.Seek(0, 0)
+	var report app.Report
+	if e := json.NewDecoder(out).Decode(&report); e != nil {
+		t.Fatal(e)
+	}
+	if len(report.Targets) != 1 || report.Targets[0].State != "PASS" {
+		t.Fatalf("unexpected status report: %+v", report.Targets)
+	}
+}
+
+func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"version"}, out, err); code != 0 {
+		t.Fatal(code)
+	}
+	out.Seek(0, 0)
+	legacy, _ := os.ReadFile(out.Name())
+	if strings.TrimSpace(string(legacy)) != "0.4.0-dev" {
+		t.Fatalf("legacy output changed: %s", legacy)
+	}
+	out, err = commandFiles(t)
+	compatOut, compatErr := commandFiles(t)
+	if code := run([]string{"version", "--compat"}, compatOut, compatErr); code != 0 {
+		t.Fatal(code)
+	}
+	compatOut.Seek(0, 0)
+	compat, _ := os.ReadFile(compatOut.Name())
+	if strings.TrimSpace(string(compat)) != "0.1.0-phase1" {
+		t.Fatalf("compatibility version: %s", compat)
+	}
+	out, err = commandFiles(t)
+	if code := run([]string{"version", "--details"}, out, err); code != 0 {
+		t.Fatal(code)
+	}
+	out.Seek(0, 0)
+	var details map[string]any
+	if e := json.NewDecoder(out).Decode(&details); e != nil {
+		t.Fatal(e)
+	}
+	if details["implemented_phase"] != float64(4) {
+		t.Fatalf("phase details: %v", details)
+	}
+}
+
+func TestHistoryImportEstimateAndCheckCLI(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "history.db")
+	base := []string{"history", "import", "--database", db, "--config", "../../docs/examples/pgbackfleet.example.yaml", "--target", "demo-main", "--file", "../../testdata/fixtures/default.json", "--observed-at", "2026-12-16T15:00:00Z"}
+	out, err := commandFiles(t)
+	if code := run(base, out, err); code != 0 {
+		t.Fatalf("import: %s", readFile(t, err.Name()))
+	}
+	out, err = commandFiles(t)
+	if code := run([]string{"history", "list", "--database", db, "--cluster", "cluster01", "--repository", "repo-east", "--json"}, out, err); code != 0 {
+		t.Fatalf("list: %s", readFile(t, err.Name()))
+	}
+	out.Seek(0, 0)
+	var rows []map[string]any
+	if e := json.NewDecoder(out).Decode(&rows); e != nil {
+		t.Fatal(e)
+	}
+	if len(rows) == 0 {
+		t.Fatal("history list empty")
+	}
+	out, err = commandFiles(t)
+	if code := run([]string{"estimate", "--database", db, "--fleet", "lab-fleet", "--cluster", "cluster01", "--repository", "repo-east", "--type", "full", "--json"}, out, err); code != 0 {
+		t.Fatalf("estimate: %s", readFile(t, err.Name()))
+	}
+	out.Seek(0, 0)
+	var estimate map[string]any
+	if e := json.NewDecoder(out).Decode(&estimate); e != nil {
+		t.Fatal(e)
+	}
+	if estimate["evidence_quality"] == "none" {
+		t.Fatalf("imported data not used: %v", estimate)
+	}
+	out, err = commandFiles(t)
+	if code := run([]string{"history", "check", "--database", db}, out, err); code != 0 {
+		t.Fatalf("integrity check: %s", readFile(t, err.Name()))
+	}
+}
+
+func TestAdaptiveUnconstrainedCronMeasuresRuntimeConflicts(t *testing.T) {
+	s, e := loadScenario("medium", 20261216, 7*24*time.Hour)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p, e := scheduler.Schedule(s, scheduler.Cron)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m := scheduler.Measure(s, p, nil)
+	if m.ResourceViolations == 0 {
+		t.Fatalf("overlapping cron baseline unexpectedly has no violations: %+v", m)
+	}
+}
+
+func TestAdaptiveSimulationUsesNonzeroActualDurations(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"simulate", "adaptive", "--scenario", "medium", "--seeds", "1", "--runtime-error", "25", "--json"}, out, err); code != 0 {
+		t.Fatalf("simulate: %s", readFile(t, err.Name()))
+	}
+	out.Seek(0, 0)
+	var result struct {
+		Results []struct {
+			Algorithm          string `json:"algorithm"`
+			ResourceViolations int    `json:"resource_violations_p50"`
+		} `json:"results"`
+	}
+	if e := json.NewDecoder(out).Decode(&result); e != nil {
+		t.Fatal(e)
+	}
+	var cron, edf int
+	for _, r := range result.Results {
+		if r.Algorithm == "cron-unconstrained" {
+			cron = r.ResourceViolations
+		}
+		if r.Algorithm == "edf-admitted" {
+			edf = r.ResourceViolations
+		}
+	}
+	if cron == 0 || edf != 0 {
+		t.Fatalf("runtime admission comparison: %+v", result.Results)
+	}
+}
+func TestLiveStatusWithoutTargetFailsBeforeExecution(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"status", "--config", "../../docs/examples/pgbackfleet.example.yaml", "--live"}, out, err); code == 0 {
+		t.Fatal("implicit live target accepted")
+	}
+	if !strings.Contains(readFile(t, err.Name()), "explicit --target selection") {
+		t.Fatalf("unexpected live guard: %s", readFile(t, err.Name()))
+	}
+}
+
+func TestScheduleCompareIsAdvisoryAndMachineReadable(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"schedule", "compare", "--scenario", "small", "--horizon", "7d", "--json"}, out, err); code != 0 {
+		t.Fatalf("schedule compare exit %d: %s", code, readFile(t, err.Name()))
+	}
+	out.Seek(0, 0)
+	var result struct {
+		Scenario string `json:"scenario"`
+		Results  []struct {
+			Algorithm string `json:"algorithm"`
+			Plan      struct {
+				Decisions []struct {
+					Scheduled bool `json:"scheduled"`
+				} `json:"decisions"`
+			} `json:"plan"`
+		} `json:"results"`
+	}
+	if e := json.NewDecoder(out).Decode(&result); e != nil {
+		t.Fatal(e)
+	}
+	if result.Scenario != "small" || len(result.Results) != 6 {
+		t.Fatalf("unexpected compare output: %+v", result)
+	}
+	for _, plan := range result.Results {
+		if len(plan.Plan.Decisions) != 5 {
+			t.Fatalf("job accounting missing from %s", plan.Algorithm)
+		}
+	}
+}
+
+func TestPhaseOneCommandStillRequiresConfig(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"status"}, out, err); code == 0 {
+		t.Fatal("status without config unexpectedly succeeded")
+	}
+	if !strings.Contains(readFile(t, err.Name()), "--config is required") {
+		t.Fatalf("unexpected Phase 1 behavior: %s", readFile(t, err.Name()))
+	}
+}
+
+func TestSimulationReportsSeedForReproduction(t *testing.T) {
+	out, err := commandFiles(t)
+	if code := run([]string{"simulate", "--scenario", "small", "--seeds", "1", "--seed", "42", "--json"}, out, err); code != 0 {
+		t.Fatalf("simulation exit %d: %s", code, readFile(t, err.Name()))
+	}
+	out.Seek(0, 0)
+	var got struct {
+		Seed  int64 `json:"seed_start"`
+		Seeds int   `json:"seeds"`
+	}
+	if e := json.NewDecoder(out).Decode(&got); e != nil {
+		t.Fatal(e)
+	}
+	if got.Seed != 42 || got.Seeds != 1 {
+		t.Fatalf("seed is not reproducible: %+v", got)
+	}
+}
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return string(b)
+}
+
+func TestTUIInvalidConfigFailsWithoutCollection(t *testing.T) {
+	out, errOut := commandFiles(t)
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	if code := runTUI([]string{"--config", missing}, out, errOut); code != 1 {
+		t.Fatalf("invalid config exit=%d", code)
+	}
+	if got := readFile(t, errOut.Name()); !strings.Contains(got, "configuration invalid") {
+		t.Fatalf("clear TUI error missing: %s", got)
+	}
+}

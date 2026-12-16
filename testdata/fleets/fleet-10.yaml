@@ -1,0 +1,134 @@
+schema_version: 1
+fleet: {id: synthetic-10}
+sites: [{id: site-a, name: Synthetic site}]
+hosts:
+  - {id: host-001, site_id: site-a, kind: linux}
+  - {id: host-002, site_id: site-a, kind: linux}
+clusters:
+  - {id: cluster-0001, host_id: host-001, system_id: "7719908104412958852", criticality: critical}
+  - {id: cluster-0002, host_id: host-002, system_id: "7719908104412958853", criticality: standard}
+  - {id: cluster-0003, host_id: host-001, system_id: "7719908104412958854", criticality: standard}
+  - {id: cluster-0004, host_id: host-002, system_id: "7719908104412958855", criticality: standard}
+  - {id: cluster-0005, host_id: host-001, system_id: "7719908104412958856", criticality: standard}
+  - {id: cluster-0006, host_id: host-002, system_id: "7719908104412958857", criticality: critical}
+  - {id: cluster-0007, host_id: host-001, system_id: "7719908104412958858", criticality: standard}
+  - {id: cluster-0008, host_id: host-002, system_id: "7719908104412958859", criticality: standard}
+  - {id: cluster-0009, host_id: host-001, system_id: "7719908104412958860", criticality: standard}
+  - {id: cluster-0010, host_id: host-002, system_id: "7719908104412958861", criticality: standard}
+targets:
+  - id: target-0001
+    execution_host: host-001
+    cluster_id: cluster-0001
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: critical
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0002
+    execution_host: host-002
+    cluster_id: cluster-0002
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0003
+    execution_host: host-001
+    cluster_id: cluster-0003
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0004
+    execution_host: host-002
+    cluster_id: cluster-0004
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0005
+    execution_host: host-001
+    cluster_id: cluster-0005
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0006
+    execution_host: host-002
+    cluster_id: cluster-0006
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: critical
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0007
+    execution_host: host-001
+    cluster_id: cluster-0007
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0008
+    execution_host: host-002
+    cluster_id: cluster-0008
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0009
+    execution_host: host-001
+    cluster_id: cluster-0009
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+  - id: target-0010
+    execution_host: host-002
+    cluster_id: cluster-0010
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: standard
+    resource_groups: [storage-east, network-primary]
+    repositories:
+      - {id: repo-east, pgbackrest_index: 1, shared_id: repo-east-shared}
+      - {id: repo-west, pgbackrest_index: 2, shared_id: repo-west-shared}
+      - {id: repo-offsite, pgbackrest_index: 3, shared_id: repo-offsite-shared}
+policies:
+  critical: {full_max_age: 168h, latest_backup_max_age: 24h, observation_max_age: 15m, required_repositories: [repo-east, repo-west, repo-offsite], criticality: critical}
+  standard: {full_max_age: 336h, latest_backup_max_age: 48h, observation_max_age: 1h, required_repositories: [repo-east, repo-west, repo-offsite], criticality: standard, full_satisfies_latest: true}
+resource_groups:
+  - {id: storage-east, kind: storage}
+  - {id: network-primary, kind: network}

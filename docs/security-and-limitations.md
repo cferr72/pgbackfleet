@@ -1,0 +1,22 @@
+# Security and limitations
+
+## Phase 1 safety boundary
+
+- The only pgBackRest command exposed by the adapter is `info --output=json`; there is no generic command method.
+- The executable is called with a fixed argument vector through `exec.CommandContext`, never a shell string. Config, stanza, include path, and repo index are separate argv values.
+- Live collection requires an explicitly selected configured target. No automatic config/target discovery, SSH orchestration, sudo, or privilege escalation exists.
+- Live config paths and the include directory must be readable local non-symlink paths. The adapter scans included `.conf` files and rejects pg/repository remote-host keys and `*-cmd` helper settings. It sets the include directory explicitly and strips inherited `PGBACKREST_*` environment overrides.
+- pgBackRest file and console logging are disabled for the invocation. stdout and stderr are captured separately, capped at 16 MiB each, stderr secrets are redacted, and CLI errors do not print raw output or argv. Timeout is 30 seconds and the process group is terminated on cancellation on Unix.
+- Fixture mode performs local file reads only. No fixture contains credentials.
+
+## Phase 4 TUI boundary
+
+The TUI does not auto-discover hosts, open repository connections, or run collection when it starts or changes screen. `tui --config` parses only the supplied YAML; demo mode is generated locally. The screens expose no backup, restore, expire, WAL switch, pgBackRest check, crontab, service control, or remote command actions. The limited UI integration and static synthetic history/scheduler screens are documented in the [Phase 4 report](reports/phase4-implementation-report.md).
+
+## What is not proven
+
+The adapter has not been run against a production config or repository. Its tests use a fake executable and synthetic/captured JSON. `info` must read repository metadata and may contact storage configured by pgBackRest; Phase 1 only permits configurations without remote host/helper command options. Filesystem metadata behavior such as access-time updates is outside this program's control. Local repository read-only behavior has not been empirically tested against every pgBackRest storage type.
+
+A consistent dependency graph does not verify file checksums, object availability, backup content, restore compatibility, WAL segment continuity, timeline coverage, or PITR. No `check`, `verify`, archive scan, SQL query, backup, restore, expire, stanza-create/delete, archive-push/get, service control, or PostgreSQL function is invoked.
+
+Other limits: no auth/credential manager, config include globbing, remote collection, multi-process fleet fan-out, schedule import, operational scheduler, notification, web UI, or PITR verification. The Phase 4 TUI is an offline read-only prototype; most screens are not yet joined to the SQLite history, policy evaluator, or scheduler results. This is not a production readiness claim. The human-readable aggregate policy state may reflect multiple repository assessments; inspect `explain` or JSON to see each source.

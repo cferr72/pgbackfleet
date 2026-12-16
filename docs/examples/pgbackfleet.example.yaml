@@ -1,0 +1,46 @@
+schema_version: 1
+fleet:
+  id: lab-fleet
+sites:
+  - id: site-east
+    name: Synthetic lab
+hosts:
+  - id: host01
+    site_id: site-east
+    kind: linux
+clusters:
+  - id: cluster01
+    host_id: host01
+    system_id: "7719908104412958852"
+    criticality: critical
+targets:
+  - id: demo-main
+    execution_host: host01
+    cluster_id: cluster01
+    stanza: main
+    config_path: /synthetic/pgbackrest.conf
+    policy: critical
+    repositories:
+      - id: repo-east
+        pgbackrest_index: 1
+        shared_id: synthetic-east
+      - id: repo-west
+        pgbackrest_index: 2
+        shared_id: synthetic-west
+      - id: repo-offsite
+        pgbackrest_index: 3
+        shared_id: synthetic-offsite
+    resource_groups: [storage-east, network-main]
+policies:
+  critical:
+    full_max_age: 168h
+    latest_backup_max_age: 24h
+    observation_max_age: 15m
+    required_repositories: [repo-east, repo-west, repo-offsite]
+    criticality: critical
+    full_satisfies_latest: true
+resource_groups:
+  - id: storage-east
+    kind: storage
+  - id: network-main
+    kind: network

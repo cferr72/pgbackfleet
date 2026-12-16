@@ -1,0 +1,152 @@
+package scheduler
+
+import (
+	"fmt"
+	"sort"
+	"time"
+)
+
+// Validate independently audits an output plan. Equal endpoints do not
+// overlap: execution intervals use [start,finish), so a job may begin exactly
+// when another finishes.
+func Validate(s Scenario, p Plan) []Violation {
+	var v []Violation
+	resources := map[string]Resource{}
+	for _, r := range s.Resources {
+		resources[r.ID] = r
+	}
+	jobs := map[string]Job{}
+	for _, j := range s.Jobs {
+		if _, ok := jobs[j.ID]; ok {
+			v = append(v, Violation{Code: "duplicate_job_identity", JobID: j.ID, Message: "scenario contains duplicate identity"})
+		}
+		jobs[j.ID] = j
+	}
+	seen := map[string]Decision{}
+	counts := map[string]int{}
+	for _, d := range p.Decisions {
+		seen[d.JobID] = d
+	}
+	for _, d := range p.Decisions {
+		counts[d.JobID]++
+		j, known := jobs[d.JobID]
+		if !known {
+			v = append(v, Violation{Code: "unknown_job", JobID: d.JobID, Message: "decision has no corresponding input job"})
+			continue
+		}
+		if counts[d.JobID] > 1 {
+			v = append(v, Violation{Code: "duplicate_scheduling", JobID: d.JobID, Message: "job appears more than once"})
+		}
+		if !d.Scheduled {
+			if j.Required {
+				v = append(v, Violation{Code: "missing_required_job", JobID: j.ID, Message: "required obligation is explicitly unscheduled"})
+			}
+			continue
+		}
+		if d.Start.IsZero() || d.Finish.IsZero() || !d.Finish.After(d.Start) {
+			v = append(v, Violation{Code: "invalid_timestamps", JobID: j.ID, Message: "scheduled interval must have positive duration"})
+			continue
+		}
+		if d.Start.Location() != time.UTC || d.Finish.Location() != time.UTC {
+			v = append(v, Violation{Code: "non_utc", JobID: j.ID, Message: "schedule timestamps must be UTC"})
+		}
+		if d.Start.Before(j.Release) {
+			v = append(v, Violation{Code: "release_violation", JobID: j.ID, Message: "job starts before release time"})
+		}
+		if d.Start.Before(s.GeneratedAt.UTC()) || d.Finish.After(horizonEnd(s)) {
+			v = append(v, Violation{Code: "horizon_violation", JobID: j.ID, Message: "execution interval is outside planning horizon"})
+		}
+		if !withinWindow(d.Start, d.Finish, j.Windows) {
+			v = append(v, Violation{Code: "window_violation", JobID: j.ID, Message: "execution interval is outside allowed windows"})
+		}
+		if overlapsBlackout(d.Start, d.Finish, j.Blackouts) {
+			v = append(v, Violation{Code: "blackout_violation", JobID: j.ID, Message: "execution interval overlaps blackout"})
+		}
+		if d.Finish.After(j.Deadline) {
+			v = append(v, Violation{Code: "deadline_violation", JobID: j.ID, Message: "estimated completion exceeds deadline"})
+		}
+		for _, q := range j.Requirements {
+			if _, ok := resources[q.ResourceID]; !ok {
+				v = append(v, Violation{Code: "unknown_resource", JobID: j.ID, ResourceID: q.ResourceID, Message: "job references unknown resource"})
+			}
+		}
+		for _, dep := range j.Dependencies {
+			dd, ok := seen[dep]
+			if !ok || !dd.Scheduled || d.Start.Before(dd.Finish) {
+				v = append(v, Violation{Code: "dependency_violation", JobID: j.ID, Message: "dependency is absent, unscheduled or finishes after dependent starts"})
+			}
+		}
+	}
+	for _, j := range s.Jobs {
+		if j.Required {
+			if _, ok := seen[j.ID]; !ok {
+				v = append(v, Violation{Code: "missing_required_job", JobID: j.ID, Message: "required input job has no decision"})
+			}
+		}
+	}
+	type use struct {
+		start, end time.Time
+		units      int
+		job        string
+	}
+	by := map[string][]use{}
+	for id, d := range seen {
+		if !d.Scheduled {
+			continue
+		}
+		j := jobs[id]
+		for _, q := range j.Requirements {
+			by[q.ResourceID] = append(by[q.ResourceID], use{d.Start, d.Finish, q.Units, id})
+		}
+	}
+	for _, r := range s.Reservations {
+		for _, q := range r.Requirements {
+			by[q.ResourceID] = append(by[q.ResourceID], use{r.Start.UTC(), r.End.UTC(), q.Units, "external:" + r.ID})
+		}
+	}
+	for id, uses := range by {
+		cap, ok := resources[id]
+		if !ok {
+			continue
+		}
+		points := []struct {
+			t     time.Time
+			delta int
+			job   string
+		}{}
+		for _, u := range uses {
+			points = append(points, struct {
+				t     time.Time
+				delta int
+				job   string
+			}{u.start, u.units, u.job}, struct {
+				t     time.Time
+				delta int
+				job   string
+			}{u.end, -u.units, u.job})
+		}
+		sort.Slice(points, func(i, j int) bool {
+			if points[i].t.Equal(points[j].t) {
+				return points[i].delta < points[j].delta
+			}
+			return points[i].t.Before(points[j].t)
+		})
+		active, external := 0, 0
+		lastJob := ""
+		for _, x := range points {
+			active += x.delta
+			if len(x.job) >= 9 && x.job[:9] == "external:" {
+				external += x.delta
+			}
+			lastJob = x.job
+			if active > cap.Capacity {
+				code := "resource_capacity"
+				if external > 0 {
+					code = "external_reservation_conflict"
+				}
+				v = append(v, Violation{Code: code, JobID: lastJob, ResourceID: id, Message: fmt.Sprintf("%d units active over capacity %d", active, cap.Capacity)})
+			}
+		}
+	}
+	return v
+}

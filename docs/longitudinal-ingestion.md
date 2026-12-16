@@ -1,0 +1,7 @@
+# Operator supplied longitudinal evidence
+
+Only synthetic or explicitly authorized snapshots may be evaluated. Sanitization alone does not authorize disclosure of employer information.
+
+Before importing a snapshot, work on a copy in a controlled local directory. Replace host, cluster, system identifier, stanza and repository identifiers using a deterministic mapping table, so repeated values and backup references remain consistent. Replace credentials with a literal marker or remove credential fields; remove local and remote filesystem paths, network addresses, cloud account/project/bucket names, usernames and unrelated infrastructure labels. Preserve timestamps, elapsed durations, backup types, sizes when disclosure is authorized, archive identifiers only when required for chain relationships, and parent/reference edges. Review the sanitized diff and search for secrets, paths, hostnames and organization names. Keep the mapping table separately and securely; never include it in an evaluation package.
+
+Import only with an explicit config, target, observation timestamp and source identifier using `history import`. Inspect `history check`, `history list`, `history inspect`, and provenance before estimator comparisons. Use chronological holdouts; do not random-split snapshots. Record estimator method, sample count, freshness and uncertainty. No DBA interviews or real-fleet validation are claimed for this project.

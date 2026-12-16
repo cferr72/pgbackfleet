@@ -1,0 +1,43 @@
+schema_version: 1
+mode: observe
+state:
+  path: /var/lib/pgbackfleet/state.db
+  retention_days: 180
+scheduler:
+  max_concurrent_global: 6
+  default_max_concurrent_per_host: 1
+  outcome_unknown_policy: hold_resources
+  duration_quantile: 0.90
+resource_groups:
+  shared_storage_a:
+    kind: storage
+    max_concurrent: 2
+  remote_network_b:
+    kind: network
+    max_concurrent: 1
+repositories:
+  repo01:
+    max_concurrent: 3
+    resource_groups: [shared_storage_a, remote_network_b]
+clusters:
+  ledger-a:
+    host: pg-a
+    pg_version: 19
+    stanza: ledger-a
+    repository: repo01
+    config_path: /etc/pgbackrest/pgbackrest.conf
+    resource_groups: [shared_storage_a, remote_network_b]
+policies:
+  critical:
+    full_max_age: 7d
+    diff_max_age: 24h
+    target_rpo: 5m
+    target_pitr_retention: 30d
+    backup_window: "20:00-07:00"
+    priority: 100
+    retries: 1
+    accepted_types:
+      full_age: [full]
+      diff_age: [diff]
+      incremental_age: [incr]
+# Draft only: no auto-expiration, remote credentials, or command templates in YAML.

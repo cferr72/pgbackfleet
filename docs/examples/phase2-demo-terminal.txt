@@ -1,0 +1,69 @@
+Synthetic offline demonstration. No backup, restore, host inspection, or schedule changes.
+
+1) Existing overlapping cron vs staggered cron and resource-aware recommendations
+---------------------------------------------------------------------------------
+ADVISORY MODE — NO JOBS WILL BE EXECUTED
+Scenario: medium | clusters: 50 | jobs: 150 | resources: 97 | horizon: 168h0m0s | seed: 20261216
+
+Algorithm          missed  unsched      peak  resource  external    latency
+cron                    0        0       150      1769        59     1.78ms
+staggered-cron          0        0         6       272         0     1.80ms
+fifo                    0        0         3         0         0    45.58ms
+edf                     0        0         3         0         0    39.69ms
+least-slack             0        0         3         0         0    37.42ms
+weighted                0        0         3         0         0    40.66ms
+
+Resource utilization timeline (168h0m0s across 24 bins; X=at capacity, #=busy, .=idle, ?=uncertain external)
+fleet       XXXXXXXXXX..............
+repo-00     XXXXXXXXXX..............
+storage-00  ?XXXXXXXXX..............
+Unknown external activity beyond supplied reservations is not represented.
+
+2) One recommended job explanation
+----------------------------------
+Job: c0001-repo00-diff
+Status: SCHEDULED
+Original start: 2026-12-13T01:05:00Z
+Release: 2026-12-13T00:06:00Z
+Completion deadline: 2026-12-19T03:00:00Z
+Estimated duration: 56m0s
+Recommended: 2026-12-13T18:03:00Z
+Estimated finish: 2026-12-13T18:59:00Z
+Estimated slack: 128h1m0s
+Reasons:
+- resource capacity reached: network-00
+- resource capacity reached: exec-001
+- all configured resource capacities available for estimated interval
+
+3) Independent validator
+------------------------
+{"valid":true,"violations":null}
+
+4) Deliberately overloaded 24-hour case
+---------------------------------------
+ADVISORY MODE — NO JOBS WILL BE EXECUTED
+Scenario: medium | clusters: 50 | jobs: 150 | resources: 97 | horizon: 24h0m0s | seed: 20261216
+
+Algorithm          missed  unsched      peak  resource  external    latency
+cron                    0        0       150      1769        59     1.60ms
+staggered-cron          0        0        19      1346        17     2.10ms
+fifo                  106      106         3         0         0    17.96ms
+edf                   106      106         3         0         0    17.77ms
+least-slack           117      117         3         0         0    21.63ms
+weighted              117      117         3         0         0    15.00ms
+
+Resource utilization timeline (24h0m0s across 24 bins; X=at capacity, #=busy, .=idle, ?=uncertain external)
+fleet       ####X#############......
+repo-00     .###XX#######.####......
+storage-00  .#?XX####X#XX####X......
+Unknown external activity beyond supplied reservations is not represented.
+
+5) Runtime estimate sensitivity, 30 seeds; durations perturbed after planning
+----------------------------------------------------------------------------
+Synthetic medium: 50 clusters, 150 jobs, 30 seeds starting at 20261216, runtime estimate error ±50%, shared slowdown chance 10%
+cron              median misses=  0.0 p90=  0.0 worst=0 median schedule=887.776µs resource-violating seeds=30/30
+staggered-cron    median misses=  0.0 p90=  0.0 worst=0 median schedule=1.069173ms resource-violating seeds=30/30
+fifo              median misses=  0.0 p90=  0.0 worst=0 median schedule=40.288208ms resource-violating seeds=30/30
+edf               median misses=  0.0 p90=  0.0 worst=0 median schedule=41.289703ms resource-violating seeds=30/30
+least-slack       median misses=  0.0 p90=  0.0 worst=0 median schedule=39.636502ms resource-violating seeds=30/30
+weighted          median misses=  0.0 p90=  0.0 worst=0 median schedule=40.048483ms resource-violating seeds=30/30

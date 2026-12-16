@@ -1,0 +1,239 @@
+package history
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"pgbackfleet/internal/config"
+)
+
+type testContext interface {
+	Helper()
+	TempDir() string
+	Fatal(...any)
+}
+
+func fixtureRequest(t testContext, db string) (*Store, ImportRequest) {
+	t.Helper()
+	s, e := Open(filepath.Join(t.TempDir(), db))
+	if e != nil {
+		t.Fatal(e)
+	}
+	c, e := config.Load("../../docs/examples/pgbackfleet.example.yaml")
+	if e != nil {
+		t.Fatal(e)
+	}
+	target := c.Targets[0]
+	target.Stanza = "demo"
+	b, e := os.ReadFile("../../testdata/fixtures/pgbackrest-2.60.1-info-all.json")
+	if e != nil {
+		t.Fatal(e)
+	}
+	now := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	return s, ImportRequest{FleetID: c.Fleet.ID, Target: target, Data: b, ObservedAt: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), IngestedAt: now, Source: "fixture", SourceID: "snapshot-1", SourcePath: "fixture.json"}
+}
+func TestImportIsIdempotentAndPreservesRepeatObservations(t *testing.T) {
+	ctx := context.Background()
+	s, r := fixtureRequest(t, "history.db")
+	defer s.Close()
+	a, e := s.Import(ctx, r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if a.Observations != 3 || a.Backups != 4 {
+		t.Fatalf("first import: %+v", a)
+	}
+	b, e := s.Import(ctx, r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !b.Duplicate || b.Observations != 0 || b.Backups != 0 {
+		t.Fatalf("duplicate import: %+v", b)
+	}
+	r.ObservedAt = r.ObservedAt.Add(time.Hour)
+	r.IngestedAt = r.IngestedAt.Add(time.Hour)
+	r.SourceID = "snapshot-2"
+	c, e := s.Import(ctx, r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if c.Backups != 4 {
+		t.Fatalf("second observation: %+v", c)
+	}
+	r.ObservedAt = r.ObservedAt.Add(-2 * time.Hour)
+	r.IngestedAt = r.IngestedAt.Add(time.Hour)
+	r.SourceID = "snapshot-out-of-order"
+	if _, e = s.Import(ctx, r); e != nil {
+		t.Fatalf("out of order import: %v", e)
+	}
+	rows, e := s.List(ctx, r.FleetID, "cluster01", "repo-east")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(rows) != 9 {
+		t.Fatalf("want 3 backups x 3 observations, got %d", len(rows))
+	}
+	var n int
+	if e = s.DB.QueryRow(`SELECT count(*) FROM backups`).Scan(&n); e != nil {
+		t.Fatal(e)
+	}
+	if n != 4 {
+		t.Fatalf("underlying backup count=%d", n)
+	}
+	check, e := s.IntegrityCheck(ctx)
+	if e != nil || len(check) != 1 || check[0] != "ok" {
+		t.Fatalf("integrity: %v %v", check, e)
+	}
+}
+
+func TestConsistentApplicationDatabaseBackup(t *testing.T) {
+	s, r := fixtureRequest(t, "source.db")
+	defer s.Close()
+	if _, e := s.Import(context.Background(), r); e != nil {
+		t.Fatal(e)
+	}
+	p := filepath.Join(t.TempDir(), "copy.db")
+	if e := s.BackupTo(context.Background(), p); e != nil {
+		t.Fatal(e)
+	}
+	copy, e := Open(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer copy.Close()
+	rows, e := copy.List(context.Background(), r.FleetID, "cluster01", "repo-east")
+	if e != nil || len(rows) != 3 {
+		t.Fatalf("backup records=%d err=%v", len(rows), e)
+	}
+}
+func TestImportTransactionRollsBackOnFailure(t *testing.T) {
+	ctx := context.Background()
+	s, r := fixtureRequest(t, "rollback.db")
+	defer s.Close()
+	_, e := s.DB.Exec(`CREATE TRIGGER reject_backup BEFORE INSERT ON backups BEGIN SELECT RAISE(ABORT,'test rollback'); END`)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Import(ctx, r); e == nil {
+		t.Fatal("expected injected failure")
+	}
+	for _, table := range []string{"metadata_observations", "backups", "backup_observations", "repositories", "targets"} {
+		var n int
+		if e = s.DB.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); e != nil {
+			t.Fatal(e)
+		}
+		if n != 0 {
+			t.Fatalf("transaction left %d rows in %s", n, table)
+		}
+	}
+}
+func TestCorruptDatabaseRejected(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "bad.db")
+	if e := os.WriteFile(p, []byte("not sqlite"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	s, e := Open(p)
+	if e == nil {
+		if s != nil {
+			s.Close()
+		}
+		t.Fatal("corrupt database accepted")
+	}
+}
+func TestEstimateUsesOnlyAsOfUniqueObservedBackups(t *testing.T) {
+	now := time.Now().UTC()
+	d1 := time.Minute
+	d2 := 2 * time.Minute
+	size := int64(100)
+	done := now.Add(-time.Hour)
+	records := []Record{{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1, SizeBytes: size, ObservedAt: now.Add(-time.Minute)}, {ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1 * 10, SizeBytes: size, ObservedAt: now}, {ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "future", CompletedAt: ptrTime(now.Add(time.Hour)), Duration: d2, ObservedAt: now}}
+	e := EstimateFromRecords(records, "c", "r", "full", now, RollingMedian, time.Hour, 0)
+	if e.Observations != 1 || e.Duration != d1*10 {
+		t.Fatalf("as-of/latest dedup: %+v", e)
+	}
+	f := EstimateFromRecords(nil, "c", "r", "full", now, P90, time.Hour, 0)
+	if f.Quality != "none" || f.Method != Fallback || f.Duration != time.Hour {
+		t.Fatalf("fallback: %+v", f)
+	}
+}
+
+func TestConflictingRepeatedBackupIdentityIsWarned(t *testing.T) {
+	ctx := context.Background()
+	s, r := fixtureRequest(t, "conflict.db")
+	defer s.Close()
+	if _, e := s.Import(ctx, r); e != nil {
+		t.Fatal(e)
+	}
+	changed := bytes.Replace(r.Data, []byte(`"type":"full"`), []byte(`"type":"diff"`), 1)
+	if bytes.Equal(changed, r.Data) {
+		t.Fatal("fixture backup type not found")
+	}
+	r.Data = changed
+	r.ObservedAt = r.ObservedAt.Add(time.Hour)
+	r.IngestedAt = r.IngestedAt.Add(time.Hour)
+	r.SourceID = "conflicting-snapshot"
+	res, e := s.Import(ctx, r)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if res.Warnings == 0 {
+		t.Fatalf("conflict not reported: %+v", res)
+	}
+	var n int
+	if e = s.DB.QueryRow(`SELECT count(*) FROM data_quality_warnings WHERE code='conflicting_backup_observation'`).Scan(&n); e != nil || n == 0 {
+		t.Fatalf("stored conflict warnings=%d err=%v", n, e)
+	}
+}
+
+func TestWalkForwardChronologicalHoldout(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	records := []Record{}
+	durations := []time.Duration{10, 20, 30, 40, 50, 60}
+	for i, d := range durations {
+		start := base.Add(time.Duration(i) * 24 * time.Hour)
+		done := start.Add(d * time.Minute)
+		observed := done.Add(time.Hour)
+		records = append(records, Record{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: string(rune('a' + i)), StartedAt: &start, CompletedAt: &done, ObservedAt: observed, Duration: d * time.Minute})
+	}
+	x := WalkForward(records, "c", "r", "full", 3, 45*time.Minute)
+	if x.Predictions != 3 {
+		t.Fatalf("walk-forward predictions: %+v", x)
+	}
+	if x.MAE <= 0 || x.P90Coverage < 0 || x.P90Coverage > 1 {
+		t.Fatalf("invalid holdout metrics: %+v", x)
+	}
+	future := records[5]
+	future.Duration = 10000 * time.Hour
+	future.ObservedAt = base.Add(100 * 24 * time.Hour)
+	records[5] = future
+	y := WalkForward(records[:5], "c", "r", "full", 3, 45*time.Minute)
+	if y.Predictions != 2 {
+		t.Fatalf("future observation leaked or cutoff changed: %+v", y)
+	}
+}
+func ptrTime(t time.Time) *time.Time { return &t }
+
+func FuzzHistoryIngestion(f *testing.F) {
+	seed, err := os.ReadFile("../../testdata/fixtures/default.json")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed)
+	f.Add([]byte(`{"bad":true}`))
+	store, req := fixtureRequest(f, "fuzz.db")
+	defer store.Close()
+	f.Fuzz(func(t *testing.T, input []byte) {
+		r := req
+		r.Data = input
+		r.SourceID = "fuzz-ingestion"
+		r.ObservedAt = r.ObservedAt.Add(time.Duration(len(input)) * time.Nanosecond)
+		_, _ = store.Import(context.Background(), r)
+		if _, err := store.IntegrityCheck(context.Background()); err != nil {
+			t.Fatalf("store integrity: %v", err)
+		}
+	})
+}
