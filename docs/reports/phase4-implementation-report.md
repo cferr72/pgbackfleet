@@ -1,5 +1,7 @@
 # Phase 4 implementation report
 
+> Historical baseline report. Phase 4B supersedes the integration inventory and provisional NO-GO assessment below; see [Phase 4B integration report](phase4b-integration-report.md) for the current implementation and verification. This document is retained as the accepted Phase 4 baseline record.
+
 Date: 2026-12-16. Verdict: **CONDITIONAL GO for a local demo; NO-GO for acceptance of the complete Phase 4 scope.**
 
 ## Baseline and repository state

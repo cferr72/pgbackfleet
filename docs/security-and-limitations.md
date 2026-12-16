@@ -11,7 +11,7 @@
 
 ## Phase 4 TUI boundary
 
-The TUI does not auto-discover hosts, open repository connections, or run collection when it starts or changes screen. `tui --config` parses only the supplied YAML; demo mode is generated locally. The screens expose no backup, restore, expire, WAL switch, pgBackRest check, crontab, service control, or remote command actions. The limited UI integration and static synthetic history/scheduler screens are documented in the [Phase 4 report](reports/phase4-implementation-report.md).
+The TUI does not auto-discover hosts, open repository connections, or run collection when it starts or changes screen. `tui --config` reads only the supplied YAML and any explicitly supplied fixture/history paths; demo mode is generated locally and imported into a temporary database. Fleet, backup, policy, history, scheduling, resource, PITR and diagnostic screens use existing local domain results. The screens expose no backup, restore, expire, WAL switch, pgBackRest check, crontab, service control, or remote command actions. See the [Phase 4B report](reports/phase4b-integration-report.md) for tested boundaries.
 
 ## What is not proven
 
@@ -19,4 +19,4 @@ The adapter has not been run against a production config or repository. Its test
 
 A consistent dependency graph does not verify file checksums, object availability, backup content, restore compatibility, WAL segment continuity, timeline coverage, or PITR. No `check`, `verify`, archive scan, SQL query, backup, restore, expire, stanza-create/delete, archive-push/get, service control, or PostgreSQL function is invoked.
 
-Other limits: no auth/credential manager, config include globbing, remote collection, multi-process fleet fan-out, schedule import, operational scheduler, notification, web UI, or PITR verification. The Phase 4 TUI is an offline read-only prototype; most screens are not yet joined to the SQLite history, policy evaluator, or scheduler results. This is not a production readiness claim. The human-readable aggregate policy state may reflect multiple repository assessments; inspect `explain` or JSON to see each source.
+Other limits: no auth/credential manager, config include globbing, remote collection, multi-process fleet fan-out, schedule/resource-capacity input in fleet YAML, operational scheduler, notification, web UI, pgBackRest log collection, WAL continuity analysis, or PITR verification. The demo's schedule, overruns and capacities are synthetic assumptions, not measured fleet behavior. This is not a production readiness claim. The human-readable aggregate policy state may reflect multiple repository assessments; inspect `explain` or JSON to see each source.

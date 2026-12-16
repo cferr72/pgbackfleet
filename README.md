@@ -1,8 +1,8 @@
 # pgBackFleet
 
-**Phase 4 interactive read-only prototype** for offline pgBackRest evidence review and advisory simulation. It does not replace pgBackRest and is not production-ready.
+**Phase 4B interactive read-only console** for offline pgBackRest evidence review and advisory simulation. It does not replace pgBackRest and is not production-ready.
 
-Launch the deterministic local console with `./run-demo.sh` or `./run-demo.sh --clusters 250`. It uses synthetic rows and contacts no infrastructure. `pgbackfleet tui` opens an empty UNKNOWN-evidence view. `pgbackfleet tui --config FILE` reads only the explicitly supplied configuration and marks unobserved evidence UNKNOWN. Runtime dispatch remains simulation-only; no backup, restore, remote execution, or repository mutation is exposed. Most TUI screens are navigation-ready review projections; see the [Phase 4 report](docs/reports/phase4-implementation-report.md) for integration limits.
+Launch the deterministic local console with `./run-demo.sh` or `./run-demo.sh --clusters 250`. Its synthetic fixtures pass through the existing metadata, policy, SQLite history, scheduler, simulation, and independent validation paths. It contacts no infrastructure. `pgbackfleet tui` opens an empty UNKNOWN-evidence view. `pgbackfleet tui --config FILE` reads only the explicitly supplied inventory; optional local fixture and history inputs are explicit flags. No backup, restore, remote execution, or repository mutation is exposed. See the [Phase 4B report](docs/reports/phase4b-integration-report.md) for traceability, tests, performance, and limitations.
 
 ## What it can establish
 
@@ -15,7 +15,7 @@ A chain marked `CONSISTENT (metadata)` is not proof that repository objects can 
 
 ## Build and try offline
 
-Requires Go 1.23.0 or newer; verified with Go 1.23.12. The module declares Go 1.23.0. SQLite history uses the pure-Go `modernc.org/sqlite` driver; see the [license inventory](docs/license-inventory.md).
+The module declares Go 1.23.0 as its minimum toolchain; Phase 4B validation used Go 1.27.5 on Linux amd64. SQLite history uses the pure-Go `modernc.org/sqlite` driver; see the [license inventory](docs/license-inventory.md).
 
 ```sh
 go test ./...
@@ -85,5 +85,6 @@ The history ingestion fuzzer exercises SQLite `Store.Import`: `go test ./interna
 - [Phase 1 implementation report](reports/phase-1-implementation-report.md)
 - [Phase 2 proposal](reports/phase-2-proposal.md)
 - [Phase 4 implementation report](docs/reports/phase4-implementation-report.md)
+- [Phase 4B integration report](docs/reports/phase4b-integration-report.md)
 - [Phase 5 proposal](reports/phase5-proposal.md)
 - [Authorized longitudinal snapshot workflow](docs/longitudinal-ingestion.md)

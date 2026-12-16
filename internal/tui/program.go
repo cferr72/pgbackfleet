@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	tea "github.com/charmbracelet/bubbletea"
 	"strings"
 )
@@ -11,6 +13,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.Width = v.Width
 		m.Height = v.Height
+	case scheduleResultMsg:
+		if v.id != m.Generation {
+			return m, nil
+		}
+		m.Calculating = false
+		if v.err != nil {
+			if !errors.Is(v.err, context.Canceled) {
+				m.CalcError = v.err.Error()
+				m.Diagnostics = append(m.Diagnostics, Diagnostic{"WARNING", "scheduling", "calculation_failed", "", "", "", v.err.Error()})
+			}
+			return m, nil
+		}
+		m.Schedule = &v.snapshot
+		m.Diagnostics = append([]Diagnostic(nil), m.Dataset.Diagnostics...)
+		m.Diagnostics = append(m.Diagnostics, collectDiagnostics(nil, m.Schedule)...)
 	case tea.KeyMsg:
 		key := v.String()
 		if strings.HasPrefix(m.Filter, "\x00") {
@@ -31,7 +48,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Filter = "\x00"
 			return m, nil
 		}
-		if key == "enter" && len(m.Visible()) > 0 {
+		if key == "enter" && m.Screen == "Fleet" && len(m.Visible()) > 0 {
 			m.Screen = "Detail"
 			return m, nil
 		}
@@ -39,6 +56,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Screen = "Fleet"
 			return m, nil
 		}
+		if key == "ctrl+c" && m.Calculating {
+			m.cancelSchedule()
+			m.CalcError = "calculation cancelled"
+			return m, nil
+		}
+		if key == "tab" && (m.Screen == "Scheduler" || m.Screen == "Resources") && m.Schedule != nil {
+			m.Schedule.Selected = (m.Schedule.Selected + 1) % len(m.Schedule.Results)
+			return m, nil
+		}
+		if key == "enter" && m.Screen == "Resources" && m.Schedule != nil {
+			m.openResourceJobs()
+			return m, nil
+		}
+		oldScreen, oldHorizon := m.Screen, m.Horizon
 		switch key {
 		case "f1":
 			key = "1"
@@ -61,7 +92,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Quit {
 			return m, tea.Quit
 		}
+		if (oldScreen == "Scheduler" || oldScreen == "Resources") && oldScreen != m.Screen {
+			m.cancelSchedule()
+		}
+		if (m.Screen == "Scheduler" || m.Screen == "Resources") && (oldScreen != m.Screen || oldHorizon != m.Horizon) {
+			return m, m.beginSchedule()
+		}
 	}
 	return m, nil
 }
-func Run(m Model) error { _, err := tea.NewProgram(m, tea.WithAltScreen()).Run(); return err }
+func Run(m Model) error {
+	p := tea.NewProgram(m, tea.WithAltScreen())
+	final, err := p.Run()
+	if last, ok := final.(Model); ok {
+		if last.tasks != nil {
+			last.tasks.shutdown()
+		}
+		if last.Dataset != nil && last.Dataset.Close != nil {
+			_ = last.Dataset.Close()
+		}
+	}
+	return err
+}

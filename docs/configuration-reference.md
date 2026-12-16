@@ -15,7 +15,7 @@ See [the complete example](examples/pgbackfleet.example.yaml) and [the 50-cluste
 - `config_include_path`: optional local pgBackRest include directory for live mode. If omitted, the adapter selects `conf.d` beside `config_path` and requires that directory to exist.
 - `executable`: optional pgBackRest executable path. It is invoked directly with fixed argv, never through a shell.
 
-`pgbackfleet tui --config FILE` uses this file only for configured identities; it does not read pgBackRest metadata, fixtures, or history. `pgbackfleet tui` without arguments opens an empty UNKNOWN view.
+`pgbackfleet tui --config FILE` uses this file for configured identities and displays UNKNOWN for evidence not supplied. Optional `--fixture-dir DIR` reads explicitly supplied offline pgBackRest JSON files, and optional `--history-db FILE` opens an explicitly supplied local SQLite store. No host is discovered or contacted. `pgbackfleet tui` without arguments opens an empty UNKNOWN view. The YAML schema has no schedule or capacity input; configured schedule calculation is reported unsupported.
 
 No credentials belong in example YAML. pgBackRest itself may obtain credentials through its local config or credential files. `PGBACKREST_*` environment overrides are removed for live invocations. Live mode rejects remote host/helper-command settings and is not a fit for common remote-repository topologies in this phase.
 

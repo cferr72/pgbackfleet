@@ -1,6 +1,6 @@
 # CLI reference
 
-`version` prints `0.4.0-dev`; `version --compat` prints the prior `0.1.0-phase1` compatibility value; `version --details` reports implemented phase 4 and module Go 1.23.0. `tui --demo [--clusters N]` starts a deterministic offline console; `tui --config FILE` inspects configured identities only and marks evidence UNKNOWN. Neither TUI mode accesses hosts.
+`version` prints `0.4.0-dev`; `version --compat` prints the prior `0.1.0-phase1` compatibility value; `version --details` reports implemented phase 4 and module Go 1.23.0. `tui` starts an empty UNKNOWN view. `tui --demo [--clusters 50|250]` starts the deterministic offline console. `tui --config FILE [--fixture-dir DIR] [--history-db FILE]` reads only explicitly supplied local inputs. No TUI mode discovers or accesses hosts.
 
 All collection commands other than `version` and `tui` require `--config FILE`. Status/explain require exactly one input mode: `--fixture FILE`, `--fixture-dir DIR`, repeatable `--fixture-target ID=FILE`, or `--live --target ID`. Live mode requires an exact configured target and does not discover targets.
 

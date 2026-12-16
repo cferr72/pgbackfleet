@@ -237,3 +237,26 @@ func FuzzHistoryIngestion(f *testing.F) {
 		}
 	})
 }
+
+func TestHistoricalPolicyAssessmentsCanBeListedByTarget(t *testing.T) {
+	s, _ := fixtureRequest(t, "policy-history.db")
+	defer s.Close()
+	ctx := context.Background()
+	at := time.Date(2026, 12, 16, 12, 0, 0, 0, time.FixedZone("test", 3600))
+	if err := s.RecordPolicyAssessment(ctx, "assessment-1", "fleet-1", "target-a", "daily", at, []string{"PASS", "UNKNOWN"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordPolicyAssessment(ctx, "assessment-2", "fleet-1", "target-b", "weekly", at.Add(time.Hour), []string{"FAIL"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ListPolicyAssessments(ctx, "fleet-1", "target-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].TargetID != "target-a" || rows[0].PolicyID != "daily" || string(rows[0].Result) != `["PASS","UNKNOWN"]` {
+		t.Fatalf("unexpected policy assessment rows: %+v", rows)
+	}
+	if rows[0].AssessedAt.Location() != time.UTC || !rows[0].AssessedAt.Equal(at) {
+		t.Fatalf("assessment timestamp lost UTC identity: %s", rows[0].AssessedAt)
+	}
+}

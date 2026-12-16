@@ -1,12 +1,12 @@
-pgBackFleet 0.4.0-dev  |  SYNTHETIC DEMO
+pgBackFleet 0.4.0-dev | OFFLINE
 Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-SCREEN: Fleet   group: host   sort: host
-HOST       CLUSTER      STANZA      REPO      PG       LATEST       CHAIN          POLICY    FRESHNESS
->db01       cluster-001  pg-001     repo-1    15       1h           UNKNOWN        FAIL     STALE
- db02       cluster-002  pg-002     repo-2    16       2h           CONSISTENT     PASS     fresh
-
-2 clusters shown   Horizontal offset 0   Current row is advisory metadata only.
-
-F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics   ? Help   q Quit
-READ ONLY · OFFLINE FIRST · NO OPERATIONAL ACTIONS
+SCREEN: Fleet  group:host sort:host
+HOST       CLUSTER       REPOSITORY FULL          DIFF          INCR          LATEST        CHAIN
+[host: db01]
+>db01       cluster-001   repo-1                                                1h           UNKNOWN
+[host: db02]
+ db02       cluster-002   repo-2                                                2h           CONSIST
+2 target/repository rows · 2 clusters · ↑/↓ select, Enter detail
+F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics · ? Help ·
+READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS
