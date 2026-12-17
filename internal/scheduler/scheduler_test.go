@@ -1,11 +1,21 @@
 package scheduler
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestScheduleContextHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ScheduleContext(ctx, fixture(), EDF); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled schedule returned %v", err)
+	}
+}
 
 var testBase = time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 

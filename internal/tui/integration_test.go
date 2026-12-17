@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -124,10 +123,7 @@ func TestHistoryImportChangesHistoryScreenAndEstimate(t *testing.T) {
 	target := d.Config.Targets[0]
 	target.SystemID = cluster.SystemID
 	target.ClusterCriticality = cluster.Criticality
-	fixture, err := os.ReadFile(defaultFixturePath())
-	if err != nil {
-		t.Fatal(err)
-	}
+	fixture := append([]byte(nil), embeddedDefaultFixture...)
 	before, err := d.Store.List(context.Background(), d.Config.Fleet.ID, "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +151,7 @@ func TestHistoryImportChangesHistoryScreenAndEstimate(t *testing.T) {
 	if !strings.Contains(view, "estimate full") {
 		t.Fatal("history screen did not display updated duration estimate")
 	}
-	m.Offset = 80
+	m.Offset = 170
 	if !strings.Contains(m.View(), "added-observation") {
 		t.Fatal("history source identifier is not available through horizontal scrolling")
 	}

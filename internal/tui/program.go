@@ -25,27 +25,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if v.snapshot.Horizon != horizonDuration(m.Horizon) || v.snapshot.InputFingerprint != inputFingerprint(m.Dataset) {
+			return m, nil
+		}
 		m.Schedule = &v.snapshot
 		m.Diagnostics = append([]Diagnostic(nil), m.Dataset.Diagnostics...)
 		m.Diagnostics = append(m.Diagnostics, collectDiagnostics(nil, m.Schedule)...)
 	case tea.KeyMsg:
 		key := v.String()
-		if strings.HasPrefix(m.Filter, "\x00") {
+		filter := &m.Filter
+		if m.Screen == "History" {
+			filter = &m.HistoryFilter
+		}
+		if strings.HasPrefix(*filter, "\x00") {
 			if key == "enter" {
-				m.Filter = m.Filter[1:]
+				*filter = (*filter)[1:]
+				if m.Screen != "History" {
+					m.Cursor = min(m.Cursor, max(0, len(m.Visible())-1))
+					m.FleetOffset = 0
+				}
 			} else if key == "esc" {
-				m.Filter = ""
+				*filter = ""
 			} else if key == "backspace" || key == "ctrl+h" {
-				if len(m.Filter) > 1 {
-					m.Filter = m.Filter[:len(m.Filter)-1]
+				if len(*filter) > 1 {
+					*filter = (*filter)[:len(*filter)-1]
 				}
 			} else if len(key) == 1 {
-				m.Filter += key
+				*filter += key
 			}
 			return m, nil
 		}
 		if key == "/" {
-			m.Filter = "\x00"
+			*filter = "\x00"
 			return m, nil
 		}
 		if key == "enter" && m.Screen == "Fleet" && len(m.Visible()) > 0 {

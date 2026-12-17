@@ -12,10 +12,13 @@ type taskRegistry struct {
 	next    uint64
 	closed  bool
 	cancels map[uint64]context.CancelFunc
+	started map[uint64]bool
 	wg      sync.WaitGroup
 }
 
-func newTaskRegistry() *taskRegistry { return &taskRegistry{cancels: map[uint64]context.CancelFunc{}} }
+func newTaskRegistry() *taskRegistry {
+	return &taskRegistry{cancels: map[uint64]context.CancelFunc{}, started: map[uint64]bool{}}
+}
 func (r *taskRegistry) start() (uint64, context.Context, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -26,18 +29,31 @@ func (r *taskRegistry) start() (uint64, context.Context, bool) {
 	id := r.next
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancels[id] = cancel
-	r.wg.Add(1)
 	return id, ctx, true
+}
+func (r *taskRegistry) begin(id uint64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || r.cancels[id] == nil {
+		return false
+	}
+	r.started[id] = true
+	r.wg.Add(1)
+	return true
 }
 func (r *taskRegistry) finish(id uint64) {
 	r.mu.Lock()
 	cancel := r.cancels[id]
 	delete(r.cancels, id)
+	started := r.started[id]
+	delete(r.started, id)
 	r.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
-	r.wg.Done()
+	if started {
+		r.wg.Done()
+	}
 }
 func (r *taskRegistry) cancel(id uint64) {
 	if r == nil {
@@ -84,11 +100,16 @@ func (m *Model) beginSchedule() tea.Cmd {
 	m.Generation = id
 	m.Calculating = true
 	m.CalcError = ""
+	m.Schedule = nil
 	d := m.Dataset
 	h := horizonDuration(m.Horizon)
 	return func() tea.Msg {
 		defer m.tasks.finish(id)
+		if !m.tasks.begin(id) {
+			return scheduleResultMsg{id: id, err: context.Canceled}
+		}
 		snap, err := Calculate(ctx, d, h)
+		snap.Generation = id
 		return scheduleResultMsg{id, snap, err}
 	}
 }
@@ -97,6 +118,7 @@ func (m *Model) cancelSchedule() {
 		m.tasks.cancel(m.Generation)
 		m.Generation++
 		m.Calculating = false
+		m.Schedule = nil
 	}
 }
 func horizonDuration(s string) time.Duration {

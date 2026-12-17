@@ -2,12 +2,13 @@ package tui
 
 import (
 	"context"
+	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,6 +24,9 @@ import (
 )
 
 var demoAt = time.Unix(1797435000, 0).UTC()
+
+//go:embed testdata/default.json
+var embeddedDefaultFixture []byte
 
 type Diagnostic struct{ Severity, Source, Code, TargetID, ClusterID, RepositoryID, Message string }
 type Dataset struct {
@@ -48,12 +52,14 @@ type StrategyResult struct {
 	Jobs       []scheduler.Job
 }
 type ScheduleSnapshot struct {
-	Horizon     time.Duration
-	Scenario    scheduler.Scenario
-	Results     []StrategyResult
-	Selected    int
-	GeneratedAt time.Time
-	Err         string
+	Horizon          time.Duration
+	InputFingerprint string
+	Generation       uint64
+	Scenario         scheduler.Scenario
+	Results          []StrategyResult
+	Selected         int
+	GeneratedAt      time.Time
+	Err              string
 }
 
 type repoFixture struct {
@@ -89,12 +95,7 @@ func LoadDemo(clusters int) (*Dataset, error) {
 		cleanup()
 		return nil, err
 	}
-	base, err := os.ReadFile(defaultFixturePath())
-	if err != nil {
-		store.Close()
-		cleanup()
-		return nil, err
-	}
+	base := embeddedDefaultFixture
 	fixtures := make([]string, 0, len(c.Targets))
 	observed := map[string]time.Time{}
 	importDiagnostics := []Diagnostic{}
@@ -184,14 +185,6 @@ func LoadDemo(clusters int) (*Dataset, error) {
 	return d, nil
 }
 
-func defaultFixturePath() string {
-	_, source, _, ok := runtime.Caller(0)
-	if !ok {
-		return filepath.Join("testdata", "fixtures", "default.json")
-	}
-	return filepath.Join(filepath.Dir(source), "..", "..", "testdata", "fixtures", "default.json")
-}
-
 func LoadConfigured(path, fixtureDir, historyPath string) (*Dataset, error) {
 	c, err := config.Load(path)
 	if err != nil {
@@ -213,7 +206,7 @@ func LoadConfigured(path, fixtureDir, historyPath string) (*Dataset, error) {
 		}
 	}
 	if historyPath != "" {
-		st, err := history.Open(historyPath)
+		st, err := history.OpenReadOnly(historyPath)
 		if err != nil {
 			return nil, err
 		}
@@ -402,6 +395,11 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 	}
 	scenario.GeneratedAt = now
 	scenario.Horizon = horizon
+	configForScenario := demoConfig(clusters)
+	clusterTargets := map[string]config.Target{}
+	for _, target := range configForScenario.Targets {
+		clusterTargets[target.ClusterID] = target
+	}
 	remapResource := func(id string) string {
 		if strings.HasPrefix(id, "cluster-") {
 			n, e := strconv.Atoi(strings.TrimPrefix(id, "cluster-"))
@@ -462,6 +460,9 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 			j.ClusterID = fmt.Sprintf("cluster-%03d", idx+1)
 			j.SiteID = fmt.Sprintf("site-%02d", (idx%20)%4+1)
 		}
+		if target, ok := clusterTargets[j.ClusterID]; ok {
+			j.PolicyID = target.Policy
+		}
 		if rid, e := strconv.Atoi(strings.TrimPrefix(j.RepositoryID, "repo-")); e == nil {
 			j.RepositoryID = fmt.Sprintf("repo-%d", rid%3+1)
 		}
@@ -503,7 +504,7 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 }
 
 func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (ScheduleSnapshot, error) {
-	snap := ScheduleSnapshot{Horizon: horizon, GeneratedAt: d.Now, Selected: 3}
+	snap := ScheduleSnapshot{Horizon: horizon, InputFingerprint: inputFingerprint(d), GeneratedAt: d.Now, Selected: 3}
 	if !d.Synthetic {
 		return snap, errors.New("scheduler has no supplied schedule for this configuration")
 	}
@@ -522,7 +523,7 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			return snap, err
 		}
 		start := time.Now()
-		p, err := scheduler.Schedule(s, x.alg)
+		p, err := scheduler.ScheduleContext(ctx, s, x.alg)
 		if err != nil {
 			return snap, err
 		}
@@ -539,7 +540,7 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 				}
 			}
 			simStart := time.Now()
-			res, e := simulation.Dispatch(s, p, simulation.Options{Actual: actual})
+			res, e := simulation.DispatchContext(ctx, s, p, simulation.Options{Actual: actual})
 			if e != nil {
 				return snap, e
 			}
@@ -554,6 +555,19 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		snap.Results = append(snap.Results, r)
 	}
 	return snap, nil
+}
+
+func inputFingerprint(d *Dataset) string {
+	if d == nil {
+		return ""
+	}
+	b, _ := json.Marshal(struct {
+		Config  any
+		Records any
+		Now     time.Time
+	}{d.Config, d.Records, d.Now})
+	h := sha256.Sum256(b)
+	return fmt.Sprintf("%x", h[:])
 }
 
 func collectDiagnostics(d *Dataset, snap *ScheduleSnapshot) []Diagnostic {

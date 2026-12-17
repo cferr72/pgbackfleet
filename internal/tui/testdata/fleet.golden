@@ -7,6 +7,6 @@ HOST       CLUSTER       REPOSITORY FULL          DIFF          INCR          LA
 >db01       cluster-001   repo-1                                                1h           UNKNOWN
 [host: db02]
  db02       cluster-002   repo-2                                                2h           CONSIST
-2 target/repository rows · 2 clusters · ↑/↓ select, Enter detail
+2 target/repository rows · 2 clusters · showing 1–2 · ↑/↓ select, Enter detail
 F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics · ? Help ·
 READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS

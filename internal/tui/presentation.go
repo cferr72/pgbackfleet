@@ -91,17 +91,13 @@ func projectFleet(d *Dataset) []FleetRow {
 					}
 				}
 				row.Latest = formatTime(most)
-				if obs.Backups != nil {
+				if len(obs.Backups) > 0 {
 					b := obs.Backups[0]
 					row.PG = b.PGVersion
 				}
 			}
-			for _, a := range tr.Assessments {
-				if a.Metric == "latest_backup_age" && a.EvidenceAt != nil {
-					row.Latest = formatTime(*a.EvidenceAt)
-					break
-				}
-			}
+			// Latest is repository-specific completion data from this observation.
+			// The qualifying-backup policy assessment can come from another repo.
 			est := history.EstimateFromRecords(d.Records, tr.Target.ClusterID, repo.ID, "full", d.Now, history.P90, 90*time.Minute, 0)
 			row.Duration = est.PlanningDuration.Round(time.Minute).String()
 			row.NextBackup = nextBackup(row, obs, d.Now)
@@ -255,6 +251,52 @@ func (m Model) selectedObservation() (FleetRow, *metadata.Observation, bool) {
 	}
 	return r, &r.Observations[0], true
 }
+
+func selectedBackups(m Model) []metadata.Backup {
+	_, o, ok := m.selectedObservation()
+	if !ok || o == nil {
+		return nil
+	}
+	backups := append([]metadata.Backup(nil), o.Backups...)
+	sort.SliceStable(backups, func(i, j int) bool {
+		if backups[i].Start == nil {
+			return false
+		}
+		if backups[j].Start == nil {
+			return true
+		}
+		return backups[i].Start.Before(*backups[j].Start)
+	})
+	return backups
+}
+
+func schedulerDecisions(m Model) []scheduler.Decision {
+	if !scheduleIsCurrent(m) || len(m.Schedule.Results) == 0 {
+		return nil
+	}
+	r := m.Schedule.Results[min(max(0, m.Schedule.Selected), len(m.Schedule.Results)-1)]
+	cluster := "all clusters"
+	if row, ok := m.selectedRow(); ok {
+		cluster = row.Cluster
+	}
+	out := []scheduler.Decision{}
+	for _, d := range r.Plan.Decisions {
+		if d.JobID == "" {
+			continue
+		}
+		if cluster != "all clusters" && jobByID(r.Jobs, d.JobID).ClusterID != cluster {
+			continue
+		}
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Start.Equal(out[j].Start) {
+			return out[i].JobID < out[j].JobID
+		}
+		return out[i].Start.Before(out[j].Start)
+	})
+	return out
+}
 func (m Model) selectedHistory() []history.Record {
 	if m.Dataset == nil {
 		return nil
@@ -262,14 +304,14 @@ func (m Model) selectedHistory() []history.Record {
 	r, ok := m.selectedRow()
 	out := []history.Record{}
 	for _, x := range m.Dataset.Records {
-		if ok && x.ClusterID != r.Cluster {
+		if !m.HistoryAll && ok && x.ClusterID != r.Cluster {
 			continue
 		}
-		if ok && x.RepositoryID != r.Repository {
+		if !m.HistoryAll && ok && x.RepositoryID != r.Repository {
 			continue
 		}
-		if m.Filter != "" && !strings.HasPrefix(m.Filter, "\x00") {
-			q := strings.ToLower(m.Filter)
+		if m.HistoryFilter != "" {
+			q := strings.ToLower(m.HistoryFilter)
 			host := ""
 			for _, target := range m.Dataset.Config.Targets {
 				if target.ClusterID == x.ClusterID {

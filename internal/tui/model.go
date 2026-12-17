@@ -25,6 +25,8 @@ type Model struct {
 	Rows                          []FleetRow
 	Screen                        string
 	Cursor, Width, Height, Offset int
+	FleetOffset                   int
+	JobOffset, BackupOffset       int
 	Filter, Sort, Group           string
 	Help, Quit, Color             bool
 	Horizon                       string
@@ -40,6 +42,7 @@ type Model struct {
 	BackupCursor                  int
 	HistoryAll                    bool
 	HistoryType                   string
+	HistoryFilter                 string
 	tasks                         *taskRegistry
 }
 
@@ -81,13 +84,36 @@ func (m *Model) UpdateKey(key string) {
 		}
 		switch m.Screen {
 		case "Scheduler":
-			m.JobCursor = max(0, m.JobCursor+delta)
+			rows := schedulerDecisions(*m)
+			m.JobCursor = max(0, min(max(0, len(rows)-1), m.JobCursor+delta))
+			limit := max(1, min(8, m.Height-20))
+			if m.JobCursor < m.JobOffset {
+				m.JobOffset = m.JobCursor
+			} else if m.JobCursor >= m.JobOffset+limit {
+				m.JobOffset = m.JobCursor - limit + 1
+			}
 			return
 		case "Resources":
-			m.ResourceCursor = max(0, m.ResourceCursor+delta)
+			count := 0
+			if scheduleIsCurrent(*m) {
+				count = len(m.Schedule.Scenario.Resources)
+			}
+			m.ResourceCursor = max(0, min(max(0, count-1), m.ResourceCursor+delta))
 			return
 		case "Backups":
-			m.BackupCursor = max(0, m.BackupCursor+delta)
+			backups := selectedBackups(*m)
+			m.BackupCursor = max(0, min(max(0, len(backups)-1), m.BackupCursor+delta))
+			limit := max(1, m.Height-14)
+			if m.BackupCursor < m.BackupOffset {
+				m.BackupOffset = m.BackupCursor
+			} else if m.BackupCursor >= m.BackupOffset+limit {
+				m.BackupOffset = m.BackupCursor - limit + 1
+			}
+			return
+		}
+		if m.Screen == "Fleet" || m.Screen == "Detail" || m.Screen == "Policy" || m.Screen == "PITR" || m.Screen == "Diagnostics" {
+			m.Cursor = max(0, min(max(0, len(m.Visible())-1), m.Cursor+delta))
+			m.keepFleetCursorVisible()
 			return
 		}
 	}
@@ -184,6 +210,14 @@ func (m *Model) UpdateKey(key string) {
 	rows := m.Visible()
 	if m.Cursor >= len(rows) {
 		m.Cursor = max(0, len(rows)-1)
+	}
+}
+func (m *Model) keepFleetCursorVisible() {
+	limit := max(1, (m.Height-12)/2)
+	if m.Cursor < m.FleetOffset {
+		m.FleetOffset = m.Cursor
+	} else if m.Cursor >= m.FleetOffset+limit {
+		m.FleetOffset = m.Cursor - limit + 1
 	}
 }
 func (m Model) View() string { return renderModel(m) }

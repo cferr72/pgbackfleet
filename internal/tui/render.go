@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func renderModel(m Model) string {
@@ -23,8 +24,12 @@ func renderModel(m Model) string {
 	fmt.Fprintln(&b, "Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics")
 	fmt.Fprintln(&b, strings.Repeat("─", max(20, m.Width)))
 	fmt.Fprintf(&b, "SCREEN: %s  group:%s sort:%s", m.Screen, m.Group, m.Sort)
-	if m.Filter != "" {
-		fmt.Fprintf(&b, " filter:%s", strings.TrimPrefix(m.Filter, "\x00"))
+	filter := m.Filter
+	if m.Screen == "History" {
+		filter = m.HistoryFilter
+	}
+	if filter != "" {
+		fmt.Fprintf(&b, " filter:%s", strings.TrimPrefix(filter, "\x00"))
 	}
 	fmt.Fprintln(&b)
 	switch m.Screen {
@@ -60,11 +65,19 @@ func renderModel(m Model) string {
 	}
 	fmt.Fprintln(&b, "F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics · ? Help · q Quit")
 	fmt.Fprintln(&b, "READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS")
-	out := b.String()
+	out := sanitizeTerminal(b.String())
 	if !m.Color {
 		return horizontalView(out, m.Offset, m.Width)
 	}
 	return "\x1b[36m" + horizontalView(out, m.Offset, m.Width) + "\x1b[0m"
+}
+func sanitizeTerminal(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' {
+			return -1
+		}
+		return r
+	}, s)
 }
 func screenHelp(screen string) string {
 	switch screen {
@@ -115,8 +128,10 @@ func renderFleet(b *strings.Builder, m Model) {
 	fmt.Fprintln(b, "HOST       CLUSTER       REPOSITORY FULL          DIFF          INCR          LATEST        CHAIN        POLICY    OBSERVATION NEXT / ESTIMATE")
 	lastGroup := ""
 	limit := max(1, (m.Height-12)/2)
-	shown := 0
-	for i, r := range rows {
+	start := min(max(0, m.FleetOffset), max(0, len(rows)-1))
+	end := min(len(rows), start+limit)
+	for i := start; i < end; i++ {
+		r := rows[i]
 		g := groupValue(r, m.Group)
 		if g != lastGroup {
 			fmt.Fprintf(b, "[%s: %s]\n", m.Group, g)
@@ -134,12 +149,8 @@ func renderFleet(b *strings.Builder, m Model) {
 			duration = "UNKNOWN"
 		}
 		fmt.Fprintf(b, "%s%-10s %-13s %-11s %-13s %-13s %-13s %-12s %-12s %-8s %-11s %s / %s\n", mark, r.Host, r.Cluster, r.Repository, r.LatestFull, r.LatestDiff, r.LatestIncr, r.Latest, r.Chain, r.Policy, r.Freshness, next, duration)
-		shown++
-		if shown >= limit {
-			break
-		}
 	}
-	fmt.Fprintf(b, "%d target/repository rows · %d clusters · ↑/↓ select, Enter detail\n", len(rows), uniqueClusters(rows))
+	fmt.Fprintf(b, "%d target/repository rows · %d clusters · showing %d–%d · ↑/↓ select, Enter detail\n", len(rows), uniqueClusters(rows), start+1, end)
 }
 func uniqueClusters(rows []FleetRow) int {
 	s := map[string]bool{}
@@ -169,21 +180,15 @@ func renderBackups(b *strings.Builder, m Model) {
 		return
 	}
 	fmt.Fprintf(b, "Observed %s · generation=%s · chain=%s\n", o.ObservedAt.Format(time.RFC3339), oGeneration(o), o.ChainState)
-	backups := append([]metadata.Backup(nil), o.Backups...)
-	sort.SliceStable(backups, func(i, j int) bool {
-		if backups[i].Start == nil {
-			return false
-		}
-		if backups[j].Start == nil {
-			return true
-		}
-		return backups[i].Start.Before(*backups[j].Start)
-	})
+	backups := selectedBackups(m)
 	parents := map[string]string{}
 	for _, x := range backups {
 		parents[x.Label] = x.Prior
 	}
-	for i, x := range backups {
+	startAt := min(max(0, m.BackupOffset), max(0, len(backups)-1))
+	endAt := min(len(backups), startAt+max(1, m.Height-14))
+	for i := startAt; i < endAt; i++ {
+		x := backups[i]
 		indent := treeIndent(x, parents, backups)
 		start, stop := "UNKNOWN", "UNKNOWN"
 		duration := "UNKNOWN"
@@ -205,6 +210,7 @@ func renderBackups(b *strings.Builder, m Model) {
 			fmt.Fprintf(b, "%s  WARNING chain=%s %s\n", indent, x.ChainState, strings.Join(x.ChainIssues, "; "))
 		}
 	}
+	fmt.Fprintf(b, "showing backups %d–%d of %d\n", startAt+1, endAt, len(backups))
 	fmt.Fprintln(b, "Metadata consistency does not establish repository integrity or recoverability.")
 }
 func treeIndent(x metadata.Backup, parents map[string]string, all []metadata.Backup) string {
@@ -236,12 +242,13 @@ func renderScheduler(b *strings.Builder, m Model) {
 		cluster = selected.Cluster
 	}
 	fmt.Fprintf(b, "SIMULATION ONLY · horizon %s · selected cluster %s · EDF + simulated admission recommended · no execution\n", m.Horizon, cluster)
-	if m.Schedule == nil {
+	if !scheduleIsCurrent(m) {
 		if m.Calculating {
 			fmt.Fprintln(b, "Preparing schedule results…")
 		}
 		return
 	}
+	fmt.Fprintf(b, "schedule request=%d input=%s generated=%s\n", m.Schedule.Generation, m.Schedule.InputFingerprint[:min(12, len(m.Schedule.InputFingerprint))], m.Schedule.GeneratedAt.Format(time.RFC3339))
 	for i, r := range m.Schedule.Results {
 		mark := " "
 		if i == m.Schedule.Selected {
@@ -272,23 +279,13 @@ func renderScheduler(b *strings.Builder, m Model) {
 			execs[x.JobID] = x
 		}
 	}
-	dec := append([]scheduler.Decision(nil), sel.Plan.Decisions...)
-	sort.Slice(dec, func(i, j int) bool {
-		if dec[i].Start.Equal(dec[j].Start) {
-			return dec[i].JobID < dec[j].JobID
-		}
-		return dec[i].Start.Before(dec[j].Start)
-	})
+	dec := schedulerDecisions(m)
 	fmt.Fprintln(b, "JOB                    PLANNED       ACTUAL        DELAY     ESTIMATE  COMPLETE      DEADLINE      STATUS / RESOURCES")
-	shown := 0
-	for _, d := range dec {
-		if d.JobID == "" {
-			continue
-		}
+	startAt := min(max(0, m.JobOffset), max(0, len(dec)-1))
+	endAt := min(len(dec), startAt+max(1, min(8, m.Height-20)))
+	for i := startAt; i < endAt; i++ {
+		d := dec[i]
 		j := jobByID(sel.Jobs, d.JobID)
-		if cluster != "all clusters" && j.ClusterID != cluster {
-			continue
-		}
 		actual := "—"
 		complete := "—"
 		delay := "—"
@@ -304,15 +301,12 @@ func renderScheduler(b *strings.Builder, m Model) {
 			planned = d.Start.Format("01-02 15:04")
 		}
 		fmt.Fprintf(b, "%-22s %-13s %-13s %-9s %-9s %-13s %-13s %s p=%d %v\n", d.JobID, planned, actual, delay, j.Duration.Round(time.Minute), complete, j.Deadline.Format("01-02 15:04"), d.Status, j.Priority, requirements(j.Requirements))
-		if shown == m.JobCursor {
+		if i == m.JobCursor {
 			fmt.Fprintf(b, "  explanation: %s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
 			fmt.Fprintf(b, "  timeline: %s\n", jobTimeline(d, execs[d.JobID], m.Schedule.Scenario.GeneratedAt, m.Schedule.Scenario.Horizon))
 		}
-		shown++
-		if shown >= max(1, min(12, m.Height-18)) {
-			break
-		}
 	}
+	fmt.Fprintf(b, "showing jobs %d–%d of %d\n", startAt+1, endAt, len(dec))
 	fmt.Fprintln(b, "Tab selects strategy · h recalculates horizon · Ctrl-C cancels; 30d supported by synthetic scenario model")
 }
 func jobTimeline(d scheduler.Decision, execution simulation.Execution, base time.Time, horizon time.Duration) string {
@@ -356,10 +350,11 @@ func renderResources(b *strings.Builder, m Model) {
 		fmt.Fprintln(b, "No configured resource scenario.")
 		return
 	}
-	if m.Schedule == nil {
+	if !scheduleIsCurrent(m) {
 		fmt.Fprintln(b, "Resource use is populated after scheduler calculation.")
 		return
 	}
+	fmt.Fprintf(b, "simulation snapshot request=%d horizon=%s input=%s generated=%s\n", m.Schedule.Generation, m.Schedule.Horizon, m.Schedule.InputFingerprint[:min(12, len(m.Schedule.InputFingerprint))], m.Schedule.GeneratedAt.Format(time.RFC3339))
 	resources := m.Schedule.Scenario.Resources
 	if len(resources) == 0 {
 		fmt.Fprintln(b, "No resource capacities configured.")
@@ -373,6 +368,7 @@ func renderResources(b *strings.Builder, m Model) {
 		id         string
 		start, end time.Time
 		planned    bool
+		units      int
 	}{}
 	jobs := map[string]scheduler.Job{}
 	for _, j := range r.Jobs {
@@ -389,21 +385,20 @@ func renderResources(b *strings.Builder, m Model) {
 					id         string
 					start, end time.Time
 					planned    bool
-				}{j.ID, d.Start, d.Finish, true})
+					units      int
+				}{j.ID, d.Start, d.Finish, true, q.Units})
 			}
 		}
 	}
 	for _, x := range r.Simulation.Executions {
-		if x.External {
-			continue
-		}
 		for _, q := range x.Requirements {
 			if q.ResourceID == res.ID {
 				use = append(use, struct {
 					id         string
 					start, end time.Time
 					planned    bool
-				}{x.JobID, x.Start, x.Finish, false})
+					units      int
+				}{x.JobID, x.Start, x.Finish, false, q.Units})
 			}
 		}
 	}
@@ -414,7 +409,8 @@ func renderResources(b *strings.Builder, m Model) {
 					id         string
 					start, end time.Time
 					planned    bool
-				}{"reservation:" + rv.ID, rv.Start, rv.End, true})
+					units      int
+				}{"reservation:" + rv.ID, rv.Start, rv.End, true, q.Units})
 			}
 		}
 	}
@@ -442,24 +438,41 @@ func renderResources(b *strings.Builder, m Model) {
 	}
 	fmt.Fprintln(b, "↑/↓ selects the resource · Tab selects strategy · Enter opens a consuming job in Scheduler.")
 }
+func scheduleIsCurrent(m Model) bool {
+	return m.Schedule != nil && m.Schedule.Horizon == horizonDuration(m.Horizon) && m.Schedule.InputFingerprint == inputFingerprint(m.Dataset) && m.Schedule.Generation == m.Generation
+}
 func peakIntervals(xs []struct {
 	id         string
 	start, end time.Time
 	planned    bool
+	units      int
 }, planned bool) int {
-	peak := 0
-	for _, at := range xs {
-		if at.planned != planned {
+	type event struct {
+		at    time.Time
+		delta int
+	}
+	events := []event{}
+	for _, x := range xs {
+		if x.planned != planned || !x.end.After(x.start) {
 			continue
 		}
-		count := 0
-		for _, x := range xs {
-			if x.planned == planned && x.start.Before(at.end) && at.start.Before(x.end) {
-				count++
-			}
+		units := x.units
+		if units <= 0 {
+			units = 1
 		}
-		if count > peak {
-			peak = count
+		events = append(events, event{x.start, units}, event{x.end, -units})
+	}
+	sort.Slice(events, func(i, j int) bool {
+		if events[i].at.Equal(events[j].at) {
+			return events[i].delta < events[j].delta
+		}
+		return events[i].at.Before(events[j].at)
+	})
+	active, peak := 0, 0
+	for _, e := range events {
+		active += e.delta
+		if active > peak {
+			peak = active
 		}
 	}
 	return peak
@@ -468,6 +481,7 @@ func saturationWindows(xs []struct {
 	id         string
 	start, end time.Time
 	planned    bool
+	units      int
 }, capacity int, planned bool) [][2]time.Time {
 	points := []time.Time{}
 	for _, x := range xs {
@@ -488,7 +502,11 @@ func saturationWindows(xs []struct {
 		active := 0
 		for _, x := range xs {
 			if x.planned == planned && !x.start.After(start) && x.end.After(start) {
-				active++
+				units := x.units
+				if units <= 0 {
+					units = 1
+				}
+				active += units
 			}
 		}
 		if active < capacity || !end.After(start) {
@@ -506,6 +524,7 @@ func resourceTimeline(xs []struct {
 	id         string
 	start, end time.Time
 	planned    bool
+	units      int
 }, base time.Time, horizon time.Duration) string {
 	const w = 48
 	line := []rune(strings.Repeat("·", w))
@@ -543,8 +562,8 @@ func renderHistory(b *strings.Builder, m Model) {
 		}
 		rows = out
 	}
-	fmt.Fprintf(b, "SQLite observations · synthetic=%t · scope=%s type=%s records=%d\n", m.Dataset != nil && m.Dataset.Synthetic, map[bool]string{true: "all clusters", false: "selected cluster/repository"}[m.HistoryAll], m.HistoryType, len(rows))
-	fmt.Fprintln(b, "CLUSTER       REPOSITORY TYPE LABEL                               COMPLETED          DURATION SIZE PROVENANCE OBSERVED SOURCE ID")
+	fmt.Fprintf(b, "SQLite observations · synthetic=%t · scope=%s type=%s search=%s records=%d\n", m.Dataset != nil && m.Dataset.Synthetic, map[bool]string{true: "all clusters", false: "selected cluster/repository"}[m.HistoryAll], m.HistoryType, m.HistoryFilter, len(rows))
+	fmt.Fprintln(b, "CLUSTER       REPOSITORY TYPE LABEL                               COMPLETED          DURATION SIZE PROVENANCE              QUALITY SOURCE          OBSERVED SOURCE ID")
 	for i, x := range rows {
 		if i >= max(1, m.Height-14) {
 			break
@@ -553,11 +572,11 @@ func renderHistory(b *strings.Builder, m Model) {
 		if x.CompletedAt != nil {
 			done = x.CompletedAt.Format("01-02 15:04")
 		}
-		fmt.Fprintf(b, "%-13s %-10s %-4s %-35s %-18s %-8s %-5s %-10s %-18s %s\n", x.ClusterID, x.RepositoryID, x.BackupType, x.Label, done, x.Duration.Round(time.Second), sizeText(&x.SizeBytes), x.Provenance, x.ObservedAt.Format("01-02 15:04"), x.SourceID)
+		fmt.Fprintf(b, "%-13s %-10s %-4s %-35s %-18s %-8s %-5s %-24s %-20s %-15s %-18s %s\n", x.ClusterID, x.RepositoryID, x.BackupType, x.Label, done, x.Duration.Round(time.Second), sizeText(&x.SizeBytes), x.Provenance, x.Warning, x.Source, x.ObservedAt.Format("01-02 15:04"), x.SourceID)
 	}
 	if r, ok := m.selectedRow(); ok {
 		for _, typ := range []string{"full", "diff", "incr"} {
-			e := history.EstimateFromRecords(rows, r.Cluster, r.Repository, typ, m.Dataset.Now, history.P90, 90*time.Minute, 0)
+			e := history.EstimateFromRecords(m.Dataset.Records, r.Cluster, r.Repository, typ, m.Dataset.Now, history.P90, 90*time.Minute, 0)
 			fmt.Fprintf(b, "estimate %-4s %s conservative=%s method=%s samples=%d p75=%s p90=%s freshness=%s quality=%s\n", typ, e.Duration.Round(time.Minute), e.PlanningDuration.Round(time.Minute), e.Method, e.Observations, e.P75.Round(time.Minute), e.P90.Round(time.Minute), e.Freshness.Round(time.Hour), e.Quality)
 		}
 		fmt.Fprintln(b, "Historical policy assessments:")

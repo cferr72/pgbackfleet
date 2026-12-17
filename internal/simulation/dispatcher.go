@@ -2,6 +2,7 @@
 package simulation
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -68,6 +69,14 @@ type running struct {
 // Dispatch atomically reserves every required resource and holds the reservation
 // until the actual completion/termination timestamp, never the planned finish.
 func Dispatch(s scheduler.Scenario, p scheduler.Plan, o Options) (Result, error) {
+	return DispatchContext(context.Background(), s, p, o)
+}
+
+// DispatchContext is Dispatch with cancellation checks in the event loop.
+func DispatchContext(ctx context.Context, s scheduler.Scenario, p scheduler.Plan, o Options) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	if err := s.Validate(); err != nil {
 		return Result{}, err
 	}
@@ -285,6 +294,11 @@ func Dispatch(s scheduler.Scenario, p scheduler.Plan, o Options) (Result, error)
 	}
 	// Initial fixed schedule only, then deterministic event progression.
 	for steps := 0; steps < 200000; steps++ {
+		if steps%64 == 0 {
+			if err := ctx.Err(); err != nil {
+				return Result{}, err
+			}
+		}
 		for id, x := range externalActive {
 			if !externalStarted[id] && !x.Start.After(now) && x.Finish.After(now) {
 				acquire(x.Requirements, 1)
@@ -331,7 +345,7 @@ func Dispatch(s scheduler.Scenario, p scheduler.Plan, o Options) (Result, error)
 			}
 			if len(sub.Jobs) > 0 {
 				st := time.Now()
-				np, e := scheduler.Schedule(sub, scheduler.EDF)
+				np, e := scheduler.ScheduleContext(ctx, sub, scheduler.EDF)
 				out.PlanningLatency += time.Since(st)
 				if e == nil {
 					for _, d := range np.Decisions {
@@ -459,6 +473,9 @@ func Dispatch(s scheduler.Scenario, p scheduler.Plan, o Options) (Result, error)
 		if now.After(horizon) {
 			break
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
 	}
 	for id := range queued {
 		j := jobs[id]
