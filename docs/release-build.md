@@ -14,6 +14,6 @@ go build -trimpath -buildvcs=false -ldflags "-buildid=" -o pgbackfleet ./cmd/pgb
 sha256sum pgbackfleet
 ```
 
-Two detached clean worktrees produced byte-identical static Linux amd64 binaries with SHA-256 `870d48aae1b0e361b26b4c96e520ef495e41be7e6164860b519528dc7a8dabd4`. The locally prepared source archive has SHA-256 `ec299fa5235b8811fafb85a69d0f8de7d75d00aba534d1c6b32cb1d2995285e2`. A `SHA256SUMS` manifest accompanies both local artifacts. Rebuild from the final candidate commit when reproducing these artifacts.
+Two detached clean worktrees produced byte-identical static Linux amd64 binaries with SHA-256 `870d48aae1b0e361b26b4c96e520ef495e41be7e6164860b519528dc7a8dabd4`. The locally prepared source archive has SHA-256 `1bc3704d820d1738e773e92ff00bd69555a424eb62d864704c0d2ac4c88121e8`. A `SHA256SUMS` manifest accompanies both local artifacts. Rebuild from the final candidate commit when reproducing these artifacts.
 
 Before publication, verify the final candidate commit and its hosted CI, complete a fresh all-ref confidentiality scan, and obtain the owner's final publication approval. These instructions document local preparation and do not authorize uploading artifacts, merging the draft PR, or changing repository visibility.

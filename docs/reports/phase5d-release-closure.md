@@ -84,7 +84,7 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 | Clean-checkout installation | PASS: `go install ./cmd/pgbackfleet` from a detached clean checkout; installed command reports `0.5.0-alpha.1` |
 | Positive / negative SSH labs | PASS; outcomes listed above |
 | Portable Linux amd64 build | PASS: static x86-64 ELF, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` |
-| Reproducible clean build | PASS: two detached clean worktrees produced byte-identical static Linux amd64 binaries, SHA-256 `870d48aae1b0e361b26b4c96e520ef495e41be7e6164860b519528dc7a8dabd4`; packaged archive SHA-256 `ec299fa5235b8811fafb85a69d0f8de7d75d00aba534d1c6b32cb1d2995285e2` |
+| Reproducible clean build | PASS: two detached clean worktrees produced byte-identical static Linux amd64 binaries, SHA-256 `870d48aae1b0e361b26b4c96e520ef495e41be7e6164860b519528dc7a8dabd4`; packaged archive SHA-256 `1bc3704d820d1738e773e92ff00bd69555a424eb62d864704c0d2ac4c88121e8` |
 | All-ref secret scan | Pending repeat on final commit |
 | Hosted PR CI on final HEAD | Pending run on exact final PR HEAD |
 
