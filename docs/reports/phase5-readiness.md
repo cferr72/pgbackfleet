@@ -23,12 +23,14 @@ On Go 1.27.5:
 | Check | Result |
 |---|---|
 | `go test ./...` | PASS on the Phase 5B working tree (Go 1.27.5) |
-| `go test -race ./...` | Earlier base result is not candidate evidence. Phase 5B targeted overlap regression passes; a full candidate race run remains pending. |
+| `go test -race ./...` | PASS, 299.646s for `internal/tui`; it preceded the final pure refresh-outcome helper. Final `TestConcurrentRefreshScheduleHorizonNavigationCancellationAndShutdown` plus all `TestPeriodicRefresh` cases passed under race detector in 13.255s after that change. |
 | `go vet ./...` | PASS on the Phase 5B working tree |
 | `CGO_ENABLED=0 go build -trimpath -buildvcs=false` | PASS |
 | `PATH=<Go 1.27.5>/bin python3 -m unittest discover -s tests -p 'test_*.py' -v` | PASS, 8 tests; PTY selection and copied-binary assertions executed (no skips) |
 | `govulncheck -show verbose ./...` | 0 reachable vulnerabilities. GO-2026-5024 affects `golang.org/x/sys@v0.30.0` Windows `NewNTUnicodeString` integer overflow; fixed in v0.44.0. The required symbol is not imported/called. v0.44.0 declares Go 1.25, so upgrading breaks the documented Go 1.23 floor; defer pending owner decision to keep that floor or raise it. |
-| Gitleaks `detect` over all local refs | PASS, nine commits scanned at audit time, no leaks |
+| Gitleaks v8.30.1 `git . --log-opts=--all` | PASS before this report-only commit, 11 commits / 2.32 MB scanned, no leaks; final all-ref scan is repeated on the updated PR head. |
+
+The private local Linux amd64 build (`CGO_ENABLED=0`, Go 1.27.5, `-trimpath -buildvcs=false`) reported version `0.5.0-alpha.1`; SHA-256: `a24ed78beee3054fe9f33ee9ecf5363f6dd5712312c2de67d2da87240f0fa5a0`. It was used for the copied-binary PTY check and was not published.
 
 ## Disposable integration laboratory
 
@@ -103,7 +105,7 @@ The scheduler result at 250 clusters is a material scaling concern. The sizes ar
 | Automated checks | Local checks pass above. GitHub Actions [run #6](https://github.com/cferr72/pgbackfleet/actions/runs/50042950674) for `9bfb3aac28c712f197f560b9a9d14470e321affd` passed Go tests, race detector, vet, build, and Python tests. |
 | Alpha docs and packaging prep | README, quick start, config/CLI, architecture, contributing, security, changelog, compatibility, build guide, demo capture. License and release assets remain pending approval. |
 
-Required before publication: independent Phase 5 review; resolve or explicitly accept the uncalled dependency advisory; complete full performance and requested compatibility matrices; review licenses and provenance; obtain owner confirmation of publication rights/employer authorization; select a project license; approve public release; and independently verify reproducible artifacts. The current draft PR is a review gate only. This report authorizes no merge, publication, production use, or Phase 6 work.
+Required before publication: independent approval of the still-open backup fallback P1; address or owner-accept the scheduler scaling and incomplete performance matrix; decide dependency advisory disposition (including whether to raise the Go floor); complete publication license/provenance review; obtain owner confirmation of publication rights/employer authorization; explicitly select a project license; and approve public release. Independently reproduce and verify binaries/checksums after those gates. The current draft PR is a review gate only. This report authorizes no merge, publication, production use, or Phase 6 work.
 
 ## Phase 5B independent review disposition
 
@@ -114,13 +116,13 @@ Required before publication: independent Phase 5 review; resolve or explicitly a
 | Evidence falsely/incorrectly qualified | Corrected | Explicit success status, identity/generation, observation cutoff, completion ordering, conflict/deduplication and synthetic exclusion regressions. |
 | Chain eligibility and fallback semantics | **Partially corrected; P1 remains open** | Missing/failed/unknown dependencies make descendants ineligible and no recoverability is claimed. pgBackRest documents automatic full fallback when no full exists for an incremental request; the advisor does not distinguish requested from potentially effective type or account for fallback duration/resources. This public gate is unresolved. See [pgBackRest user guide](https://pgbackrest.org/user-guide.html). |
 | Live TUI data omitted from planning | Corrected | In-memory provenance-tagged merge, recalculation and stale result invalidation; no database write required. |
-| Refresh/calculation concurrency | Targeted regression passes | `go test -race ./internal/tui -run TestConcurrentRefreshScheduleHorizonNavigationCancellationAndShutdown -count=1`; full candidate race suite pending. |
+| Refresh/calculation concurrency | Full suite and final focused regressions pass | Full `go test -race ./...` passed; final post-change race command covered the overlap test and periodic refresh/backoff tests. |
 | Collection head-of-line blocking/timestamps | Corrected | Fair host-queue dispatcher and per-command timing/outcome regression. Disposable SSH lab previously exercised slow/unreachable/auth/key failures. |
 | DST ambiguity | Corrected | Rejects ambiguous/nonexistent local time; overnight, Vaduz/Zurich and UTC cases covered. |
 | SSH trust and command boundary | Hardened and documented | ADR 0008; strict host keys, validated identifiers, no ControlMaster reuse, allowlisted fixed command, disposable lab coverage. Operator SSH config/proxies, local executable, remote account/shell/PATH remain trusted. |
 | Periodic refresh | Implemented | Live-only, disabled by default, no overlap, backoff, cancellation, visible timestamps and timer regressions. |
 | Performance matrix | **Incomplete; public gate not met** | Synthetic 250-cluster scheduler calculation: 4.00 s and 920 MB allocated in one iteration; 50-cluster: 176 ms/47.5 MB. Existing 50/250 render and history-query measurements exist, but no matched 50/250/1,000 target mock/live collection, SQLite ingestion, slow-host, or peak RSS campaign. No real-fleet metrics claimed. |
 | Dependency advisory | Reachability absent; owner decision pending | GO-2026-5024, `golang.org/x/sys@v0.30.0`, Windows-only; fixed in v0.44.0 (requires Go 1.25 vs documented Go 1.23). |
-| Final secret scan/public artifacts | Pending final candidate commit | Gitleaks v8.30.1 history scan before this commit covered 10 reachable commits with no findings; rescan all refs after the final candidate commit. No artifacts or release have been published. |
+| Final secret scan/public artifacts | Pre-report scan passed; rescan after report update | Gitleaks v8.30.1 scanned 11 reachable commits, including the code candidate, with no findings. No artifacts or release have been published. |
 
 Mandatory publication readiness is **NO-GO** pending a full candidate race run, final candidate clean Linux binary/PTY checks, final all-ref secret scan, complete performance campaign or owner-approved limitation, license/provenance review, vulnerability-floor decision, publication/employer authorization, explicit license approval, and owner release approval. MIT is recommended only. Keep PR #2 draft, repository private, unmerged, and unreleased. No Phase 6 work is authorized.
