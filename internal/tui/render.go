@@ -16,14 +16,33 @@ import (
 
 func renderModel(m Model) string {
 	var b strings.Builder
-	title := "pgBackFleet 0.4.0-dev | OFFLINE"
+	title := "pgBackFleet 0.5.0-alpha.1 | OFFLINE"
 	if m.Dataset != nil && m.Dataset.Synthetic {
-		title = "pgBackFleet 0.4.0-dev | SYNTHETIC DATA"
+		title = "pgBackFleet 0.5.0-alpha.1 | SYNTHETIC DATA"
+	}
+	if m.LiveEnabled {
+		title = "pgBackFleet 0.5.0-alpha.1 | LIVE READ-ONLY (explicit refresh)"
 	}
 	fmt.Fprintln(&b, title)
 	fmt.Fprintln(&b, "Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics")
 	fmt.Fprintln(&b, strings.Repeat("─", max(20, m.Width)))
 	fmt.Fprintf(&b, "SCREEN: %s  group:%s sort:%s", m.Screen, m.Group, m.Sort)
+	if m.Refreshing {
+		fmt.Fprintf(&b, " · refresh %d/%d", m.RefreshCompleted, m.RefreshTotal)
+	}
+	if m.RefreshError != "" {
+		fmt.Fprintf(&b, " · %s", m.RefreshError)
+	}
+	if m.LiveEnabled && m.RefreshInterval > 0 {
+		last, next := "never", "pending"
+		if !m.LastRefreshAt.IsZero() {
+			last = m.LastRefreshAt.Local().Format("2006-01-02 15:04:05 MST")
+		}
+		if !m.NextRefreshAt.IsZero() {
+			next = m.NextRefreshAt.Local().Format("2006-01-02 15:04:05 MST")
+		}
+		fmt.Fprintf(&b, " · last refresh %s · next refresh %s", last, next)
+	}
 	filter := m.Filter
 	if m.Screen == "History" {
 		filter = m.HistoryFilter
@@ -57,6 +76,9 @@ func renderModel(m Model) string {
 	if m.Calculating {
 		fmt.Fprintln(&b, "CALCULATING schedule… · navigation remains responsive · Ctrl-C cancels")
 	}
+	if m.Refreshing {
+		fmt.Fprintf(&b, "COLLECTING metadata %d/%d · navigation remains responsive · Ctrl-C cancels\n", m.RefreshCompleted, m.RefreshTotal)
+	}
 	if m.CalcError != "" {
 		fmt.Fprintf(&b, "Calculation: %s\n", m.CalcError)
 	}
@@ -64,7 +86,14 @@ func renderModel(m Model) string {
 		fmt.Fprintf(&b, "Help: %s\n", screenHelp(m.Screen))
 	}
 	fmt.Fprintln(&b, "F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics · ? Help · q Quit")
-	fmt.Fprintln(&b, "READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS")
+	if m.LiveEnabled {
+		fmt.Fprintln(&b, "r refresh · Ctrl-C cancels; retained observations are marked STALE")
+	}
+	modeFooter := "READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS"
+	if m.LiveEnabled {
+		modeFooter = "READ ONLY · live collection enabled by operator; no backup or database mutation commands"
+	}
+	fmt.Fprintln(&b, modeFooter)
 	out := sanitizeTerminal(b.String())
 	if !m.Color {
 		return horizontalView(out, m.Offset, m.Width)
@@ -241,13 +270,46 @@ func renderScheduler(b *strings.Builder, m Model) {
 	if selected, ok := m.selectedRow(); ok {
 		cluster = selected.Cluster
 	}
-	fmt.Fprintf(b, "SIMULATION ONLY · horizon %s · selected cluster %s · EDF + simulated admission recommended · no execution\n", m.Horizon, cluster)
+	mode := "configured advisory"
+	if m.Dataset != nil && m.Dataset.Synthetic {
+		mode = "synthetic simulation"
+	}
+	fmt.Fprintf(b, "ADVISORY · %s · horizon %s · selected cluster %s · no execution\n", mode, m.Horizon, cluster)
 	if !scheduleIsCurrent(m) {
 		if m.Calculating {
 			fmt.Fprintln(b, "Preparing schedule results…")
 		}
 		return
 	}
+	for _, issue := range m.Schedule.Issues {
+		fmt.Fprintf(b, "%s %s/%s/%s: %s\n", issue.State, issue.TargetID, issue.RepositoryID, issue.BackupType, issue.Reason)
+	}
+	requiredScheduled := 0
+	if len(m.Schedule.Results) > 0 {
+		result := m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)]
+		invalidPolicyIntervals := map[string]bool{}
+		for _, finding := range result.Validation {
+			if finding.Code == "projected_policy_interval" {
+				invalidPolicyIntervals[finding.JobID] = true
+			}
+		}
+		for _, decision := range result.Plan.Decisions {
+			if j := jobByID(result.Jobs, decision.JobID); j.Required && decision.Scheduled && !invalidPolicyIntervals[j.ID] {
+				requiredScheduled++
+			}
+		}
+	}
+	requiredTotal := len(m.Schedule.Scenario.Jobs) + len(m.Schedule.Issues)
+	unresolved := requiredTotal - requiredScheduled
+	if unresolved < 0 {
+		unresolved = 0
+	}
+	fmt.Fprintf(b, "required obligations=%d · successfully scheduled jobs=%d · unresolved required obligations=%d\n", requiredTotal, requiredScheduled, unresolved)
+	if len(m.Schedule.Results) == 0 {
+		fmt.Fprintln(b, "No schedule results are available.")
+		return
+	}
+	writeOutcomeSummary(b, m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)])
 	fmt.Fprintf(b, "schedule request=%d input=%s generated=%s\n", m.Schedule.Generation, m.Schedule.InputFingerprint[:min(12, len(m.Schedule.InputFingerprint))], m.Schedule.GeneratedAt.Format(time.RFC3339))
 	for i, r := range m.Schedule.Results {
 		mark := " "
@@ -302,7 +364,10 @@ func renderScheduler(b *strings.Builder, m Model) {
 		}
 		fmt.Fprintf(b, "%-22s %-13s %-13s %-9s %-9s %-13s %-13s %s p=%d %v\n", d.JobID, planned, actual, delay, j.Duration.Round(time.Minute), complete, j.Deadline.Format("01-02 15:04"), d.Status, j.Priority, requirements(j.Requirements))
 		if i == m.JobCursor {
-			fmt.Fprintf(b, "  explanation: %s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
+			fmt.Fprintf(b, "  explanation: %s · requested=%s qualifying=%s potential-effective=%s estimate-type=%s dependencies=%s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.Type, j.QualifyingBackupType, j.PotentialEffectiveType, j.EstimateBackupType, j.DependencyEvidence, j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
+			if d.AssumesPreviousSuccess {
+				fmt.Fprintln(b, "  projected compliance assumes every earlier scheduled occurrence succeeds; future outcomes are unknown")
+			}
 			fmt.Fprintf(b, "  timeline: %s\n", jobTimeline(d, execs[d.JobID], m.Schedule.Scenario.GeneratedAt, m.Schedule.Scenario.Horizon))
 		}
 	}
@@ -354,6 +419,15 @@ func renderResources(b *strings.Builder, m Model) {
 		fmt.Fprintln(b, "Resource use is populated after scheduler calculation.")
 		return
 	}
+	if len(m.Schedule.Results) == 0 {
+		fmt.Fprintln(b, "No scheduler results are available.")
+		return
+	}
+	result := m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)]
+	writeOutcomeSummary(b, result)
+	if result.Simulated && result.SimulationBasis != "" {
+		fmt.Fprintf(b, "Simulation basis: %s\n", result.SimulationBasis)
+	}
 	fmt.Fprintf(b, "simulation snapshot request=%d horizon=%s input=%s generated=%s\n", m.Schedule.Generation, m.Schedule.Horizon, m.Schedule.InputFingerprint[:min(12, len(m.Schedule.InputFingerprint))], m.Schedule.GeneratedAt.Format(time.RFC3339))
 	resources := m.Schedule.Scenario.Resources
 	if len(resources) == 0 {
@@ -362,8 +436,12 @@ func renderResources(b *strings.Builder, m Model) {
 	}
 	idx := m.ResourceCursor % len(resources)
 	res := resources[idx]
-	fmt.Fprintf(b, "Resource %s · kind=%s · synthetic scenario capacity=%d concurrency tokens (not measured throughput)\n", res.ID, res.Kind, res.Capacity)
-	r := m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)]
+	capacitySource := "configured"
+	if m.Dataset.Synthetic {
+		capacitySource = "synthetic scenario"
+	}
+	fmt.Fprintf(b, "Resource %s · kind=%s · %s capacity=%d concurrency tokens (not measured throughput)\n", res.ID, res.Kind, capacitySource, res.Capacity)
+	r := result
 	use := []struct {
 		id         string
 		start, end time.Time
@@ -437,6 +515,32 @@ func renderResources(b *strings.Builder, m Model) {
 		fmt.Fprintf(b, "%-22s %-7s %s..%s\n", x.id, kind, x.start.Format("01-02 15:04"), x.end.Format("01-02 15:04"))
 	}
 	fmt.Fprintln(b, "↑/↓ selects the resource · Tab selects strategy · Enter opens a consuming job in Scheduler.")
+}
+
+func writeOutcomeSummary(b *strings.Builder, r StrategyResult) {
+	fmt.Fprintf(b, "Planned scheduled jobs=%d · missed obligations=%d · unscheduled=%d · resource violations=%d\n", r.Metrics.Scheduled, r.Metrics.DeadlineViolations, r.Metrics.Unscheduled, r.Metrics.ResourceViolations)
+	if !r.Simulated {
+		fmt.Fprintln(b, "Simulated completed jobs=N/A · missed obligations=N/A")
+		fmt.Fprintln(b, "Simulated scheduler-induced violations=N/A · external violations=N/A")
+		return
+	}
+	completed := map[string]bool{}
+	for _, x := range r.Simulation.Executions {
+		if !x.External {
+			completed[x.JobID] = true
+		}
+	}
+	schedulerViolations, externalViolations := 0, 0
+	for _, v := range r.Simulation.Validation {
+		switch v.Code {
+		case "scheduler_resource_oversubscription", "deadline_violation", "dependency_violation":
+			schedulerViolations++
+		case "external_resource_oversubscription":
+			externalViolations++
+		}
+	}
+	fmt.Fprintf(b, "Simulated completed jobs=%d · missed obligations=%d\n", len(completed), r.Simulation.Missed)
+	fmt.Fprintf(b, "Simulated scheduler-induced violations=%d · external violations=%d\n", schedulerViolations, externalViolations)
 }
 func scheduleIsCurrent(m Model) bool {
 	return m.Schedule != nil && m.Schedule.Horizon == horizonDuration(m.Horizon) && m.Schedule.InputFingerprint == inputFingerprint(m.Dataset) && m.Schedule.Generation == m.Generation

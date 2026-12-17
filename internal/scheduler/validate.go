@@ -84,6 +84,55 @@ func Validate(s Scenario, p Plan) []Violation {
 			}
 		}
 	}
+	byObligation := map[string][]Job{}
+	for _, j := range s.Jobs {
+		if j.ObligationID != "" && j.MaxCompletionInterval > 0 {
+			byObligation[j.ObligationID] = append(byObligation[j.ObligationID], j)
+		}
+	}
+	obligationIDs := make([]string, 0, len(byObligation))
+	for id := range byObligation {
+		obligationIDs = append(obligationIDs, id)
+	}
+	sort.Strings(obligationIDs)
+	for _, id := range obligationIDs {
+		occurrences := byObligation[id]
+		sort.Slice(occurrences, func(i, j int) bool {
+			if occurrences[i].Occurrence != occurrences[j].Occurrence {
+				return occurrences[i].Occurrence < occurrences[j].Occurrence
+			}
+			return occurrences[i].ID < occurrences[j].ID
+		})
+		var previousFinish time.Time
+		for i, j := range occurrences {
+			if i > 0 && j.Occurrence != occurrences[i-1].Occurrence+1 {
+				v = append(v, Violation{Code: "projected_policy_interval", JobID: j.ID, Message: "projected occurrence sequence has a missing obligation"})
+			}
+			d, ok := seen[j.ID]
+			if !ok || !d.Scheduled {
+				v = append(v, Violation{Code: "projected_policy_interval", JobID: j.ID, Message: "required projected occurrence is missing, unscheduled or unresolved"})
+				previousFinish = time.Time{}
+				continue
+			}
+			anchor := j.PreviousCompletionAt
+			if i > 0 {
+				anchor = previousFinish
+			}
+			if !anchor.IsZero() && d.Finish.Sub(anchor) > j.MaxCompletionInterval {
+				v = append(v, Violation{Code: "projected_policy_interval", JobID: j.ID, Message: "projected completion-to-completion gap exceeds the policy interval"})
+			}
+			if i > 0 && anchor.IsZero() {
+				v = append(v, Violation{Code: "projected_policy_interval", JobID: j.ID, Message: "projected completion depends on an unresolved prior occurrence"})
+			}
+			previousFinish = d.Finish
+		}
+		if len(occurrences) > 0 && !previousFinish.IsZero() {
+			last := occurrences[len(occurrences)-1]
+			if horizonEnd(s).Sub(previousFinish) > last.MaxCompletionInterval {
+				v = append(v, Violation{Code: "projected_policy_interval", JobID: last.ID, Message: "projected policy interval remains uncovered at the planning horizon"})
+			}
+		}
+	}
 	type use struct {
 		start, end time.Time
 		units      int

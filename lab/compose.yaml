@@ -1,0 +1,61 @@
+services:
+  pg15:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args: {POSTGRES_VERSION: "15"}
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      LAB_ID: pg15
+      LAB_STANZA: stanza15
+    ports: ["127.0.0.1:2222:22"]
+    volumes:
+      - ./state/authorized_keys:/lab/authorized_keys:ro
+      - ./state/pg15.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - shared-repository:/repo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  pg17:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args: {POSTGRES_VERSION: "17"}
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      LAB_ID: pg17
+      LAB_STANZA: stanza17
+    ports: ["127.0.0.1:2223:22"]
+    volumes:
+      - ./state/authorized_keys:/lab/authorized_keys:ro
+      - ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - shared-repository:/repo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  slow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args: {POSTGRES_VERSION: "15"}
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      LAB_ID: slow
+      LAB_STANZA: stanza-slow
+      LAB_SLOW_INFO: "1"
+    ports: ["127.0.0.1:2224:22"]
+    volumes:
+      - ./state/authorized_keys:/lab/authorized_keys:ro
+      - ./state/slow.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - shared-repository:/repo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+volumes:
+  shared-repository:

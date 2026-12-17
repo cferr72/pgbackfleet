@@ -65,7 +65,7 @@ func canUseLanePlanner(s Scenario, a Algorithm) bool {
 		return false
 	}
 	for _, j := range s.Jobs {
-		if len(j.Dependencies) > 0 || len(j.Windows) > 0 || len(j.Blackouts) > 0 {
+		if len(j.Dependencies) > 0 || len(j.Windows) > 0 || len(j.Blackouts) > 0 || !j.Deadline.After(s.GeneratedAt) {
 			return false
 		}
 	}
@@ -113,7 +113,7 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 				return Plan{}, err
 			}
 		}
-		d := Decision{JobID: j.ID, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
+		d := Decision{JobID: j.ID, ObligationID: j.ObligationID, Occurrence: j.Occurrence, AssumesPreviousSuccess: j.AssumesPreviousSuccess, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
 		start := j.Release.UTC()
 		if start.Before(s.GeneratedAt) {
 			start = s.GeneratedAt

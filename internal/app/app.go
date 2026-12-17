@@ -16,17 +16,23 @@ import (
 )
 
 type CollectionError struct {
-	TargetID     string `json:"target_id"`
-	RepositoryID string `json:"repository_id"`
-	Message      string `json:"message"`
-	ExitCode     int    `json:"exit_code"`
-	StderrSHA256 string `json:"stderr_sha256,omitempty"`
+	TargetID     string        `json:"target_id"`
+	RepositoryID string        `json:"repository_id"`
+	Message      string        `json:"message"`
+	ExitCode     int           `json:"exit_code"`
+	StderrSHA256 string        `json:"stderr_sha256,omitempty"`
+	StartedAt    time.Time     `json:"collection_started_at,omitempty"`
+	CompletedAt  time.Time     `json:"collection_completed_at,omitempty"`
+	Duration     time.Duration `json:"collection_duration_ns,omitempty"`
+	SourceID     string        `json:"source_id,omitempty"`
+	Outcome      string        `json:"collection_outcome,omitempty"`
 }
 type TargetReport struct {
-	Target       config.Target          `json:"target"`
-	Observations []metadata.Observation `json:"observations"`
-	Assessments  []policy.Assessment    `json:"assessments"`
-	State        policy.State           `json:"state"`
+	Target            config.Target          `json:"target"`
+	Observations      []metadata.Observation `json:"observations"`
+	Assessments       []policy.Assessment    `json:"assessments"`
+	State             policy.State           `json:"state"`
+	StaleRepositories []string               `json:"stale_repositories,omitempty"`
 }
 type Report struct {
 	SchemaVersion    int               `json:"schema_version"`
@@ -35,22 +41,41 @@ type Report struct {
 	Targets          []TargetReport    `json:"targets"`
 	CollectionErrors []CollectionError `json:"collection_errors,omitempty"`
 	State            policy.State      `json:"state"`
+	Cancelled        bool              `json:"cancelled,omitempty"`
 }
 type Options struct {
-	Fixture            string
-	FixtureDir         string
-	Fixtures           []string
-	Live               bool
-	LiveTarget         string
-	TargetID           string
-	Host               string
-	Cluster            string
-	Stanza             string
-	Repository         string
-	ObservedAtByTarget map[string]time.Time
+	Fixture              string
+	FixtureDir           string
+	Fixtures             []string
+	Live                 bool
+	LiveTarget           string
+	TargetID             string
+	Host                 string
+	Cluster              string
+	Stanza               string
+	Repository           string
+	ObservedAtByTarget   map[string]time.Time
+	MaxConcurrency       int
+	PerHostConcurrency   int
+	TargetTimeout        time.Duration
+	Retries              int
+	SSHBinary            string
+	PreviousObservations map[string][]metadata.Observation
+	OnProgress           func(Progress)
+	OnCollected          func(config.Target, config.Repository, []byte, time.Time) error
+}
+
+type Progress struct {
+	Completed, Total       int
+	TargetID, RepositoryID string
+	Err                    error
 }
 
 func Build(c config.Config, opt Options, now time.Time) (Report, error) {
+	return BuildContext(context.Background(), c, opt, now)
+}
+
+func BuildContext(ctx context.Context, c config.Config, opt Options, now time.Time) (Report, error) {
 	selected := []config.Target{}
 	for _, t := range c.Targets {
 		if opt.TargetID != "" && t.ID != opt.TargetID {
@@ -76,10 +101,7 @@ func Build(c config.Config, opt Options, now time.Time) (Report, error) {
 		selected = append(selected, t)
 	}
 	if opt.Live {
-		if opt.LiveTarget == "" {
-			return Report{}, errors.New("live collection requires explicit --target selection")
-		}
-		if len(selected) != 1 || selected[0].ID != opt.LiveTarget {
+		if opt.LiveTarget != "" && (len(selected) != 1 || selected[0].ID != opt.LiveTarget) {
 			return Report{}, errors.New("live collection target must match exactly one configured target and active filters")
 		}
 	} else if opt.Fixture == "" && opt.FixtureDir == "" && len(opt.Fixtures) == 0 {
@@ -87,6 +109,9 @@ func Build(c config.Config, opt Options, now time.Time) (Report, error) {
 	}
 	if len(selected) == 0 {
 		return Report{}, errors.New("filters selected no configured targets")
+	}
+	if opt.Live {
+		return collectLive(ctx, c, selected, opt, now)
 	}
 	report := Report{SchemaVersion: 1, FleetID: c.Fleet.ID, GeneratedAt: now.UTC()}
 	for _, t := range selected {

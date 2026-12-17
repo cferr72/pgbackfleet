@@ -1,22 +1,22 @@
 # Configuration reference
 
-The YAML root requires `schema_version: 1`, a `fleet`, at least one `host`, `cluster`, `target`, and named `policy`. Unknown keys, duplicate IDs, invalid repository indexes, unresolved references, unsupported versions, malformed durations, and multiple YAML documents are rejected.
+Schema versions 1 and 2 are accepted. Version 1 remains usable for offline inventory and fixtures. Version 2 adds explicit execution transport, PostgreSQL host identity, capacities and policy windows. Unknown keys, duplicate identities, invalid indexes/capacities, unresolved references, malformed durations and multiple YAML documents are rejected.
 
-See [the complete example](examples/pgbackfleet.example.yaml) and [the 50-cluster Phase 2 demonstration inventory](examples/phase2-fleet.yaml).
+See [the legacy fixture example](examples/pgbackfleet.example.yaml) and the [real fleet example](examples/real-fleet.example.yaml).
 
-- `fleet.id`: configured fleet identity.
-- `sites[]`: optional site identities.
-- `hosts[]`: logical execution hosts; `site_id` is optional and must resolve when set.
-- `clusters[]`: cluster identity associated with a host; optional `system_id` and `criticality` are configured evidence, not observed truth.
-- `targets[]`: explicit `id`, `execution_host`, `cluster_id`, stanza, config path, policy and repositories. Multiple targets can use the same stanza name.
-- `repositories[]`: stable configured ID, positive pgBackRest index, optional `shared_id`. Indexes are unique only inside one target.
-- `resource_groups[]`: Phase 1 inventory identities and kind. These are not automatically imported as Phase 2 capacity assumptions.
-- `policies{}`: positive Go duration strings; optional per-type age limits, latest qualifying backup age, observation age, required repo IDs, cluster criticality, and explicit backup-type substitution switches.
-- `config_include_path`: optional local pgBackRest include directory for live mode. If omitted, the adapter selects `conf.d` beside `config_path` and requires that directory to exist.
-- `executable`: optional pgBackRest executable path. It is invoked directly with fixed argv, never through a shell.
+- `sites[]`: named site identities.
+- `hosts[]`: explicit execution and PostgreSQL hosts. SSH execution hosts use `address`, `transport: ssh`, `user`, optional `port`, optional `known_hosts_file`, and resource group references. pgBackFleet stores no keys or passwords.
+- `clusters[]`: `host_id` is the execution host; optional `postgres_host_id` identifies the database host. System ID and criticality are configured identifiers, not observed truth.
+- `targets[]`: stanza, pgBackRest config path, policy and logical repositories. `executable` can only be `pgbackrest` when specified.
+- `repositories[]`: stable logical ID and positive pgBackRest index. `physical_id` names the shared physical repository; indexes do not imply independent storage.
+- `resources{}`: direct named capacities such as `global: {capacity: 8}`. Capacity must be positive and physical identities unique.
+- `resource_groups[]`: named storage/network/host/repository groups with optional positive `capacity` and `physical_id`; references are combined into weighted scheduler requirements.
+- `policies{}`: max-age limits, required repositories, backup substitution semantics, `time_zone`, estimator (`last_successful`, `rolling_median`, `p75`, `p90`, `ewma`, or `size_adjusted`) and optional explicit `fallback_duration`.
+- `backup_windows[]`: daily local `HH:MM` intervals; an end earlier than the start crosses midnight.
+- `blackouts[]`: RFC3339 start/end instants and optional reason.
+- `existing_schedules[]`: explicit target/repository/type and local scheduled time with IANA timezone.
+- `external_reservations[]`: explicit resource groups, RFC3339 half-open interval, and weighted units.
 
-`pgbackfleet tui --config FILE` uses this file for configured identities and displays UNKNOWN for evidence not supplied. Optional `--fixture-dir DIR` reads explicitly supplied offline pgBackRest JSON files, and optional `--history-db FILE` opens an explicitly supplied local SQLite store. No host is discovered or contacted. `pgbackfleet tui` without arguments opens an empty UNKNOWN view. The YAML schema has no schedule or capacity input; configured schedule calculation is reported unsupported.
+Missing capacity is preserved as missing and prevents scenario construction for the affected requirements. Missing successful repository history is displayed as `UNKNOWN`; it does not create a guessed due date. Scheduling uses configured evidence and never calls synthetic scenario generators.
 
-No credentials belong in example YAML. pgBackRest itself may obtain credentials through its local config or credential files. `PGBACKREST_*` environment overrides are removed for live invocations. Live mode rejects remote host/helper-command settings and is not a fit for common remote-repository topologies in this phase.
-
-Phase 2 uses a separate explicit JSON scenario schema, because capacities, timing assumptions, and reservations are not observed by the Phase 1 YAML adapter. See the [scheduler scenario/configuration reference](scheduler-configuration.md). No Phase 2 command reads host crontabs or turns these scenarios into executable schedules.
+`tui --config FILE` and `--history-db FILE` are offline/read-only. `--live` is an explicit opt-in to collection. See the [SSH transport ADR](adr/0008-system-openssh-transport.md) and [security policy](../SECURITY.md).

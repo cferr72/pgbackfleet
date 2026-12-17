@@ -1,0 +1,20 @@
+# Disposable SSH integration lab
+
+This lab uses only local Docker containers and a Docker named volume. It builds PostgreSQL 15 and 17 Debian containers with pgBackRest 2.60.1 and OpenSSH, creates two normal SSH endpoints and one deliberately slow endpoint, uses one shared physical repository volume with two logical repositories per host, seeds one stanza/backup per PostgreSQL instance and repository, pins the generated host keys, then runs `pgBackFleet collect` through SSH.
+
+No production or employer infrastructure is contacted. `run.sh` creates throwaway keys and files under ignored `lab/state/`. Its `stanza-create` and `backup` commands run only inside these disposable containers to create test metadata. The pgBackFleet product still exposes only `pgbackrest info --output=json`.
+
+```sh
+./lab/run.sh
+./lab/negative-cases.sh
+```
+
+`negative-cases.sh` exercises unreachable host, public-key authentication failure, host-key mismatch, a slow `pgbackrest info` wrapper with a one-second configured timeout, one invalid repository selector while other repositories remain collectable, and invalid JSON. Output caps and argument injection are tested by Go adapter tests. For a live schedule/history check, `run.sh` can be followed by:
+
+```sh
+ssh-add lab/state/id_ed25519
+./pgbackfleet collect --config lab/state/fleet.yaml --ingest-history --history-db lab/state/history.sqlite
+./pgbackfleet schedule recommend --config lab/state/fleet.yaml --history lab/state/history.sqlite
+```
+
+The key is only a disposable lab credential. Do not copy it into a real SSH agent. Stop and remove the containers and volume with `cd lab && docker compose down -v`; remove ignored local state with `rm -rf state` from this directory.

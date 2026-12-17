@@ -18,6 +18,7 @@ import (
 	"pgbackfleet/internal/config"
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
+	"pgbackfleet/internal/planning"
 	"pgbackfleet/internal/policy"
 	"pgbackfleet/internal/scheduler"
 	"pgbackfleet/internal/simulation"
@@ -43,13 +44,14 @@ type Dataset struct {
 	Close         func() error
 }
 type StrategyResult struct {
-	Name       string
-	Plan       scheduler.Plan
-	Metrics    scheduler.Metrics
-	Simulation simulation.Result
-	Simulated  bool
-	Validation []scheduler.Violation
-	Jobs       []scheduler.Job
+	Name            string
+	Plan            scheduler.Plan
+	Metrics         scheduler.Metrics
+	Simulation      simulation.Result
+	Simulated       bool
+	Validation      []scheduler.Violation
+	Jobs            []scheduler.Job
+	SimulationBasis string
 }
 type ScheduleSnapshot struct {
 	Horizon          time.Duration
@@ -60,6 +62,7 @@ type ScheduleSnapshot struct {
 	Selected         int
 	GeneratedAt      time.Time
 	Err              string
+	Issues           []planning.Issue
 }
 
 type repoFixture struct {
@@ -104,7 +107,11 @@ func LoadDemo(clusters int) (*Dataset, error) {
 		if i%29 == 28 {
 			fixtureData[t.ID] = []byte("{synthetic unavailable metadata")
 		} else {
-			raw, e := syntheticSnapshot(base, i, 0)
+			snapshotDay := 0
+			if i%17 == 0 {
+				snapshotDay = 3
+			}
+			raw, e := syntheticSnapshot(base, i, snapshotDay)
 			if e != nil {
 				store.Close()
 				cleanup()
@@ -137,7 +144,11 @@ func LoadDemo(clusters int) (*Dataset, error) {
 		t.SystemID = c.Clusters[i].SystemID
 		t.ClusterCriticality = c.Clusters[i].Criticality
 		for day := 0; day < 3; day++ {
-			raw, e := syntheticSnapshot(base, i, day)
+			snapshotDay := day
+			if i%17 == 0 {
+				snapshotDay += 3
+			}
+			raw, e := syntheticSnapshot(base, i, snapshotDay)
 			if e != nil {
 				store.Close()
 				cleanup()
@@ -452,6 +463,8 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 		resources = append(resources, resource)
 	}
 	scenario.Resources = resources
+	type estimateKey struct{ cluster, repository, backupType string }
+	estimates := make(map[estimateKey]history.Estimate, len(scenario.Jobs))
 	for i := range scenario.Jobs {
 		j := &scenario.Jobs[i]
 		j.PostgreSQLMajor = 19
@@ -476,7 +489,12 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 			q := &j.Requirements[qi]
 			q.ResourceID = remapResource(q.ResourceID)
 		}
-		est := history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), now, history.P90, 90*time.Minute, j.DatabaseSizeBytes)
+		key := estimateKey{j.ClusterID, j.RepositoryID, string(j.Type)}
+		est, cached := estimates[key]
+		if !cached {
+			est = history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), now, history.P90, 90*time.Minute, j.DatabaseSizeBytes)
+			estimates[key] = est
+		}
 		j.Duration = est.PlanningDuration
 		j.EstimateMethod = string(est.Method)
 		j.EstimateEvidence = est.Observations
@@ -505,10 +523,13 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 
 func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (ScheduleSnapshot, error) {
 	snap := ScheduleSnapshot{Horizon: horizon, InputFingerprint: inputFingerprint(d), GeneratedAt: d.Now, Selected: 3}
-	if !d.Synthetic {
-		return snap, errors.New("scheduler has no supplied schedule for this configuration")
+	var s scheduler.Scenario
+	var err error
+	if d.Synthetic {
+		s, err = buildScenario(len(d.Config.Clusters), horizon, d.Records, d.Now)
+	} else {
+		s, snap.Issues, err = planning.Build(d.Config, d.Records, d.Now, horizon)
 	}
-	s, err := buildScenario(len(d.Config.Clusters), horizon, d.Records, d.Now)
 	if err != nil {
 		return snap, err
 	}
@@ -523,19 +544,32 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			return snap, err
 		}
 		start := time.Now()
-		p, err := scheduler.ScheduleContext(ctx, s, x.alg)
-		if err != nil {
-			return snap, err
+		var p scheduler.Plan
+		var validation []scheduler.Violation
+		var m scheduler.Metrics
+		if i == 3 && len(snap.Results) == 3 {
+			// The last strategy intentionally simulates the same EDF schedule.
+			// Reuse its immutable plan and independent validation result.
+			p = snap.Results[2].Plan
+			validation = snap.Results[2].Validation
+			m = snap.Results[2].Metrics
+		} else {
+			var err error
+			p, err = scheduler.ScheduleContext(ctx, s, x.alg)
+			if err != nil {
+				return snap, err
+			}
+			validation = scheduler.Validate(s, p)
+			m = scheduler.Measure(s, p, nil)
+			applyPolicyIntervalFindings(&m, validation)
+			m.PlanningLatency = time.Since(start)
 		}
-		validation := scheduler.Validate(s, p)
-		m := scheduler.Measure(s, p, nil)
-		m.PlanningLatency = time.Since(start)
 		r := StrategyResult{Name: x.name, Plan: p, Metrics: m, Validation: validation, Jobs: s.Jobs}
 		if i == 3 {
 			actual := map[string]time.Duration{}
 			for k, j := range s.Jobs {
 				actual[j.ID] = j.Duration
-				if (k % 19) == 0 {
+				if d.Synthetic && (k%19) == 0 {
 					actual[j.ID] = j.Duration * 3 / 2
 				}
 			}
@@ -551,10 +585,65 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			res.Validation = simulation.ValidateExecutions(s, res.Executions, res.Events)
 			r.Simulation = res
 			r.Simulated = true
+			if d.Synthetic {
+				r.SimulationBasis = "synthetic runtime perturbation"
+			} else {
+				r.SimulationBasis = "configured duration estimates; not measured execution"
+			}
 		}
 		snap.Results = append(snap.Results, r)
 	}
 	return snap, nil
+}
+
+func applyPolicyIntervalFindings(metrics *scheduler.Metrics, validation []scheduler.Violation) {
+	for _, finding := range validation {
+		if finding.Code == "projected_policy_interval" {
+			metrics.Scheduled--
+			metrics.Unscheduled++
+			metrics.DeadlineViolations++
+		}
+	}
+}
+
+func mergeLiveRecords(existing []history.Record, report app.Report) []history.Record {
+	out := append([]history.Record(nil), existing...)
+	seen := make(map[string]bool, len(out))
+	for _, r := range out {
+		seen[r.TargetID+"\x00"+r.RepositoryID+"\x00"+r.BackupID+"\x00"+r.SourceID] = true
+	}
+	for _, tr := range report.Targets {
+		for _, o := range tr.Observations {
+			for _, b := range o.Backups {
+				key := tr.Target.ID + "\x00" + o.RepositoryID + "\x00" + b.ID + "\x00" + o.ID
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				r := history.Record{FleetID: report.FleetID, TargetID: tr.Target.ID, ClusterID: tr.Target.ClusterID, SystemID: b.SystemID, PGVersion: b.PGVersion, RepositoryID: o.RepositoryID, BackupID: b.ID, BackupType: b.Type, Label: b.Label, ObservedAt: o.ObservedAt, Provenance: "live-in-memory", Source: "live-refresh:" + o.Source, SourceID: o.ID, RawSHA256: o.RawSHA256, ErrorState: string(b.ErrorState), Warning: strings.Join(b.ChainIssues, "; ")}
+				if b.Start != nil {
+					x := *b.Start
+					r.StartedAt = &x
+				}
+				if b.Stop != nil {
+					x := *b.Stop
+					r.CompletedAt = &x
+				}
+				if b.Start != nil && b.Stop != nil {
+					r.Duration = b.Stop.Sub(*b.Start)
+				}
+				if b.Size != nil {
+					r.SizeBytes = *b.Size
+				}
+				if b.Error != nil {
+					x := *b.Error
+					r.ErrorValue = &x
+				}
+				out = append(out, r)
+			}
+		}
+	}
+	return out
 }
 
 func inputFingerprint(d *Dataset) string {

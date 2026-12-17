@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestVersionAndFixtureStatusJSON(t *testing.T) {
 	}
 	out.Seek(0, 0)
 	buf, _ := os.ReadFile(out.Name())
-	if strings.TrimSpace(string(buf)) != "0.4.0-dev" {
+	if strings.TrimSpace(string(buf)) != "0.5.0-alpha.1" {
 		t.Fatalf("version output %q", buf)
 	}
 	dir := t.TempDir()
@@ -69,6 +70,77 @@ policies:
 	}
 }
 
+func TestCollectContextCancellationReturnsPromptUnknownReport(t *testing.T) {
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	if err := os.Mkdir(binDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ssh := filepath.Join(binDir, "ssh")
+	if err := os.WriteFile(ssh, []byte("#!/bin/sh\nsleep 10\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cfg := filepath.Join(root, "fleet.yaml")
+	config := `schema_version: 2
+fleet: {id: cancel-test}
+hosts: [{id: host-a, address: host.invalid, transport: ssh, user: collector}]
+clusters: [{id: cluster-a, host_id: host-a}]
+targets:
+  - id: target-a
+    execution_host: host-a
+    cluster_id: cluster-a
+    stanza: main
+    config_path: /etc/pgbackrest.conf
+    policy: p
+    repositories: [{id: repo-a, pgbackrest_index: 1}]
+policies: {p: {}}
+`
+	if err := os.WriteFile(cfg, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr := commandFiles(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	started := time.Now()
+	go func() {
+		done <- runContext(ctx, []string{"collect", "--config", cfg, "--json", "--target-timeout", "20s"}, out, stderr)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	var code int
+	select {
+	case code = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("collection did not stop promptly after cancellation")
+	}
+	if elapsed := time.Since(started); elapsed >= 2*time.Second {
+		t.Fatalf("cancellation latency was excessive: %s", elapsed)
+	}
+	if code != 3 {
+		t.Fatalf("cancelled incomplete collection should return UNKNOWN (3), got %d", code)
+	}
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var report app.Report
+	if err := json.NewDecoder(out).Decode(&report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Cancelled || len(report.CollectionErrors) == 0 {
+		t.Fatalf("cancelled collection lost its unresolved report: %+v", report)
+	}
+}
+
+func TestPeriodicRefreshRequiresLiveModeAndPositiveInterval(t *testing.T) {
+	for _, args := range [][]string{{"--refresh-interval", "1m"}, {"--live", "--config", "ignored.yaml", "--refresh-interval", "0s"}, {"--live", "--config", "ignored.yaml", "--refresh-interval", "invalid"}} {
+		out, errOut := commandFiles(t)
+		if code := runTUI(args, out, errOut); code == 0 {
+			t.Fatalf("invalid periodic refresh args accepted: %v", args)
+		}
+	}
+}
+
 func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	out, err := commandFiles(t)
 	if code := run([]string{"version"}, out, err); code != 0 {
@@ -76,7 +148,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	}
 	out.Seek(0, 0)
 	legacy, _ := os.ReadFile(out.Name())
-	if strings.TrimSpace(string(legacy)) != "0.4.0-dev" {
+	if strings.TrimSpace(string(legacy)) != "0.5.0-alpha.1" {
 		t.Fatalf("legacy output changed: %s", legacy)
 	}
 	out, err = commandFiles(t)
@@ -98,8 +170,11 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	if e := json.NewDecoder(out).Decode(&details); e != nil {
 		t.Fatal(e)
 	}
-	if details["implemented_phase"] != float64(4) {
+	if details["implemented_phase"] != float64(5) {
 		t.Fatalf("phase details: %v", details)
+	}
+	if details["module_go_version"] != "1.25.0" {
+		t.Fatalf("module Go minimum details: %v", details)
 	}
 }
 
@@ -184,13 +259,13 @@ func TestAdaptiveSimulationUsesNonzeroActualDurations(t *testing.T) {
 		t.Fatalf("runtime admission comparison: %+v", result.Results)
 	}
 }
-func TestLiveStatusWithoutTargetFailsBeforeExecution(t *testing.T) {
+func TestLiveStatusWithoutTargetUsesOnlyConfiguredFleet(t *testing.T) {
 	out, err := commandFiles(t)
 	if code := run([]string{"status", "--config", "../../docs/examples/pgbackfleet.example.yaml", "--live"}, out, err); code == 0 {
-		t.Fatal("implicit live target accepted")
+		t.Fatal("unavailable configured live targets unexpectedly succeeded")
 	}
-	if !strings.Contains(readFile(t, err.Name()), "explicit --target selection") {
-		t.Fatalf("unexpected live guard: %s", readFile(t, err.Name()))
+	if strings.Contains(readFile(t, err.Name()), "explicit --target selection") {
+		t.Fatalf("configured fleet refresh still requires a single-target selector: %s", readFile(t, err.Name()))
 	}
 }
 
@@ -221,6 +296,49 @@ func TestScheduleCompareIsAdvisoryAndMachineReadable(t *testing.T) {
 		if len(plan.Plan.Decisions) != 5 {
 			t.Fatalf("job accounting missing from %s", plan.Algorithm)
 		}
+	}
+}
+
+func TestScheduleRecommendUsesConfiguredFleetAndDoesNotCreateHistoryDB(t *testing.T) {
+	out, err := commandFiles(t)
+	db := filepath.Join(t.TempDir(), "missing.sqlite")
+	code := run([]string{"schedule", "recommend", "--config", "../../docs/examples/real-fleet.example.yaml", "--history", db, "--json"}, out, err)
+	if code == 0 {
+		t.Fatal("missing read-only history database silently created")
+	}
+	if _, e := os.Stat(db); !os.IsNotExist(e) {
+		t.Fatalf("schedule created history database: %v", e)
+	}
+	if strings.Contains(readFile(t, err.Name()), "history database unavailable") == false {
+		t.Fatalf("unexpected error: %s", readFile(t, err.Name()))
+	}
+	out, err = commandFiles(t)
+	if code = run([]string{"schedule", "recommend", "--config", "../../docs/examples/real-fleet.example.yaml", "--json"}, out, err); code != 0 {
+		t.Fatalf("configured advisory schedule exit=%d: %s", code, readFile(t, err.Name()))
+	}
+	if _, e := out.Seek(0, 0); e != nil {
+		t.Fatal(e)
+	}
+	var result struct {
+		Results []struct {
+			Fleet  string `json:"fleet_id"`
+			Issues []struct {
+				State string `json:"state"`
+			} `json:"issues"`
+		} `json:"results"`
+	}
+	if e := json.NewDecoder(out).Decode(&result); e != nil {
+		t.Fatal(e)
+	}
+	if len(result.Results) != 1 || result.Results[0].Fleet != "example-fleet" || len(result.Results[0].Issues) == 0 || result.Results[0].Issues[0].State != "UNKNOWN" {
+		t.Fatalf("configured history uncertainty not explicit: %+v", result)
+	}
+	textOut, textErr := commandFiles(t)
+	if code = run([]string{"schedule", "recommend", "--config", "../../docs/examples/real-fleet.example.yaml"}, textOut, textErr); code != 0 {
+		t.Fatalf("configured text recommendation exit=%d: %s", code, readFile(t, textErr.Name()))
+	}
+	if !strings.Contains(readFile(t, textOut.Name()), "schedule validator findings=") {
+		t.Fatalf("configured advisory text omitted independent validator status: %s", readFile(t, textOut.Name()))
 	}
 }
 

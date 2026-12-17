@@ -40,6 +40,10 @@ func projectFleet(d *Dataset) []FleetRow {
 	}
 	out := []FleetRow{}
 	for _, tr := range d.Report.Targets {
+		staleRepositories := map[string]bool{}
+		for _, id := range tr.StaleRepositories {
+			staleRepositories[id] = true
+		}
 		for _, repo := range tr.Target.Repositories {
 			var obs *metadata.Observation
 			for i := range tr.Observations {
@@ -56,9 +60,14 @@ func projectFleet(d *Dataset) []FleetRow {
 			}
 			state := assessmentState(assess)
 			fresh := "UNKNOWN"
+			if staleRepositories[repo.ID] {
+				fresh = "STALE (retained after failed refresh)"
+			}
 			if obs != nil {
 				age := d.Now.Sub(obs.ObservedAt)
-				fresh = age.Round(time.Hour).String()
+				if !staleRepositories[repo.ID] {
+					fresh = age.Round(time.Hour).String()
+				}
 				maxAge, parseErr := time.ParseDuration(d.Config.Policies[tr.Target.Policy].ObservationMaxAge)
 				if parseErr != nil {
 					maxAge = 24 * time.Hour

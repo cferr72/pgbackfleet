@@ -6,7 +6,7 @@ Date: 2026-12-16. Verdict: **CONDITIONAL GO for a local demo; NO-GO for acceptan
 
 ## Baseline and repository state
 
-The parent workspace is uninitialized Git (`main`, no commits). `pgbackfleet/` appeared as an untracked directory; sibling files and projects were not changed. Initial `go test ./...` could not run because Go was absent from PATH. A temporary Go 1.23.12 toolchain was unpacked under `/tmp/pgbackfleet-go`; it is outside the repository. Baseline `go test ./...` then passed for all existing packages. Python `python3 -m unittest discover -s tests -p 'test*.py'` passed 7/7 after adding launcher coverage.
+The parent workspace was an uninitialized Git checkout (`main`, no commits). `pgbackfleet/` appeared as an untracked directory; sibling files and projects were not changed. Initial `go test ./...` could not run because Go was absent from PATH. A temporary Go 1.23.12 toolchain was unpacked in a temporary directory outside the repository. Baseline `go test ./...` then passed for all existing packages. Python `python3 -m unittest discover -s tests -p 'test*.py'` passed 7/7 after adding launcher coverage.
 
 Version is now consistently `0.4.0-dev`; `version --compat` preserves `0.1.0-phase1`, and `version --details` reports Phase 4 and module Go 1.23.0. Supported build toolchain is Go 1.23.x (minimum module version 1.23.0); the verification toolchain was 1.23.12. Compatibility docs were reviewed: only the captured PostgreSQL 17.10/pgBackRest 2.58.0 and PostgreSQL 19.0/pgBackRest 2.60.1 metadata shapes are claimed as tested; other releases remain explicitly untested. The history package now has a fuzz target that calls the actual SQLite `Store.Import` path.
 

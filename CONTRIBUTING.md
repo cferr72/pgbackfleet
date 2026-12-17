@@ -1,18 +1,12 @@
 # Contributing
 
-pgBackFleet Phase 1 is a read-only prototype. Changes must preserve the safety invariants in [security and limitations](docs/security-and-limitations.md) and must not add backup/restore execution, repository mutation, PostgreSQL modification, remote execution, persistence, or scheduling without a separately approved phase.
+Contributions should keep pgBackFleet advisory and read-only. Do not add backup, restore, expire, stanza management, PostgreSQL mutation, arbitrary remote command, or credential-storage behavior.
 
 ## Development
 
-- Use Go 1.23+ and standard-library packages where practical.
-- Keep packages narrow: config, pgBackRest adapter, metadata normalization, policy, and CLI orchestration.
-- Every assessment must retain a source observation and evidence timestamp.
-- Do not promote metadata consistency into a recoverability or PITR guarantee.
-- Add or update unit tests for every source change. Add fuzz cases for parsers and validators.
-- Run `go test ./...`, `go test -race ./...`, `go vet ./...`, and `go build ./...` before proposing changes.
-- Keep fixtures synthetic or from documented disposable captures; never add production config, credentials, or repository data.
-- Inspect dependency licenses before adding a module. Prefer the standard library and avoid frameworks.
+- Go 1.25 or newer; Python 3 for the existing test suite.
+- Run `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`, and `python3 -m unittest discover -s tests -v`.
+- Add a regression test for each behavior change. Keep synthetic fixtures clearly labeled and avoid production identifiers.
+- Changes to SSH, collection, metadata, history, configuration, or scheduler boundaries need a security review and negative tests.
 
-## Review checklist
-
-Review config identity scope, repository partitioning, missing/null/zero distinctions, command argv and timeout bounds, secret output paths, stale/future observation behavior, and any claim about WAL, restoration, or repository integrity.
+Use small pull requests with a clear operator impact, test evidence, and any compatibility or security limitations.

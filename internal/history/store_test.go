@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,6 +58,9 @@ func TestOpenReadOnlyDoesNotCreateOrMigrateDatabase(t *testing.T) {
 	if err = blank.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err = os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
 	r, err := OpenReadOnly(path)
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +71,37 @@ func TestOpenReadOnlyDoesNotCreateOrMigrateDatabase(t *testing.T) {
 	}
 	if _, err = r.DB.Exec(`CREATE TABLE should_not_exist(id INTEGER)`); err == nil {
 		t.Fatal("read-only connection allowed a schema write")
+	}
+}
+
+func TestHistoryDatabaseUsesPrivateFileAndRejectsSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "private.sqlite")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("history database permissions=%o", info.Mode().Perm())
+	}
+	target := filepath.Join(dir, "target.sqlite")
+	if err = os.WriteFile(target, []byte("not a database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.sqlite")
+	if err = os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Open(link); err == nil {
+		t.Fatal("writable open followed symlink")
+	}
+	if _, err = OpenReadOnly(link); err == nil {
+		t.Fatal("read-only open followed symlink")
 	}
 }
 func TestImportIsIdempotentAndPreservesRepeatObservations(t *testing.T) {
@@ -120,6 +155,45 @@ func TestImportIsIdempotentAndPreservesRepeatObservations(t *testing.T) {
 	check, e := s.IntegrityCheck(ctx)
 	if e != nil || len(check) != 1 || check[0] != "ok" {
 		t.Fatalf("integrity: %v %v", check, e)
+	}
+}
+
+func TestListPreservesNewerEmptyInventory(t *testing.T) {
+	ctx := context.Background()
+	s, r := fixtureRequest(t, "empty-inventory.db")
+	defer s.Close()
+	if _, err := s.Import(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	var info []map[string]any
+	if err := json.Unmarshal(r.Data, &info); err != nil {
+		t.Fatal(err)
+	}
+	for i := range info {
+		info[i]["backup"] = []any{}
+	}
+	r.Data, _ = json.Marshal(info)
+	r.ObservedAt = r.ObservedAt.Add(time.Hour)
+	r.IngestedAt = r.IngestedAt.Add(time.Hour)
+	r.SourceID = "snapshot-empty"
+	if _, err := s.Import(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.List(ctx, r.FleetID, "cluster01", "repo-east")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, row := range rows {
+		if row.SourceID == "snapshot-empty" {
+			found = true
+			if row.BackupID != "" || row.CollectionState != "VALUE" || !row.ObservedAt.Equal(r.ObservedAt) {
+				t.Fatalf("empty inventory sentinel=%+v", row)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("newer empty inventory disappeared from history.List")
 	}
 }
 
@@ -183,7 +257,8 @@ func TestEstimateUsesOnlyAsOfUniqueObservedBackups(t *testing.T) {
 	d2 := 2 * time.Minute
 	size := int64(100)
 	done := now.Add(-time.Hour)
-	records := []Record{{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1, SizeBytes: size, ObservedAt: now.Add(-time.Minute)}, {ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1 * 10, SizeBytes: size, ObservedAt: now}, {ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "future", CompletedAt: ptrTime(now.Add(time.Hour)), Duration: d2, ObservedAt: now}}
+	ok := false
+	records := []Record{{ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1, SizeBytes: size, ObservedAt: now.Add(-time.Minute), ErrorValue: &ok}, {ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1 * 10, SizeBytes: size, ObservedAt: now, ErrorValue: &ok}, {ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "future", CompletedAt: ptrTime(now.Add(time.Hour)), Duration: d2, ObservedAt: now, ErrorValue: &ok}}
 	e := EstimateFromRecords(records, "c", "r", "full", now, RollingMedian, time.Hour, 0)
 	if e.Observations != 1 || e.Duration != d1*10 {
 		t.Fatalf("as-of/latest dedup: %+v", e)
@@ -191,6 +266,28 @@ func TestEstimateUsesOnlyAsOfUniqueObservedBackups(t *testing.T) {
 	f := EstimateFromRecords(nil, "c", "r", "full", now, P90, time.Hour, 0)
 	if f.Quality != "none" || f.Method != Fallback || f.Duration != time.Hour {
 		t.Fatalf("fallback: %+v", f)
+	}
+}
+
+func TestEstimateRejectsUnknownFailedFutureAndObsoleteGenerationEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	completed := now.Add(-time.Hour)
+	ok, failed := false, true
+	base := Record{ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "b", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now.Add(-time.Minute), ErrorValue: &ok}
+	unknown := base
+	unknown.BackupID, unknown.ErrorValue = "unknown", nil
+	failedRecord := base
+	failedRecord.BackupID, failedRecord.ErrorValue = "failed", &failed
+	futureObserved := base
+	futureObserved.BackupID, futureObserved.ObservedAt = "future-observed", now.Add(time.Minute)
+	futureCompleted := base
+	futureCompleted.BackupID, futureCompleted.CompletedAt = "future-completed", ptrTime(now)
+	futureCompleted.ObservedAt = now.Add(-time.Minute)
+	obsolete := base
+	obsolete.BackupID, obsolete.PGVersion, obsolete.ObservedAt = "obsolete", "16", now.Add(-2*time.Minute)
+	e := EstimateFromRecords([]Record{unknown, failedRecord, futureObserved, futureCompleted, obsolete}, "c", "r", "full", now, P90, 0, 0)
+	if e.Observations != 0 || e.Method != Fallback {
+		t.Fatalf("invalid evidence influenced duration estimate: %+v", e)
 	}
 }
 
@@ -230,7 +327,8 @@ func TestWalkForwardChronologicalHoldout(t *testing.T) {
 		start := base.Add(time.Duration(i) * 24 * time.Hour)
 		done := start.Add(d * time.Minute)
 		observed := done.Add(time.Hour)
-		records = append(records, Record{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: string(rune('a' + i)), StartedAt: &start, CompletedAt: &done, ObservedAt: observed, Duration: d * time.Minute})
+		ok := false
+		records = append(records, Record{ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: string(rune('a' + i)), StartedAt: &start, CompletedAt: &done, ObservedAt: observed, Duration: d * time.Minute, ErrorValue: &ok})
 	}
 	x := WalkForward(records, "c", "r", "full", 3, 45*time.Minute)
 	if x.Predictions != 3 {

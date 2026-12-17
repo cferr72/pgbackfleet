@@ -1,0 +1,101 @@
+schema_version: 2
+fleet:
+  id: example-fleet
+
+sites:
+  - id: site-a
+    name: Example Site A
+
+hosts:
+  - id: backup-server01
+    site_id: site-a
+    kind: execution
+    address: backup-server01.example.invalid
+    transport: ssh
+    user: pgbackfleet
+    port: 22
+    known_hosts_file: /etc/pgbackfleet/known_hosts
+    resource_groups: [backup-server01, network-site-a]
+  - id: pg01
+    site_id: site-a
+    kind: postgres
+  - id: pg02
+    site_id: site-a
+    kind: postgres
+
+clusters:
+  - id: cluster-a
+    host_id: backup-server01
+    postgres_host_id: pg01
+    criticality: critical
+  - id: cluster-b
+    host_id: backup-server01
+    postgres_host_id: pg02
+    criticality: high
+
+targets:
+  - id: cluster-a-main
+    execution_host: backup-server01
+    cluster_id: cluster-a
+    stanza: main
+    config_path: /etc/pgbackrest/pgbackrest.conf
+    policy: daily
+    resource_groups: [global]
+    repositories:
+      - id: repo-east
+        pgbackrest_index: 1
+        physical_id: shared-san
+        resource_groups: [shared-san, backup-server01]
+      - id: repo-west
+        pgbackrest_index: 2
+        physical_id: shared-san
+        resource_groups: [shared-san, backup-server01]
+  - id: cluster-b-main
+    execution_host: backup-server01
+    cluster_id: cluster-b
+    stanza: main
+    config_path: /etc/pgbackrest/pgbackrest.conf
+    policy: daily
+    resource_groups: [global]
+    repositories:
+      - id: repo-east-b
+        pgbackrest_index: 1
+        physical_id: shared-san
+        resource_groups: [shared-san, backup-server01]
+
+policies:
+  daily:
+    full_max_age: 168h
+    diff_max_age: 24h
+    incr_max_age: 6h
+    latest_backup_max_age: 6h
+    observation_max_age: 48h
+    required_repositories: [repo-east, repo-west]
+    full_satisfies_latest: true
+    diff_satisfies_latest: true
+    incr_satisfies_latest: true
+    full_satisfies_diff: true
+    full_satisfies_incr: true
+    diff_satisfies_incr: true
+    time_zone: Europe/Vaduz
+    estimator: p90
+    fallback_duration: 2h
+
+resources:
+  global: {capacity: 8, kind: host, physical_id: fleet-global}
+  shared-san: {capacity: 3, kind: storage, physical_id: shared-san}
+  network-site-a: {capacity: 2, kind: network, physical_id: network-site-a}
+  backup-server01: {capacity: 2, kind: host, physical_id: backup-server01}
+
+backup_windows:
+  - {policy: daily, start: "22:00", end: "06:00"}
+blackouts:
+  - {start: "2026-12-24T00:00:00Z", end: "2026-12-26T00:00:00Z", reason: "operator freeze"}
+existing_schedules:
+  - {target: cluster-a-main, repository: repo-east, backup_type: full, at: "01:00", time_zone: Europe/Vaduz}
+external_reservations:
+  - id: storage-maintenance
+    resource_groups: [shared-san]
+    start: "2026-12-17T02:00:00Z"
+    end: "2026-12-17T03:00:00Z"
+    units: 1

@@ -2,9 +2,13 @@ package tui
 
 import (
 	"context"
-	tea "github.com/charmbracelet/bubbletea"
 	"sync"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"pgbackfleet/internal/app"
+	"pgbackfleet/internal/history"
+	"pgbackfleet/internal/metadata"
 )
 
 type taskRegistry struct {
@@ -85,6 +89,93 @@ type scheduleResultMsg struct {
 	err      error
 }
 
+type startLiveRefreshMsg struct{}
+type periodicRefreshMsg struct{ id uint64 }
+type liveRefreshResultMsg struct {
+	id     uint64
+	report app.Report
+	err    error
+}
+type liveRefreshProgressMsg struct {
+	id       uint64
+	progress app.Progress
+}
+
+func (m *Model) beginRefresh() tea.Cmd {
+	if !m.LiveEnabled || m.Dataset == nil || m.Dataset.Synthetic {
+		m.RefreshError = "live refresh requires configured fleet mode and explicit --live"
+		return nil
+	}
+	if m.tasks == nil {
+		m.tasks = newTaskRegistry()
+	}
+	if m.RefreshTaskID != 0 || m.Refreshing {
+		return nil
+	}
+	id, ctx, ok := m.tasks.start()
+	if !ok {
+		return nil
+	}
+	m.RefreshID, m.RefreshTaskID, m.refreshContext = id, id, ctx
+	m.refreshEvents = make(chan app.Progress, 64)
+	m.Refreshing, m.RefreshError, m.RefreshCompleted = true, "", 0
+	m.RefreshTotal = 0
+	for _, t := range m.Dataset.Config.Targets {
+		m.RefreshTotal += len(t.Repositories)
+	}
+	d, ch := m.Dataset, m.refreshEvents
+	previous := map[string][]metadata.Observation{}
+	for _, tr := range d.Report.Targets {
+		for _, o := range tr.Observations {
+			key := tr.Target.ID + "/" + o.RepositoryID
+			previous[key] = append(previous[key], o)
+		}
+	}
+	run := func() tea.Msg {
+		defer m.tasks.finish(id)
+		if !m.tasks.begin(id) {
+			return liveRefreshResultMsg{id: id, err: context.Canceled}
+		}
+		report, err := app.BuildContext(ctx, d.Config, app.Options{Live: true, MaxConcurrency: 4, PerHostConcurrency: 1, PreviousObservations: previous, OnProgress: func(p app.Progress) {
+			select {
+			case ch <- p:
+			case <-ctx.Done():
+			}
+		}}, time.Now().UTC())
+		return liveRefreshResultMsg{id: id, report: report, err: err}
+	}
+	return tea.Batch(run, watchLiveProgress(id, ctx, ch))
+}
+
+func (m *Model) schedulePeriodicRefresh() tea.Cmd {
+	if !m.LiveEnabled || m.RefreshInterval <= 0 {
+		return nil
+	}
+	delay := m.RefreshInterval
+	if m.RefreshFailures > 0 {
+		factor := 1 << min(m.RefreshFailures, 6)
+		delay *= time.Duration(factor)
+		if delay > time.Hour {
+			delay = time.Hour
+		}
+	}
+	m.RefreshTimerID++
+	id := m.RefreshTimerID
+	m.NextRefreshAt = time.Now().UTC().Add(delay)
+	return tea.Tick(delay, func(time.Time) tea.Msg { return periodicRefreshMsg{id: id} })
+}
+
+func watchLiveProgress(id uint64, ctx context.Context, ch <-chan app.Progress) tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case <-ctx.Done():
+			return liveRefreshProgressMsg{id: id}
+		case p := <-ch:
+			return liveRefreshProgressMsg{id: id, progress: p}
+		}
+	}
+}
+
 func (m *Model) beginSchedule() tea.Cmd {
 	if m.Dataset == nil {
 		return nil
@@ -101,7 +192,9 @@ func (m *Model) beginSchedule() tea.Cmd {
 	m.Calculating = true
 	m.CalcError = ""
 	m.Schedule = nil
-	d := m.Dataset
+	calc := *m.Dataset
+	calc.Records = append([]history.Record(nil), m.Dataset.Records...)
+	d := &calc
 	h := horizonDuration(m.Horizon)
 	return func() tea.Msg {
 		defer m.tasks.finish(id)
@@ -119,6 +212,31 @@ func (m *Model) cancelSchedule() {
 		m.Generation++
 		m.Calculating = false
 		m.Schedule = nil
+	}
+}
+
+func (m *Model) cancelRefresh() {
+	if !m.Refreshing {
+		return
+	}
+	if m.tasks != nil && m.RefreshTaskID != 0 {
+		m.tasks.cancel(m.RefreshTaskID)
+	}
+	m.RefreshID = 0
+	m.RefreshTaskID = 0
+	m.Refreshing = false
+	if m.Dataset != nil {
+		for i := range m.Dataset.Report.Targets {
+			tr := &m.Dataset.Report.Targets[i]
+			if len(tr.Observations) == 0 {
+				continue
+			}
+			tr.StaleRepositories = nil
+			for _, o := range tr.Observations {
+				tr.StaleRepositories = append(tr.StaleRepositories, o.RepositoryID)
+			}
+		}
+		m.Rows = projectFleet(m.Dataset)
 	}
 }
 func horizonDuration(s string) time.Duration {
