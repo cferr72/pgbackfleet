@@ -1,6 +1,6 @@
 # Alpha evaluation scope
 
-This document defines the provisional boundary for the first public alpha. Release preparation does not authorize publication. Keep the repository private, draft PR #2 open and unmerged, and publish no binaries until the owner gives final publication approval.
+This document defines the provisional boundary for the first public alpha release `v0.5.0-alpha.1`. The repository owner has authorized publication under MIT, including merging PR #2, making the repository public, and publishing the release artifacts after the final validation gates pass.
 
 ## Evaluation envelope
 
@@ -37,6 +37,6 @@ Every other pair is untested. These rows record tested combinations; they do not
 
 ## Publication checklist
 
-The owner has confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. The repository remains at the final publication gate: no merge, visibility change, binary publication, or release creation is authorized by this preparation.
+The owner has confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. This first release is experimental and is not production-certified. The unresolved cadence findings and lack of verified PITR recoverability are material limitations.
 
-The Phase 5D technical gate requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref secret scan, a reproducible Linux amd64 build, and review of this scope. The final publication checklist is in [the Phase 5D closure report](reports/phase5d-release-closure.md). No merge, repository visibility change, release tag, or binary publication is included in the current work.
+The Phase 5D technical gate requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref confidentiality scan, a reproducible Linux amd64 build, and review of this scope. The final publication checklist and evidence are in [the Phase 5D closure report](reports/phase5d-release-closure.md). Release packaging instructions are in [release build](release-build.md).

@@ -13,7 +13,7 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 
 ## Installation
 
-Requires Go 1.25 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. No public binary artifacts are published for this private alpha candidate. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.25 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.1` release provides a Linux amd64 binary archive and source archive; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 

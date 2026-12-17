@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.0-alpha.1 — experimental public alpha candidate
+## v0.5.0-alpha.1 — experimental public alpha
 
 pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. This alpha is intended for evaluation only on Linux amd64, with a provisional ceiling of 50 explicitly configured targets. It is not production-certified.
 
@@ -20,7 +20,7 @@ Requires Go 1.25 or newer for source installation. See [installation instruction
 
 pgBackFleet is distributed under the MIT License. Third-party dependency license texts are preserved in [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/).
 
-This is a release candidate prepared for publication review. No merge, repository visibility change, binary publication, or GitHub release is included in this preparation.
+This release includes reproducible Linux amd64 binary and source archives, SHA-256 checksums, the MIT license, and third-party dependency notices. Linux amd64 is the only evaluation platform in scope; see the release assets and [evaluation scope](docs/alpha-release.md).
 
 ### Included capabilities
 

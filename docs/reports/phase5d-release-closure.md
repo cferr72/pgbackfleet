@@ -1,6 +1,6 @@
 # Phase 5D release closure
 
-Date: 2026-12-17. Scope: close technical blockers for a limited first public alpha. Feature development is frozen. This report does not authorize publication, merge PR #2, change repository visibility, publish binaries, or begin Phase 6.
+Date: 2026-12-17. Scope: close technical blockers for a limited first public alpha. Feature development is frozen. The owner subsequently authorized publication under MIT, merge of PR #2, repository visibility change, and release publication. Phase 6 remains out of scope.
 
 ## Finding-by-finding remediation
 
@@ -67,8 +67,8 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 - [x] MIT license added with owner-approved attribution `Copyright (c) 2026 cferr72`; third-party license texts are preserved.
 - [x] Owner confirms publication rights and authorizes the MIT license attribution `Copyright (c) 2026 cferr72`.
 - [x] Owner accepts the provisional 50-target evaluation ceiling and the deferred 250/1,000-target transport campaign.
-- [ ] Final publication approval after review of this candidate. Until then keep PR #2 draft and unmerged, publish no binaries, and keep repository visibility unchanged.
-- [x] Final all-ref and tracked-tree secret scans return no findings, and hosted PR CI passes on the exact candidate HEAD. Rerun both if the candidate changes.
+- [x] Owner authorized publication under MIT and confirmed rights, attribution, the provisional 50-target ceiling, and the deferred 250/1,000-target campaign.
+- [x] All-ref and tracked-tree credential-pattern scans returned no findings; hosted PR CI passed on the approved candidate HEAD. Repeat the scan and CI after publication documentation changes.
 
 ## Final validation
 
@@ -84,10 +84,10 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 | Clean-checkout installation | PASS: `go install ./cmd/pgbackfleet` from a detached clean checkout; installed command reports `0.5.0-alpha.1` |
 | Positive / negative SSH labs | PASS; outcomes listed above |
 | Portable Linux amd64 build | PASS: static x86-64 ELF, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` |
-| Reproducible clean build | PASS: two detached clean worktrees produced byte-identical static Linux amd64 binaries, SHA-256 `870d48aae1b0e361b26b4c96e520ef495e41be7e6164860b519528dc7a8dabd4`; packaged archive SHA-256 `1bc3704d820d1738e773e92ff00bd69555a424eb62d864704c0d2ac4c88121e8` |
-| All-ref secret scan | PASS: final all-ref history and tracked-tree scans returned 0 findings |
-| Hosted PR CI on final HEAD | PASS on exact final PR HEAD; all Go, race, vet, build and Python steps succeeded |
+| Reproducible clean build | PASS on the approved pre-documentation candidate; final release assets must be rebuilt from the exact merged release commit and checksummed |
+| All-ref confidentiality scan | PASS on the approved candidate; repeat against the final public history before visibility changes |
+| Hosted PR CI on final HEAD | PASS on the approved candidate; final documentation changes require a new passing CI run |
 
 ## Technical disposition
 
-**Technical GO for a limited Linux amd64 alpha evaluation of up to 50 configured targets**, with advisory scheduling only and all unresolved policy intervals kept visible. This is not production certification. Public publication remains at the owner authorization gate until the remaining checklist decisions are complete.
+**Technical GO for a limited Linux amd64 alpha evaluation of up to 50 configured targets**, with advisory scheduling only and all unresolved policy intervals kept visible. This is not production certification. Publication is authorized after the final candidate, CI, disclosure review, merge, and artifact checks are verified.
