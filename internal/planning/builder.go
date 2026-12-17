@@ -41,7 +41,20 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 	}
 	s := scheduler.Scenario{Name: c.Fleet.ID + " configured fleet", GeneratedAt: now.UTC(), Horizon: horizon, Resources: resources}
 	issues := []Issue{}
-	for _, target := range c.Targets {
+	for _, configuredTarget := range c.Targets {
+		target := configuredTarget
+		for _, cluster := range c.Clusters {
+			if cluster.ID != target.ClusterID {
+				continue
+			}
+			if target.SystemID == "" {
+				target.SystemID = cluster.SystemID
+			}
+			if target.ClusterCriticality == "" {
+				target.ClusterCriticality = cluster.Criticality
+			}
+			break
+		}
 		policy := c.Policies[target.Policy]
 		loc := time.UTC
 		if policy.TimeZone != "" {
@@ -77,17 +90,10 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 						continue
 					}
 				}
-				effectiveType := requirement.Type
-				dependencyEvidence := ""
-				if requirement.Type == "diff" || requirement.Type == "incr" {
-					if backup, available := currentSnapshotFull(records, target, repo, now, policy); available {
-						dependencyEvidence = backup
-					} else {
-						// pgBackRest can change a diff/incr request into a full when its
-						// current repository has no usable full base. Reserve the full
-						// cost unless the latest fresh snapshot proves a current base.
-						effectiveType = "full"
-					}
+				effectiveType, dependencyEvidence := resolveBackupType(records, target, repo, requirement.Type, requirement.EligibleTypes, now, policy)
+				if effectiveType == "" {
+					issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "potential effective backup type does not satisfy the original policy; recommendation withheld"})
+					continue
 				}
 				duration, method, evidence, quality, err := estimateDuration(records, target, repo, effectiveType, now, policy)
 				if err != nil {
@@ -153,9 +159,18 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 				}
 			}
 			maxAge, _ := time.ParseDuration(requirement.MaxAge)
-			duration, method, samples, quality, err := estimateDuration(records, target, repo, completion.backupType, now, policy)
+			effectiveType, dependencyEvidence := resolveBackupType(records, target, repo, completion.backupType, requirement.EligibleTypes, now, policy)
+			if effectiveType == "" {
+				issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "potential effective backup type does not satisfy the original policy; recommendation withheld"})
+				continue
+			}
+			duration, method, samples, quality, err := estimateDuration(records, target, repo, effectiveType, now, policy)
 			if err != nil {
 				issues = append(issues, Issue{"UNSCHEDULED", target.ID, repo.ID, requirement.Type, err.Error()})
+				continue
+			}
+			if effectiveType == "full" && samples == 0 {
+				issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "pgBackRest may execute a full backup, but no measured full duration is available; recommendation withheld"})
 				continue
 			}
 			requirements, err := requirementsFor(c, target, repo, groups)
@@ -170,8 +185,8 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 			if err != nil {
 				return s, issues, err
 			}
-			job := scheduler.Job{ID: target.ID + "/latest", FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(completion.backupType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(completion.backupType), PotentialEffectiveType: scheduler.BackupType(completion.backupType), PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: completion.completed.Add(maxAge).UTC(), Duration: duration, EstimateMethod: method, EstimateEvidence: samples, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackoutsFor(c.Blackouts)}
-			if schedule, found := existingSchedule(c, target.ID, repo.ID, completion.backupType); found {
+			job := scheduler.Job{ID: target.ID + "/latest", FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(completion.backupType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(effectiveType), PotentialEffectiveType: scheduler.BackupType(effectiveType), DependencyEvidence: dependencyEvidence, PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: completion.completed.Add(maxAge).UTC(), Duration: duration, EstimateMethod: method, EstimateEvidence: samples, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackoutsFor(c.Blackouts)}
+			if schedule, found := existingSchedule(c, target.ID, repo.ID, effectiveType); found {
 				scheduleLoc := loc
 				if schedule.TimeZone != "" {
 					scheduleLoc, err = time.LoadLocation(schedule.TimeZone)
@@ -220,6 +235,29 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 	return s, issues, nil
 }
 
+// resolveBackupType gives both per-repository and global policy obligations the
+// same conservative fallback and eligibility checks. A configured policy must
+// allow the effective type as well as the historical type that qualified it.
+func resolveBackupType(records []history.Record, target config.Target, repo config.Repository, requested string, eligible []string, now time.Time, policy config.Policy) (string, string) {
+	effective := requested
+	dependencyEvidence := ""
+	if requested == "diff" || requested == "incr" {
+		if backup, available := currentSnapshotFull(records, target, repo, now, policy); available {
+			dependencyEvidence = backup
+		} else {
+			// pgBackRest can change diff/incr requests to full without a usable
+			// base. Plan and reserve the full cost unless current evidence proves it.
+			effective = "full"
+		}
+	}
+	for _, typ := range eligible {
+		if typ == effective {
+			return effective, dependencyEvidence
+		}
+	}
+	return "", ""
+}
+
 func requiredRepository(policy config.Policy, id string) bool {
 	if len(policy.RequiredRepositories) == 0 {
 		return true
@@ -245,6 +283,8 @@ func appendRecurring(s *scheduler.Scenario, base scheduler.Job, interval time.Du
 	if !firstDeadline.After(now) {
 		base.Release = now
 		base.CatchUp = true
+	} else {
+		base.Release = now
 	}
 	base.Occurrence = 1
 	s.Jobs = append(s.Jobs, base)

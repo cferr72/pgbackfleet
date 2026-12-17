@@ -7,7 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"pgbackfleet/internal/app"
@@ -20,8 +22,16 @@ import (
 const version = "0.5.0-alpha.1"
 const compatibilityVersion = "0.1.0-phase1"
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := runContext(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
 func run(args []string, stdout, stderr *os.File) int {
+	return runContext(context.Background(), args, stdout, stderr)
+}
+func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int {
 	if len(args) == 0 {
 		usage(stderr)
 		return 1
@@ -153,7 +163,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		}
 	}
 	now := time.Now().UTC()
-	report, e := app.Build(c, opt, now)
+	report, e := app.BuildContext(ctx, c, opt, now)
 	if e != nil {
 		fmt.Fprintln(stderr, e)
 		return 1

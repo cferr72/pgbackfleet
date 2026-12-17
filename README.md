@@ -2,7 +2,7 @@
 
 pgBackFleet is an independent, read-only pgBackRest fleet monitoring and resource-aware backup scheduling advisor for explicitly configured PostgreSQL fleets.
 
-It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified.
+It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit is 50 configured targets on Linux amd64.
 
 ## Features
 
@@ -55,4 +55,4 @@ The only permitted pgBackRest operation is `pgbackrest info --output=json` with 
 
 Version target: `0.5.0-alpha.1`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
-The repository remains private and no binaries or releases have been published. The project license has not been selected; MIT and PostgreSQL License are options for owner review. See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
+The repository remains private and no binaries or releases have been published. The alpha release boundary, tested compatibility pairs, 50-target measurements, deferred scale tests and publication checklist are in [Alpha evaluation scope](docs/alpha-release.md) and the [Phase 5D closure report](docs/reports/phase5d-release-closure.md). MIT is recommended, pending explicit owner authorization and publication-rights review. See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).

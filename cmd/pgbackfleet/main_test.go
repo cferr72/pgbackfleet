@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -66,6 +67,68 @@ policies:
 	}
 	if len(report.Targets) != 1 || report.Targets[0].State != "PASS" {
 		t.Fatalf("unexpected status report: %+v", report.Targets)
+	}
+}
+
+func TestCollectContextCancellationReturnsPromptUnknownReport(t *testing.T) {
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	if err := os.Mkdir(binDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ssh := filepath.Join(binDir, "ssh")
+	if err := os.WriteFile(ssh, []byte("#!/bin/sh\nsleep 10\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cfg := filepath.Join(root, "fleet.yaml")
+	config := `schema_version: 2
+fleet: {id: cancel-test}
+hosts: [{id: host-a, address: host.invalid, transport: ssh, user: collector}]
+clusters: [{id: cluster-a, host_id: host-a}]
+targets:
+  - id: target-a
+    execution_host: host-a
+    cluster_id: cluster-a
+    stanza: main
+    config_path: /etc/pgbackrest.conf
+    policy: p
+    repositories: [{id: repo-a, pgbackrest_index: 1}]
+policies: {p: {}}
+`
+	if err := os.WriteFile(cfg, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr := commandFiles(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	started := time.Now()
+	go func() {
+		done <- runContext(ctx, []string{"collect", "--config", cfg, "--json", "--target-timeout", "20s"}, out, stderr)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	var code int
+	select {
+	case code = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("collection did not stop promptly after cancellation")
+	}
+	if elapsed := time.Since(started); elapsed >= 2*time.Second {
+		t.Fatalf("cancellation latency was excessive: %s", elapsed)
+	}
+	if code != 3 {
+		t.Fatalf("cancelled incomplete collection should return UNKNOWN (3), got %d", code)
+	}
+	if _, err := out.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	var report app.Report
+	if err := json.NewDecoder(out).Decode(&report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Cancelled || len(report.CollectionErrors) == 0 {
+		t.Fatalf("cancelled collection lost its unresolved report: %+v", report)
 	}
 }
 
@@ -269,6 +332,13 @@ func TestScheduleRecommendUsesConfiguredFleetAndDoesNotCreateHistoryDB(t *testin
 	}
 	if len(result.Results) != 1 || result.Results[0].Fleet != "example-fleet" || len(result.Results[0].Issues) == 0 || result.Results[0].Issues[0].State != "UNKNOWN" {
 		t.Fatalf("configured history uncertainty not explicit: %+v", result)
+	}
+	textOut, textErr := commandFiles(t)
+	if code = run([]string{"schedule", "recommend", "--config", "../../docs/examples/real-fleet.example.yaml"}, textOut, textErr); code != 0 {
+		t.Fatalf("configured text recommendation exit=%d: %s", code, readFile(t, textErr.Name()))
+	}
+	if !strings.Contains(readFile(t, textOut.Name()), "schedule validator findings=") {
+		t.Fatalf("configured advisory text omitted independent validator status: %s", readFile(t, textOut.Name()))
 	}
 }
 

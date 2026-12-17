@@ -1,0 +1,41 @@
+# Alpha evaluation scope
+
+This document defines the provisional boundary for the first public alpha. It does not authorize publication. Keep the repository private, draft PR #2 open and unmerged, and publish no binaries until the owner completes the checklist below.
+
+## Evaluation envelope
+
+- **Platform:** Linux amd64. Other operating systems and CPU architectures are untested.
+- **Fleet size:** up to 50 configured targets as a provisional evaluation ceiling. This is not production certification, an availability promise, or an SLO.
+- **Supported use:** explicit read-only metadata collection, evidence display, policy assessment, local history ingestion, and advisory scheduling.
+- **Scheduling:** advisory only. Recommendations depend on configured resource capacities, observed backup history, estimated durations and assumptions that earlier projected jobs succeed. Independent validation can leave projected intervals unresolved.
+- **Operations excluded:** pgBackFleet does not execute backups, restores, expiry, stanza changes, PostgreSQL configuration changes, or remediation. It provides no verified point-in-time recovery (PITR) guarantee. Archive metadata does not establish WAL continuity, repository integrity, or recoverability.
+- **Authentication:** system OpenSSH with reviewed host keys and explicitly configured targets. The lab uses disposable local SSH endpoints only.
+
+## Tested PostgreSQL and pgBackRest pairs
+
+| PostgreSQL | pgBackRest | Evidence |
+|---|---|---|
+| 15.x | 2.60.1 | Live read-only SSH collection and local history ingestion in the disposable lab; full metadata and configured advisory schedule passed. |
+| 17.x | 2.60.1 | Same live disposable SSH scenario, including negative transport and partial-repository cases. |
+| 16.16 | 2.60.1 | Real metadata generated in a disposable PostgreSQL container and ingested through fixture mode; no SSH claim. |
+| 18.7 | 2.60.1 | Real metadata generated in a disposable PostgreSQL container and ingested through fixture mode; no SSH claim. |
+| 19.0 | 2.60.1 | Real metadata generated in a disposable PostgreSQL container and ingested through fixture mode; no SSH claim. |
+| 17.10 | 2.58.0 | Metadata fixture only. |
+
+Every other pair is untested. These rows record tested combinations; they do not promise compatibility with every patch release, packaging choice, extension, repository backend or SSH environment. Details are in the [compatibility matrix](compatibility-matrix.md).
+
+## Known limitations
+
+- The 50-target ceiling was measured with controlled mock transport. The 250/1,000-target transport and ingestion campaign is deferred; existing 250-cluster synthetic scheduler evidence remains separate.
+- A successful `pgbackrest info --output=json` response does not verify stored backup contents, WAL continuity, restore behavior or PITR.
+- Missing, stale, conflicting or generation-incomplete evidence remains UNKNOWN. A differential or incremental request may become a full. The planner reserves full duration and resources only when the original policy allows that effective type and measured full duration evidence exists; otherwise it withholds the recommendation.
+- The independent scheduler validator rejects projected coverage when any required interval is uncovered, including the tail through the planning horizon. A projected job is not observed policy evidence.
+- Historical data is not automatically retained or deleted. Keep SQLite databases private and back them up before maintenance.
+- Backup windows support daily local times, not full calendar, holiday or cron rules.
+- CI uses Go 1.27.x; the module minimum is Go 1.25.0. Linux amd64 is the only alpha evaluation platform in scope.
+
+## Publication checklist
+
+Publication remains blocked until the owner confirms publication and employer rights, explicitly selects and authorizes the project license, approves the release, and accepts the deferred 250/1,000-target campaign. MIT is the recommended license for consideration; no license has been added or authorized.
+
+The Phase 5D technical gate also requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref secret scan, a reproducible Linux amd64 build, and review of this scope. No merge, repository visibility change, release tag or binary publication is included in the current work.

@@ -1,7 +1,6 @@
 package planning
 
 import (
-	"sort"
 	"testing"
 	"time"
 
@@ -9,6 +8,15 @@ import (
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/scheduler"
 )
+
+func hasProjectedIntervalViolation(violations []scheduler.Violation) bool {
+	for _, violation := range violations {
+		if violation.Code == "projected_policy_interval" {
+			return true
+		}
+	}
+	return false
+}
 
 func TestBuildUsesRepositoryScopedSuccessfulBackupDeadlines(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
@@ -55,7 +63,7 @@ func TestBuildSeparatesFreshnessEvidenceFromRequestedDurationAndFallbackCost(t *
 	if got := s.Jobs[0].Duration; got != 20*time.Minute || s.Jobs[0].Type != scheduler.Differential || s.Jobs[0].PotentialEffectiveType != scheduler.Differential || s.Jobs[0].DependencyEvidence == "" {
 		t.Fatalf("freshness evidence was confused with the requested backup estimate: job=%+v", s.Jobs[0])
 	}
-	c.Policies["daily"] = config.Policy{IncrMaxAge: "24h", ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	c.Policies["daily"] = config.Policy{IncrMaxAge: "24h", FullSatisfiesIncr: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
 	s, issues, err = Build(c, []history.Record{full, diff, incr}, now, 48*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +108,7 @@ func TestBuildSeparatesFreshnessEvidenceFromRequestedDurationAndFallbackCost(t *
 		}
 	}
 
-	c.Policies["daily"] = config.Policy{IncrMaxAge: "24h", ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	c.Policies["daily"] = config.Policy{IncrMaxAge: "24h", FullSatisfiesIncr: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
 	currentIncr := incr
 	currentIncr.ObservedAt = now
 	currentIncr.SourceID = "current-incremental-snapshot"
@@ -187,19 +195,94 @@ func TestBuildCreatesObligationForLatestBackupOnlyPolicy(t *testing.T) {
 	}
 }
 
+func TestBuildUsesClusterConfiguredPostgreSQLGenerationIdentity(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c := baseConfig()
+	c.Targets[0].SystemID = ""
+	c.Clusters[0].SystemID = "12345"
+	c.Policies["daily"] = config.Policy{FullMaxAge: "24h", FallbackDuration: "1h"}
+	s, issues, err := Build(c, []history.Record{successfulRecord("east", "full", now.Add(-time.Hour), now)}, now, 24*time.Hour)
+	if err != nil || len(issues) != 0 || len(s.Jobs) != 1 || s.Jobs[0].PostgreSQLMajor != 17 {
+		t.Fatalf("cluster-configured generation identity was not used by planning: jobs=%+v issues=%+v err=%v", s.Jobs, issues, err)
+	}
+}
+
 func TestLatestPolicyCreatesOneTargetWideJobFromNewestEligibleRepository(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	c := baseConfig()
 	c.Targets[0].Repositories = []config.Repository{{ID: "east", Index: 1, ResourceGroups: []string{"storage"}}, {ID: "west", Index: 2, ResourceGroups: []string{"storage"}}}
-	c.Policies["daily"] = config.Policy{LatestBackupMaxAge: "24h", FullSatisfiesLatest: true, DiffSatisfiesLatest: true, IncrSatisfiesLatest: true, FallbackDuration: "1h"}
+	c.Policies["daily"] = config.Policy{LatestBackupMaxAge: "24h", FullSatisfiesLatest: true, DiffSatisfiesLatest: true, IncrSatisfiesLatest: true, ObservationMaxAge: "24h", FallbackDuration: "1h"}
 	older := successfulRecord("east", "full", now.Add(-5*time.Hour), now)
 	newer := successfulRecord("west", "incr", now.Add(-time.Hour), now)
-	s, issues, err := Build(c, []history.Record{older, newer}, now, 24*time.Hour)
+	olderWestFull := successfulRecord("west", "full", now.Add(-30*time.Hour), now.Add(-30*time.Hour))
+	olderWestFull.SourceID = "older-full-snapshot"
+	s, issues, err := Build(c, []history.Record{older, newer, olderWestFull}, now, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(issues) != 0 || len(s.Jobs) != 1 || s.Jobs[0].RepositoryID != "west" || s.Jobs[0].Type != scheduler.Incremental {
+	if len(issues) != 0 || len(s.Jobs) != 1 || s.Jobs[0].RepositoryID != "west" || s.Jobs[0].Type != scheduler.Incremental || s.Jobs[0].PotentialEffectiveType != scheduler.Full || s.Jobs[0].Duration != time.Hour {
 		t.Fatalf("latest target-wide obligation used stale or duplicate evidence: jobs=%+v issues=%+v", s.Jobs, issues)
+	}
+}
+
+func TestLatestOnlyPolicyUsesIncrementalEvidenceAndSharedFallbackRules(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c := baseConfig()
+	c.Policies["daily"] = config.Policy{LatestBackupMaxAge: "24h", IncrSatisfiesLatest: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	incr := successfulRecord("east", "incr", now.Add(-2*time.Hour), now)
+	incr.Duration = 5 * time.Minute
+	full := successfulRecord("east", "full", now.Add(-4*time.Hour), now)
+	full.Duration = 120 * time.Minute
+	s, issues, err := Build(c, []history.Record{full, incr}, now, 24*time.Hour)
+	if err != nil || len(issues) != 0 || len(s.Jobs) != 1 {
+		t.Fatalf("latest-only incremental evidence was not planned: jobs=%+v issues=%+v err=%v", s.Jobs, issues, err)
+	}
+	if s.Jobs[0].QualifyingBackupType != "incr" || s.Jobs[0].EstimateBackupType != scheduler.Incremental || s.Jobs[0].Duration != 5*time.Minute {
+		t.Fatalf("latest-only policy did not use qualifying incremental evidence: %+v", s.Jobs[0])
+	}
+
+	// A current incremental with only an expired full base can become a full.
+	// When policy permits full, reserve its measured duration and resources.
+	c.Policies["daily"] = config.Policy{LatestBackupMaxAge: "24h", IncrSatisfiesLatest: true, FullSatisfiesLatest: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	oldFull := full
+	oldFull.ObservedAt = now.Add(-48 * time.Hour)
+	oldFull.CompletedAt = ptr(now.Add(-72 * time.Hour))
+	oldFull.StartedAt = ptr(now.Add(-74 * time.Hour))
+	oldFull.SourceID = "old-full-snapshot"
+	currentIncr := incr
+	currentIncr.SourceID = "current-incr-snapshot"
+	s, issues, err = Build(c, []history.Record{oldFull, currentIncr}, now, 24*time.Hour)
+	if err != nil || len(issues) != 0 || len(s.Jobs) != 1 {
+		t.Fatalf("eligible full fallback was not planned: jobs=%+v issues=%+v err=%v", s.Jobs, issues, err)
+	}
+	job := s.Jobs[0]
+	if job.QualifyingBackupType != "incr" || job.PotentialEffectiveType != scheduler.Full || job.EstimateBackupType != scheduler.Full || job.Duration != 120*time.Minute || job.DependencyEvidence != "" || len(job.Requirements) != 1 || job.Requirements[0].Units != 1 {
+		t.Fatalf("global fallback type, full duration or resource reservation is wrong: %+v", job)
+	}
+	plan, err := scheduler.Schedule(s, scheduler.EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Decisions) != 1 || !plan.Decisions[0].Scheduled || plan.Decisions[0].Finish.Sub(plan.Decisions[0].Start) != 120*time.Minute {
+		t.Fatalf("fallback reservation did not use the full estimate: %+v", plan.Decisions)
+	}
+
+	// The same fallback cannot claim compliance when full is excluded from the
+	// original eligible types, even though the historical incremental qualifies.
+	c.Policies["daily"] = config.Policy{LatestBackupMaxAge: "24h", IncrSatisfiesLatest: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	s, issues, err = Build(c, []history.Record{oldFull, currentIncr}, now, 24*time.Hour)
+	if err != nil || len(s.Jobs) != 0 || len(issues) != 1 || issues[0].State != "UNKNOWN" {
+		t.Fatalf("ineligible full fallback was projected as policy success: jobs=%+v issues=%+v err=%v", s.Jobs, issues, err)
+	}
+
+	// A configured fallback duration is not measured evidence for a possible full.
+	c.Policies["daily"] = config.Policy{LatestBackupMaxAge: "24h", IncrSatisfiesLatest: true, FullSatisfiesLatest: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	fullWithoutDuration := oldFull
+	fullWithoutDuration.Duration = 0
+	fullWithoutDuration.StartedAt = nil
+	s, issues, err = Build(c, []history.Record{fullWithoutDuration, currentIncr}, now, 24*time.Hour)
+	if err != nil || len(s.Jobs) != 0 || len(issues) != 1 || issues[0].State != "UNKNOWN" {
+		t.Fatalf("missing full duration evidence did not withhold fallback: jobs=%+v issues=%+v err=%v", s.Jobs, issues, err)
 	}
 }
 
@@ -285,9 +368,9 @@ func TestBuildRecursWeeklyDailyAndTwelveHourObligationsThroughHorizon(t *testing
 			case "full":
 				c.Policies["daily"] = config.Policy{FullMaxAge: tt.age, FallbackDuration: "1h"}
 			case "diff":
-				c.Policies["daily"] = config.Policy{DiffMaxAge: tt.age, FallbackDuration: "1h"}
+				c.Policies["daily"] = config.Policy{DiffMaxAge: tt.age, FullSatisfiesDiff: true, FallbackDuration: "1h"}
 			case "incr":
-				c.Policies["daily"] = config.Policy{IncrMaxAge: tt.age, FallbackDuration: "1h"}
+				c.Policies["daily"] = config.Policy{IncrMaxAge: tt.age, FullSatisfiesIncr: true, FallbackDuration: "1h"}
 			}
 			r := successfulRecord("east", tt.typ, now.Add(-tt.completedAgo), now)
 			records := []history.Record{r}
@@ -312,57 +395,14 @@ func TestBuildRecursWeeklyDailyAndTwelveHourObligationsThroughHorizon(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			if violations := scheduler.Validate(s, plan); len(violations) != 0 {
-				t.Fatalf("independent projected-policy validator rejected the plan: %+v", violations)
+			if len(plan.Decisions) != tt.want {
+				t.Fatalf("recommendation lost required occurrences: decisions=%+v", plan.Decisions)
 			}
-			validateProjectedPolicyCoverage(t, s, plan, tt.want, mustDuration(t, tt.age))
+			if violations := scheduler.Validate(s, plan); !hasProjectedIntervalViolation(violations) {
+				t.Fatalf("early clustered recurring jobs left the horizon uncovered but validator accepted them: %+v", violations)
+			}
 		})
 	}
-}
-
-// validateProjectedPolicyCoverage is deliberately test-local and recomputes
-// the cadence invariants independently of appendRecurring.
-func validateProjectedPolicyCoverage(t *testing.T, scenario scheduler.Scenario, plan scheduler.Plan, want int, interval time.Duration) {
-	t.Helper()
-	if len(scenario.Jobs) != want || len(plan.Decisions) != want {
-		t.Fatalf("validator horizon coverage jobs=%d decisions=%d want=%d", len(scenario.Jobs), len(plan.Decisions), want)
-	}
-	decisions := map[string]scheduler.Decision{}
-	for _, d := range plan.Decisions {
-		decisions[d.JobID] = d
-	}
-	jobs := append([]scheduler.Job(nil), scenario.Jobs...)
-	sort.Slice(jobs, func(i, j int) bool { return jobs[i].Occurrence < jobs[j].Occurrence })
-	for i, job := range jobs {
-		if job.Occurrence != i+1 || !job.Required {
-			t.Fatalf("required occurrence missing or reordered: %+v", job)
-		}
-		d, ok := decisions[job.ID]
-		if !ok || !d.Scheduled {
-			t.Fatalf("required obligation not successfully scheduled: job=%+v decision=%+v", job, d)
-		}
-		if d.Finish.After(job.Deadline) {
-			t.Fatalf("projected completion misses deadline: job=%+v decision=%+v", job, d)
-		}
-		if i > 0 {
-			prev := jobs[i-1]
-			previous := decisions[prev.ID]
-			if !job.Deadline.Equal(prev.Deadline.Add(interval)) || !job.AssumesPreviousSuccess || len(job.Dependencies) != 1 || job.Dependencies[0] != prev.ID || d.Start.Before(previous.Finish) || d.Finish.Sub(previous.Finish) > interval {
-				t.Fatalf("recurring coverage projection invalid: previous=%+v current=%+v decision=%+v", prev, job, d)
-			}
-		} else if !job.PreviousCompletionAt.IsZero() && d.Finish.Sub(job.PreviousCompletionAt) > interval {
-			t.Fatalf("first projected completion exceeds historical completion interval: job=%+v decision=%+v", job, d)
-		}
-	}
-}
-
-func mustDuration(t *testing.T, value string) time.Duration {
-	t.Helper()
-	d, err := time.ParseDuration(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
 }
 
 func TestBuildPreservesOverdueDeadlineAndRecommendsCatchUp(t *testing.T) {

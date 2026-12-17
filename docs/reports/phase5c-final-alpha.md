@@ -1,5 +1,7 @@
 # Phase 5C final alpha stabilization report
 
+Historical snapshot of the Phase 5C candidate. Its incomplete SSH campaign, exit-3 finding and release gate were subsequently re-investigated and superseded by the Phase 5D closure report. The 250-cluster synthetic results remain evidence for that synthetic scheduler workload only.
+
 Date: 2026-12-17. Scope: stabilize the existing `v0.5.0-alpha.1` candidate on draft PR #2. Feature scope is frozen; no Phase 6 work, merge, publication, production access, or operational backup/restore behavior is included. Repository remains private.
 
 ## Remediation matrix

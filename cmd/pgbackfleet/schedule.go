@@ -363,7 +363,10 @@ func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorith
 	}
 	for _, r := range results {
 		fmt.Fprintf(out, "Configured fleet %s · %s · horizon %s\n", r.FleetID, r.Algorithm, r.Horizon)
-		fmt.Fprintf(out, "Planned scheduled=%d missed obligations=%d resource violations=%d\n", r.Metrics.Scheduled, r.Metrics.DeadlineViolations, r.Metrics.ResourceViolations)
+		fmt.Fprintf(out, "Planned scheduled=%d missed obligations=%d resource violations=%d · schedule validator findings=%d\n", r.Metrics.Scheduled, r.Metrics.DeadlineViolations, r.Metrics.ResourceViolations, len(r.Plan.Validation))
+		for _, finding := range r.Plan.Validation {
+			fmt.Fprintf(out, "VALIDATOR %s job=%s: %s\n", finding.Code, finding.JobID, finding.Message)
+		}
 		for _, issue := range r.Issues {
 			fmt.Fprintf(out, "%s %s/%s/%s: %s\n", issue.State, issue.TargetID, issue.RepositoryID, issue.BackupType, issue.Reason)
 		}

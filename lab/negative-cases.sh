@@ -3,7 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 state="$PWD/state"
 go_bin="${GO:-$(command -v go || true)}"
-if [[ -z "$go_bin" && -x /home/claudio/.local/opt/go1.27.5/go/bin/go ]]; then go_bin=/home/claudio/.local/opt/go1.27.5/go/bin/go; fi
 if [[ -z "$go_bin" ]]; then echo "Go 1.25+ is required"; exit 1; fi
 bin="$state/pgbackfleet"
 "$go_bin" -C .. build -trimpath -o "$bin" ./cmd/pgbackfleet
@@ -28,13 +27,15 @@ expect_unknown auth-failure --host pg17
 sed -n '1s/:2222/:2223/p' "$state/known_hosts" > "$state/wrong-known-hosts"
 sed "s|known_hosts_file: [^,}]*|known_hosts_file: $state/wrong-known-hosts|" "$state/fleet.yaml" > "$state/host-key-mismatch.yaml"
 expect_unknown host-key-mismatch --host pg17
+slow_system_id="$(docker compose -f compose.yaml exec -T slow psql -U postgres -Atqc 'SELECT system_identifier FROM pg_control_system()' | tr -d '\r\n')"
+if [[ ! "$slow_system_id" =~ ^[0-9]+$ ]]; then echo "PostgreSQL generation identity is missing or invalid"; exit 1; fi
 cat > "$state/slow-command.yaml" <<YAML
 schema_version: 2
 fleet: {id: disposable-lab-slow}
 hosts:
   - {id: slow, kind: execution, address: 127.0.0.1, transport: ssh, user: pgbackfleet, port: 2224, known_hosts_file: $state/known_hosts, resource_groups: [slow-host]}
 clusters:
-  - {id: cluster-slow, host_id: slow, postgres_host_id: slow, criticality: high}
+  - {id: cluster-slow, host_id: slow, postgres_host_id: slow, system_id: "$slow_system_id", criticality: high}
 targets:
   - id: target-slow
     execution_host: slow
@@ -59,6 +60,21 @@ assert needle in text
 open(dst, "w", encoding="utf-8").write(text.replace(needle, replacement, 1))
 PY
 expect_unknown partial-repository --host pg15
+sed -E 's/, system_id: "[0-9]+"//' "$state/fleet.yaml" > "$state/missing-generation.yaml"
+set +e
+"$bin" collect --config "$state/missing-generation.yaml" --host pg15 --json > "$state/missing-generation.json"
+code=$?
+set -e
+if [[ $code -ne 3 ]]; then echo "missing configured PostgreSQL identity did not produce UNKNOWN (exit $code)"; exit 1; fi
+python3 - "$state/missing-generation.json" <<'PY'
+import json, sys
+report = json.load(open(sys.argv[1], encoding="utf-8"))
+observations = [o for target in report["targets"] for o in target["observations"]]
+if report.get("collection_errors", []) or len(observations) != 2 or report["state"] != "UNKNOWN":
+    raise SystemExit("missing generation identity was confused with a transport or normalization failure")
+print("transport=success metadata=normalized:2 policy=UNKNOWN missing-generation-identity")
+PY
+printf 'negative-case-pass missing-generation-identity policy=UNKNOWN exit=%s %s\n' "$code" "$(date -u +%FT%TZ)"
 printf '{broken json\n' > "$state/invalid.json"
 set +e
 "$bin" status --config "$state/fleet.yaml" --fixture "$state/invalid.json"
@@ -66,3 +82,10 @@ code=$?
 set -e
 if [[ $code -ne 3 ]]; then echo "invalid metadata did not produce UNKNOWN (exit $code)"; exit 1; fi
 printf 'negative-case-pass invalid-metadata exit=%s %s\n' "$code" "$(date -u +%FT%TZ)"
+printf 'schema_version: invalid\n' > "$state/invalid-config.yaml"
+set +e
+"$bin" config validate --config "$state/invalid-config.yaml"
+code=$?
+set -e
+if [[ $code -ne 1 ]]; then echo "invalid configuration did not produce the configuration-error exit (got $code)"; exit 1; fi
+printf 'negative-case-pass invalid-configuration exit=%s %s\n' "$code" "$(date -u +%FT%TZ)"

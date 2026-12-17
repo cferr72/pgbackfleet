@@ -200,6 +200,38 @@ func TestOverdueCatchUpDelayRemainsAProjectedPolicyViolation(t *testing.T) {
 	}
 	t.Fatalf("delayed overdue catch-up disappeared from projected-policy findings: decisions=%+v violations=%+v", p.Decisions, violations)
 }
+
+func TestProjectedPolicyCoverageIncludesHorizonBoundary(t *testing.T) {
+	base := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	job := Job{ID: "daily/01", ObligationID: "daily", Occurrence: 1, PreviousCompletionAt: base, MaxCompletionInterval: 24 * time.Hour, Required: true, Release: base, Deadline: base.Add(24 * time.Hour), Duration: time.Hour}
+	s := Scenario{GeneratedAt: base, Horizon: 72 * time.Hour, Jobs: []Job{job}}
+	plan := Plan{Decisions: []Decision{{JobID: job.ID, Scheduled: true, Start: base, Finish: base.Add(time.Hour)}}}
+	if !hasCode(Validate(s, plan), "projected_policy_interval") {
+		t.Fatal("early completion followed by an uncovered gap past the horizon was accepted")
+	}
+
+	// Exact interval coverage at the boundary is valid.
+	s.Horizon = 25 * time.Hour
+	if got := Validate(s, plan); hasCode(got, "projected_policy_interval") {
+		t.Fatalf("exact horizon coverage was rejected: %+v", got)
+	}
+}
+
+func TestProjectedPolicyCoverageRejectsMissingOrUnresolvedFinalOccurrence(t *testing.T) {
+	base := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	first := Job{ID: "daily/01", ObligationID: "daily", Occurrence: 1, PreviousCompletionAt: base, MaxCompletionInterval: 24 * time.Hour, Required: true, Release: base, Deadline: base.Add(24 * time.Hour), Duration: time.Hour}
+	last := Job{ID: "daily/02", ObligationID: "daily", Occurrence: 2, MaxCompletionInterval: 24 * time.Hour, Required: true, Release: base, Deadline: base.Add(48 * time.Hour), Duration: time.Hour, Dependencies: []string{first.ID}}
+	s := Scenario{GeneratedAt: base, Horizon: 48 * time.Hour, Jobs: []Job{first, last}}
+	firstDecision := Decision{JobID: first.ID, Scheduled: true, Start: base, Finish: base.Add(time.Hour)}
+	if got := Validate(s, Plan{Decisions: []Decision{firstDecision}}); !hasCode(got, "projected_policy_interval") {
+		t.Fatalf("missing final obligation did not invalidate projected coverage: %+v", got)
+	}
+	failed := Decision{JobID: last.ID, Scheduled: false, Status: "UNRESOLVED"}
+	if got := Validate(s, Plan{Decisions: []Decision{firstDecision, failed}}); !hasCode(got, "projected_policy_interval") {
+		t.Fatalf("unresolved final occurrence did not invalidate projected coverage: %+v", got)
+	}
+}
+
 func TestRuntimeOverrunMeasuredAgainstActualHalfOpenIntervals(t *testing.T) {
 	s := fixture()
 	p, e := Schedule(s, EDF)
