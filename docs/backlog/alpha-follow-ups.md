@@ -10,4 +10,4 @@ These items are outside the release-closure scope and must be separately authori
 | Evidence lifecycle | Document and automate SQLite backup, retention and cleanup practices | No automatic deletion is implemented. |
 | Policy features | Calendar-aware backup windows and holidays | Current daily local wall-clock windows remain unchanged. |
 | Recovery evidence | WAL continuity, repository integrity and restore/PITR drills | Out of scope; no PITR guarantee is made. |
-| Publication | Confirm rights, select and authorize a project license, and approve publication | Owner decisions remain open; MIT is recommended but not authorized. |
+| Publication | Final publication approval after review of the candidate | Rights and MIT license authorization are confirmed; release approval remains at the final owner gate. |

@@ -16,9 +16,9 @@ import (
 
 func renderModel(m Model) string {
 	var b strings.Builder
-	title := "pgBackFleet 0.4.0-dev | OFFLINE"
+	title := "pgBackFleet 0.5.0-alpha.1 | OFFLINE"
 	if m.Dataset != nil && m.Dataset.Synthetic {
-		title = "pgBackFleet 0.4.0-dev | SYNTHETIC DATA"
+		title = "pgBackFleet 0.5.0-alpha.1 | SYNTHETIC DATA"
 	}
 	if m.LiveEnabled {
 		title = "pgBackFleet 0.5.0-alpha.1 | LIVE READ-ONLY (explicit refresh)"

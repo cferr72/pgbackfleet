@@ -1,6 +1,6 @@
 # Alpha evaluation scope
 
-This document defines the provisional boundary for the first public alpha. It does not authorize publication. Keep the repository private, draft PR #2 open and unmerged, and publish no binaries until the owner completes the checklist below.
+This document defines the provisional boundary for the first public alpha. Release preparation does not authorize publication. Keep the repository private, draft PR #2 open and unmerged, and publish no binaries until the owner gives final publication approval.
 
 ## Evaluation envelope
 
@@ -8,6 +8,7 @@ This document defines the provisional boundary for the first public alpha. It do
 - **Fleet size:** up to 50 configured targets as a provisional evaluation ceiling. This is not production certification, an availability promise, or an SLO.
 - **Supported use:** explicit read-only metadata collection, evidence display, policy assessment, local history ingestion, and advisory scheduling.
 - **Scheduling:** advisory only. Recommendations depend on configured resource capacities, observed backup history, estimated durations and assumptions that earlier projected jobs succeed. Independent validation can leave projected intervals unresolved.
+- **Cadence limitation:** resource-aware schedule placement does not yet spread recurring jobs reliably across their required intervals. In the controlled 50-target scenario, 196 jobs were scheduled and independent validation reported 49 projected policy interval violations because the work clustered too early. These findings remain unresolved and are not projected policy compliance.
 - **Operations excluded:** pgBackFleet does not execute backups, restores, expiry, stanza changes, PostgreSQL configuration changes, or remediation. It provides no verified point-in-time recovery (PITR) guarantee. Archive metadata does not establish WAL continuity, repository integrity, or recoverability.
 - **Authentication:** system OpenSSH with reviewed host keys and explicitly configured targets. The lab uses disposable local SSH endpoints only.
 
@@ -36,6 +37,6 @@ Every other pair is untested. These rows record tested combinations; they do not
 
 ## Publication checklist
 
-Publication remains blocked until the owner confirms publication and employer rights, explicitly selects and authorizes the project license, approves the release, and accepts the deferred 250/1,000-target campaign. MIT is the recommended license for consideration; no license has been added or authorized.
+The owner has confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. The repository remains at the final publication gate: no merge, visibility change, binary publication, or release creation is authorized by this preparation.
 
-The Phase 5D technical gate also requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref secret scan, a reproducible Linux amd64 build, and review of this scope. No merge, repository visibility change, release tag or binary publication is included in the current work.
+The Phase 5D technical gate requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref secret scan, a reproducible Linux amd64 build, and review of this scope. The final publication checklist is in [the Phase 5D closure report](reports/phase5d-release-closure.md). No merge, repository visibility change, release tag, or binary publication is included in the current work.

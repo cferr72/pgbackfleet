@@ -64,27 +64,28 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 - [x] PostgreSQL/pgBackRest combinations and evidence level listed.
 - [x] Advisory-only scheduling, no operational backup/restore, no verified PITR guarantee, known limitations, and deferred scale campaign documented.
 - [x] Non-blocking follow-ups recorded in [the backlog](../backlog/alpha-follow-ups.md).
-- [x] MIT recorded as recommended, pending explicit owner authorization; no project license added.
-- [ ] Owner accepts deferral of the 250/1,000-target transport campaign and the provisional 50-target ceiling.
-- [ ] Owner confirms publication/employer rights and authorizes the selected project license (MIT recommended).
-- [ ] Owner approves public release. Until then keep the repository private, PR #2 draft and unmerged, with no binaries published.
+- [x] MIT license added with owner-approved attribution `Copyright (c) 2026 cferr72`; third-party license texts are preserved.
+- [x] Owner confirms publication rights and authorizes the MIT license attribution `Copyright (c) 2026 cferr72`.
+- [x] Owner accepts the provisional 50-target evaluation ceiling and the deferred 250/1,000-target transport campaign.
+- [ ] Final publication approval after review of this candidate. Until then keep PR #2 draft and unmerged, publish no binaries, and keep repository visibility unchanged.
 - [ ] Final hosted CI run succeeds on the exact final PR HEAD and final all-ref secret scan is clean.
 
 ## Final validation
 
 | Check | Result |
 |---|---|
-| `go test ./...` | PASS across all packages |
-| `go test -race ./...` | PASS across all packages |
+| `go test ./...` | PASS across all packages on the release candidate with Go 1.27.5 |
+| `go test -race ./...` | PASS across all packages on the release candidate |
 | `go vet ./...` | PASS |
 | `go mod verify` | PASS |
 | `govulncheck ./...` | PASS: no vulnerabilities found |
-| Python and PTY tests | PASS: 14 tests, including PTY coverage with Go 1.27.5 on PATH |
+| Python and PTY tests | PASS: 14 tests, including copied-binary PTY coverage |
+| Terminal demo and example configs | PASS: demo opens and exits cleanly in a PTY, displays `0.5.0-alpha.1`; both example configurations validate |
 | Positive / negative SSH labs | PASS; outcomes listed above |
 | Portable Linux amd64 build | PASS: static x86-64 ELF, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` |
-| Reproducible clean build | PASS: two detached clean worktrees at final HEAD `a6b8572c753f08ab8fb50faedd116f45d04cd07e` produced byte-identical static Linux amd64 binaries, SHA-256 `454d13988c28da44805195660f00f54ac977afe2207be570722e496586884b91` |
-| All-ref secret scan | PASS before this evidence update: 19 reachable commits, 0 credential-pattern matches; final HEAD scan is repeated for delivery |
-| Hosted PR CI on final HEAD | Pending push |
+| Reproducible clean build | Pending on final release candidate |
+| All-ref secret scan | PASS before this evidence update: 19 reachable commits, 0 credential-pattern matches; repeat for final candidate |
+| Hosted PR CI on final HEAD | PASS on reviewed HEAD `782f4ff12d3c52ce3380d61f77212e5ebe744822`; rerun required for final candidate |
 
 ## Technical disposition
 

@@ -1,11 +1,31 @@
 # Changelog
 
-## 0.5.0-alpha.1 — prepared, not published
+## v0.5.0-alpha.1 — experimental public alpha candidate
+
+pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. This alpha is intended for evaluation only on Linux amd64, with a provisional ceiling of 50 explicitly configured targets. It is not production-certified.
+
+### Scope and limitations
+
+- Collects pgBackRest metadata using the validated read-only `info --output=json` operation; it does not run backups, restores, expiry, stanza changes, or PostgreSQL configuration changes.
+- Displays policy evidence and unknown states, supports optional local history, and suggests resource-aware schedules. Recommendations do not execute work and do not establish backup-chain integrity, restore success, WAL continuity, or PITR recoverability.
+- Scheduling cadence placement is unresolved. In the controlled 50-target scenario, the planner scheduled 196 of 196 jobs, but independent validation found 49 projected policy interval violations because recurring jobs were clustered too early. All 49 remain unresolved; the schedule must not be treated as policy-compliant.
+- The provisional ceiling is 50 configured targets. The 250/1,000-target transport and ingestion campaign is deferred; existing 250-cluster scheduler results are synthetic.
+- Compatibility claims are limited to the PostgreSQL and pgBackRest pairs in the [compatibility matrix](docs/compatibility-matrix.md).
+
+### Installation and evaluation
+
+Requires Go 1.25 or newer for source installation. See [installation instructions](README.md#installation), the [evaluation guide](docs/dba-evaluation-guide.md), and [known limitations](docs/known-limitations.md). Live collection additionally requires system OpenSSH and pre-provisioned, reviewed host keys.
+
+### License and notices
+
+pgBackFleet is distributed under the MIT License. Third-party dependency license texts are preserved in [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/).
+
+This is a release candidate prepared for publication review. No merge, repository visibility change, binary publication, or GitHub release is included in this preparation.
+
+### Included capabilities
 
 - Added explicit SSH host and physical resource configuration.
 - Added policy/history-backed configured advisory scenario construction.
 - Added concurrent, bounded, read-only live collection and explicit SQLite ingestion.
 - Added opt-in asynchronous TUI refresh and planned/simulated metric separation.
-- Prepared documentation and CI for private alpha review.
-
-This version is a preparation target only. No binary or release has been published.
+- Prepared documentation and CI for alpha evaluation.

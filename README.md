@@ -1,6 +1,6 @@
 # pgBackFleet
 
-pgBackFleet is an independent, read-only pgBackRest fleet monitoring and resource-aware backup scheduling advisor for explicitly configured PostgreSQL fleets.
+pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. It evaluates explicitly configured PostgreSQL fleets and reports evidence, policy status and resource-aware schedule recommendations.
 
 It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit is 50 configured targets on Linux amd64.
 
@@ -43,7 +43,7 @@ History database creation/migrations happen only when `--ingest-history --histor
 
 See the [real fleet example](docs/examples/real-fleet.example.yaml), [configuration reference](docs/configuration-reference.md), [policy semantics](docs/policy-semantics.md), [architecture](docs/architecture.md), and [known limitations](docs/known-limitations.md). Scheduling uses configured capacities, explicit physical resource identities, repository-scoped successful backup timestamps and observed duration history. Missing evidence or capacity is reported as `UNKNOWN` or `UNSCHEDULED`; no capacity or deadline is silently invented.
 
-The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution.
+The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution. Scheduling cadence placement remains unresolved: in the controlled 50-target scenario, the planner produced 196 jobs, while independent validation found 49 projected policy interval violations because recurring work was clustered too early. These findings remain unresolved; the plan must not be read as projected policy compliance. See [known limitations](docs/known-limitations.md) and [alpha release notes](CHANGELOG.md).
 
 Planning reports distinguish observed compliance, projected coverage assuming prior scheduled jobs succeed, and unknown future outcomes. Scheduled jobs never become observed evidence until a later collection records them. See [the terminal demo](docs/demo-guide.md) and [the demo transcript](docs/examples/phase3-demo-terminal.txt).
 
@@ -53,6 +53,6 @@ The only permitted pgBackRest operation is `pgbackrest info --output=json` with 
 
 ## Alpha status
 
-Version target: `0.5.0-alpha.1`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Release target: `v0.5.0-alpha.1`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
-The repository remains private and no binaries or releases have been published. The alpha release boundary, tested compatibility pairs, 50-target measurements, deferred scale tests and publication checklist are in [Alpha evaluation scope](docs/alpha-release.md) and the [Phase 5D closure report](docs/reports/phase5d-release-closure.md). MIT is recommended, pending explicit owner authorization and publication-rights review. See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
+The provisional evaluation ceiling is 50 configured targets on Linux amd64; the 250/1,000-target transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. See [Alpha evaluation scope](docs/alpha-release.md) and the [Phase 5D closure report](docs/reports/phase5d-release-closure.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
