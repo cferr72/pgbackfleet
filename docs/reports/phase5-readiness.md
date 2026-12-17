@@ -28,7 +28,7 @@ On Go 1.27.5:
 | `CGO_ENABLED=0 go build -trimpath -buildvcs=false` | PASS |
 | `PATH=<Go 1.27.5>/bin python3 -m unittest discover -s tests -p 'test_*.py' -v` | PASS, 8 tests; PTY selection and copied-binary assertions executed (no skips) |
 | `govulncheck ./...` | No reachable vulnerabilities; tool reported one vulnerability in a required module that it did not find called by this code. Review the full verbose advisory before a release. |
-| Gitleaks `detect` over repository history | PASS, six commits scanned, no leaks |
+| Gitleaks `detect` over all local refs | PASS, nine commits scanned at audit time, no leaks |
 
 ## Disposable integration laboratory
 
@@ -55,8 +55,8 @@ These are single-iteration synthetic measurements, not production or lab refresh
 - Output sizes and command time are bounded; stderr is redacted from collection diagnostics. Metadata and configuration rendered in the terminal pass through control-character sanitization tests.
 - SQLite creation uses private file mode and rejects symlink/nonregular or unsafe existing paths. Read-only inspection requires an existing database and does not migrate it.
 - Workflow permissions are `contents: read`; actions are pinned to immutable commit SHAs; no deployment/release workflow exists.
-- Gitleaks scanned all seven commits reachable from local branches and found no credential patterns. It cannot establish ownership, employer authorization, or absence of non-pattern-sensitive disclosures. The two prior Actions runs and this PR's run exposed no artifacts; checked logs contained no credential-pattern matches. Logs did contain hosted-runner `/home/...` paths, not workstation paths. The integration lab Docker build context excludes generated state and keys (`lab/.dockerignore`); a rebuild reported a 39-byte context.
-- Local Git history has six commits; author metadata is GitHub noreply metadata. Repository branches at review time were `main`, `phase4b/tui-domain-integration`, and this Phase 5 branch. No history rewriting was performed.
+- Gitleaks scanned all nine commits reachable from local refs at audit time and found no credential patterns. Later commits in this PR only update this readiness report. Gitleaks cannot establish ownership, employer authorization, or absence of non-pattern-sensitive disclosures. The prior Actions runs and this PR's runs exposed no artifacts; checked logs contained no credential-pattern matches. Logs did contain hosted-runner `/home/...` paths, not workstation paths. The integration lab Docker build context excludes generated state and keys (`lab/.dockerignore`); a rebuild reported a 39-byte context.
+- Git history contained nine commits at audit time; author metadata was GitHub noreply metadata. Repository branches at review time were `main`, `phase4b/tui-domain-integration`, and this Phase 5 branch. No history rewriting was performed.
 - `govulncheck` reported no reachable vulnerabilities, with one not-called module advisory as described above. This is not a complete supply-chain/license audit. The dependency license inventory requires owner/legal review before publication.
 
 ## Findings and dispositions
@@ -86,7 +86,7 @@ These are single-iteration synthetic measurements, not production or lab refresh
 | Planned/simulated distinction | Scheduler and Resources render regressions; N/A without simulation. |
 | No unauthorized product-side writes | CLI/API allowlist exposes `info` only; security tests and manual remote-shell audit. |
 | Existing demo/CLI | Existing tests and copied-binary PTY demo test retained. |
-| Automated checks | Local checks pass above. GitHub Actions [run #4](https://github.com/cferr72/pgbackfleet/actions/runs/50040803267) for `6833fccb62ecc212a1830e71917401587b904cf4` passed Go tests, race detector, vet, build, and Python tests. |
+| Automated checks | Local checks pass above. GitHub Actions [run #6](https://github.com/cferr72/pgbackfleet/actions/runs/50042950674) for `9bfb3aac28c712f197f560b9a9d14470e321affd` passed Go tests, race detector, vet, build, and Python tests. |
 | Alpha docs and packaging prep | README, quick start, config/CLI, architecture, contributing, security, changelog, compatibility, build guide, demo capture. License and release assets remain pending approval. |
 
 Required before publication: independent Phase 5 review; resolve or explicitly accept the uncalled dependency advisory; complete full performance and requested compatibility matrices; review licenses and provenance; obtain owner confirmation of publication rights/employer authorization; select a project license; approve public release; and independently verify reproducible artifacts. The current draft PR is a review gate only. This report authorizes no merge, publication, production use, or Phase 6 work.
