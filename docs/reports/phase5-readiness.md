@@ -55,7 +55,7 @@ These are single-iteration synthetic measurements, not production or lab refresh
 - Output sizes and command time are bounded; stderr is redacted from collection diagnostics. Metadata and configuration rendered in the terminal pass through control-character sanitization tests.
 - SQLite creation uses private file mode and rejects symlink/nonregular or unsafe existing paths. Read-only inspection requires an existing database and does not migrate it.
 - Workflow permissions are `contents: read`; actions are pinned to immutable commit SHAs; no deployment/release workflow exists.
-- Gitleaks scanned all six commits reachable from local branches and found no credential patterns. It cannot establish ownership, employer authorization, or absence of non-pattern-sensitive disclosures. The two available historical Actions runs succeeded, exposed no artifacts, and their logs contained no credential-pattern matches. Logs did contain hosted-runner `/home/...` paths, not workstation paths.
+- Gitleaks scanned all seven commits reachable from local branches and found no credential patterns. It cannot establish ownership, employer authorization, or absence of non-pattern-sensitive disclosures. The two prior Actions runs and this PR's run exposed no artifacts; checked logs contained no credential-pattern matches. Logs did contain hosted-runner `/home/...` paths, not workstation paths. The integration lab Docker build context excludes generated state and keys (`lab/.dockerignore`); a rebuild reported a 39-byte context.
 - Local Git history has six commits; author metadata is GitHub noreply metadata. Repository branches at review time were `main`, `phase4b/tui-domain-integration`, and this Phase 5 branch. No history rewriting was performed.
 - `govulncheck` reported no reachable vulnerabilities, with one not-called module advisory as described above. This is not a complete supply-chain/license audit. The dependency license inventory requires owner/legal review before publication.
 
@@ -86,7 +86,7 @@ These are single-iteration synthetic measurements, not production or lab refresh
 | Planned/simulated distinction | Scheduler and Resources render regressions; N/A without simulation. |
 | No unauthorized product-side writes | CLI/API allowlist exposes `info` only; security tests and manual remote-shell audit. |
 | Existing demo/CLI | Existing tests and copied-binary PTY demo test retained. |
-| Automated checks | Local checks pass above; new PR Actions run is required after push. |
+| Automated checks | Local checks pass above. GitHub Actions [run #4](https://github.com/cferr72/pgbackfleet/actions/runs/50040803267) for `6833fccb62ecc212a1830e71917401587b904cf4` passed Go tests, race detector, vet, build, and Python tests. |
 | Alpha docs and packaging prep | README, quick start, config/CLI, architecture, contributing, security, changelog, compatibility, build guide, demo capture. License and release assets remain pending approval. |
 
 Required before publication: independent Phase 5 review; resolve or explicitly accept the uncalled dependency advisory; complete full performance and requested compatibility matrices; review licenses and provenance; obtain owner confirmation of publication rights/employer authorization; select a project license; approve public release; and independently verify reproducible artifacts. The current draft PR is a review gate only. This report authorizes no merge, publication, production use, or Phase 6 work.
