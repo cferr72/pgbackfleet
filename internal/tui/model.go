@@ -32,6 +32,8 @@ type Model struct {
 	JobOffset, BackupOffset       int
 	Filter, Sort, Group           string
 	Help, Quit, Color             bool
+	Theme                         string
+	Focus                         int
 	Horizon                       string
 	Dataset                       *Dataset
 	Schedule                      *ScheduleSnapshot
@@ -63,7 +65,7 @@ type Model struct {
 }
 
 func New(rows []FleetRow) Model {
-	return Model{Rows: append([]FleetRow(nil), rows...), tasks: newTaskRegistry(), Screen: "Fleet", Width: 120, Height: 40, Sort: "host", Group: "host", Horizon: "24h", Color: os.Getenv("NO_COLOR") == ""}
+	return Model{Rows: append([]FleetRow(nil), rows...), tasks: newTaskRegistry(), Screen: "Fleet", Width: 120, Height: 40, Sort: "host", Group: "host", Horizon: "24h", Color: os.Getenv("NO_COLOR") == "", Theme: "dark"}
 }
 func (m Model) Visible() []FleetRow {
 	rows := make([]FleetRow, 0, len(m.Rows))
@@ -127,7 +129,7 @@ func (m *Model) UpdateKey(key string) {
 			}
 			return
 		}
-		if m.Screen == "Fleet" || m.Screen == "Detail" || m.Screen == "Policy" || m.Screen == "PITR" || m.Screen == "Diagnostics" {
+		if m.Screen == "Fleet" || m.Screen == "Detail" || m.Screen == "Policy" || m.Screen == "PITR" || m.Screen == "Diagnostics" || m.Screen == "History" {
 			m.Cursor = max(0, min(max(0, len(m.Visible())-1), m.Cursor+delta))
 			m.keepFleetCursorVisible()
 			return
@@ -222,14 +224,78 @@ func (m *Model) UpdateKey(key string) {
 		default:
 			m.Horizon = "24h"
 		}
+	case "T", "shift+t":
+		switch m.Theme {
+		case "dark":
+			m.Theme = "light"
+		case "light":
+			m.Theme = "mono"
+		default:
+			m.Theme = "dark"
+		}
+	case "tab":
+		m.Focus = (m.Focus + 1) % 3
+	case "shift+tab":
+		m.Focus = (m.Focus + 2) % 3
+	case "pageup":
+		m.moveSelection(-max(1, m.Height-8))
+	case "pagedown":
+		m.moveSelection(max(1, m.Height-8))
+	case "home":
+		m.moveSelectionTo(0)
+	case "end":
+		m.moveSelectionTo(len(m.Visible()) - 1)
 	}
 	rows := m.Visible()
 	if m.Cursor >= len(rows) {
 		m.Cursor = max(0, len(rows)-1)
 	}
 }
+
+func (m *Model) moveSelection(delta int) {
+	switch m.Screen {
+	case "Scheduler":
+		count := 0
+		if scheduleIsCurrent(*m) {
+			count = len(schedulerDecisions(*m))
+		}
+		m.JobCursor = max(0, min(max(0, count-1), m.JobCursor+delta))
+		limit := max(1, m.Height-10)
+		if m.JobCursor < m.JobOffset {
+			m.JobOffset = m.JobCursor
+		} else if m.JobCursor >= m.JobOffset+limit {
+			m.JobOffset = m.JobCursor - limit + 1
+		}
+	case "Backups":
+		count := len(selectedBackups(*m))
+		m.BackupCursor = max(0, min(max(0, count-1), m.BackupCursor+delta))
+		limit := max(1, m.Height-10)
+		if m.BackupCursor < m.BackupOffset {
+			m.BackupOffset = m.BackupCursor
+		} else if m.BackupCursor >= m.BackupOffset+limit {
+			m.BackupOffset = m.BackupCursor - limit + 1
+		}
+	case "Resources":
+		count := 0
+		if scheduleIsCurrent(*m) {
+			count = len(m.Schedule.Scenario.Resources)
+		}
+		m.ResourceCursor = max(0, min(max(0, count-1), m.ResourceCursor+delta))
+	case "Fleet", "Detail", "Policy", "PITR", "Diagnostics", "History":
+		m.Cursor = max(0, min(max(0, len(m.Visible())-1), m.Cursor+delta))
+		m.keepFleetCursorVisible()
+	}
+}
+func (m *Model) moveSelectionTo(index int) {
+	if m.Screen == "Scheduler" || m.Screen == "Backups" || m.Screen == "Resources" {
+		m.moveSelection(index - map[string]int{"Scheduler": m.JobCursor, "Backups": m.BackupCursor, "Resources": m.ResourceCursor}[m.Screen])
+		return
+	}
+	m.Cursor = max(0, min(max(0, len(m.Visible())-1), index))
+	m.keepFleetCursorVisible()
+}
 func (m *Model) keepFleetCursorVisible() {
-	limit := max(1, (m.Height-12)/2)
+	limit := max(1, (m.Height-8)/2)
 	if m.Cursor < m.FleetOffset {
 		m.FleetOffset = m.Cursor
 	} else if m.Cursor >= m.FleetOffset+limit {

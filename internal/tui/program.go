@@ -86,6 +86,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.Width = v.Width
 		m.Height = v.Height
+		m.keepFleetCursorVisible()
 	case scheduleResultMsg:
 		if v.id != m.Generation {
 			return m, nil

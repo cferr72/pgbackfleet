@@ -1,0 +1,24 @@
+pgBackFleet 0.5.0-alpha.1 | SYNTHETIC DATA                                      
+Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics        
+────────────────────────────────────────────────────────────────────────────────
+SCREEN: Fleet  group:host sort:host                                             
+HOST       CLUSTER       REPOSITORY FULL          DIFF          INCR          LA
+[host: db01]                                                                    
+>db01       cluster-001   repo-1      12-13 14:26   12-13 14:26   12-13 14:26   
+ db01       cluster-001   repo-2      12-13 14:26   UNKNOWN       UNKNOWN       
+ db01       cluster-001   repo-3      12-13 14:27   UNKNOWN       UNKNOWN       
+ db01       cluster-021   repo-1      12-16 14:26   12-16 14:26   12-16 14:26   
+ db01       cluster-021   repo-2      12-16 14:26   UNKNOWN       UNKNOWN       
+ db01       cluster-021   repo-3      12-16 14:27   UNKNOWN       UNKNOWN       
+150 target/repository rows · 50 clusters · showing 1–6 · ↑/↓ select, Enter detai
+F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Di
+READ ONLY · offline · capacities are scheduling assumptions, never measured band
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                

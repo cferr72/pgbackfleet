@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Repositories 3    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                                                    
+POLICY   · focus 1/3                                                                                                    
+Target target-cluster-001 · configured policy critical · required repositories repo-1,repo-2,repo-3                     
+METRIC                 REPOSITORY STATE           OBSERVED                  REQUIRED                  REASON            
+cluster_criticality               PASS           critical                  critical                  due=              c
+differential_age       repo-1     UNKNOWN        2026-12-13T15:30:00Z @ 12-13 15:30 24h                       due=12-14 
+full_age               repo-1     UNKNOWN        2026-12-13T15:30:00Z @ 12-13 15:30 24h                       due=12-14 
+incremental_age        repo-1     UNKNOWN        2026-12-13T15:30:00Z @ 12-13 15:30 24h                       due=12-14 
+latest_backup_age                 UNKNOWN        missing                   12h                       due=              n
+observation_age        repo-1     FAIL           72h0m0s @ 12-13 15:30     24h                       due=12-14 15:30   o
+required_repository    repo-1     PASS           observed @ 12-13 15:30    available                 due=              r
+Substitution applies only through the configured full/diff/incr-satisfies-latest flags.                                 
+Historical policy assessments stored: 3                                                                                 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+F1 Fleet  F2 Backups  F3 Scheduler  F4 Resources  F5 History  [F6 Policy]  F7 PITR  F8 Diagnostics                      
+↑↓ PgUp/Dn Home/End Tab Enter / T theme ? q                                                                             
+READ ONLY · offline · resource values are scheduling tokens, not measured CPU, bandwidth or IOPS                        

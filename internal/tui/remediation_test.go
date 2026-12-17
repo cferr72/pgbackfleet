@@ -30,7 +30,7 @@ func TestFleetCanNavigateAndRenderAll750Rows(t *testing.T) {
 	}
 	view := m.View()
 	selected := m.Visible()[m.Cursor]
-	want := fmt.Sprintf(">%-10s %-13s", selected.Host, selected.Cluster)
+	want := fmt.Sprintf(">%-8.8s %-12.12s", selected.Host, selected.Cluster)
 	if !strings.Contains(view, want) {
 		t.Fatalf("selected off-screen row not rendered: %q", want)
 	}

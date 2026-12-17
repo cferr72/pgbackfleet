@@ -1,8 +1,12 @@
 import os
 import pty
 import shutil
+import fcntl
+import signal
+import struct
 import subprocess
 import tempfile
+import termios
 import time
 import unittest
 from pathlib import Path
@@ -46,7 +50,7 @@ class TuiPtyTest(unittest.TestCase):
                 os.write(master, b"\r")
                 self._collect(master, output, b"Repository repo-1", 5)
                 os.write(master, b"\x1b")
-                self._collect(master, output, b"SCREEN: Fleet", 3)
+                self._collect(master, output, b"FLEET", 3)
                 os.write(master, b"j\r")
                 self._collect(master, output, b"Repository repo-2", 5)
                 self.assertIn(b"Target target-cluster-001", output)
@@ -61,6 +65,34 @@ class TuiPtyTest(unittest.TestCase):
                         proc.terminate()
                         proc.wait(timeout=5)
                 os.close(master)
+
+    def test_live_resize_reflows_navigation_without_restarting(self):
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+        env = dict(os.environ, TERM="xterm-256color", NO_COLOR="1")
+        proc = subprocess.Popen(
+            [str(self.binary), "tui", "--demo", "--clusters", "50"],
+            cwd=ROOT, stdin=slave, stdout=slave, stderr=slave, env=env,
+            close_fds=True,
+        )
+        os.close(slave)
+        output = bytearray()
+        try:
+            self._collect(master, output, b"F3 Scheduler", 30)
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+            os.kill(proc.pid, signal.SIGWINCH)
+            self._collect(master, output, b"F3 Sched", 5)
+            tail = output[output.rfind(b"F3 Sched"):]
+            self.assertIn(b"READ ONLY", tail)
+        finally:
+            if proc.poll() is None:
+                os.write(master, b"q")
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+            os.close(master)
 
     @staticmethod
     def _read(fd, output, timeout):

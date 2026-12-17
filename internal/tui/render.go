@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/policy"
@@ -15,90 +16,232 @@ import (
 )
 
 func renderModel(m Model) string {
-	var b strings.Builder
-	title := "pgBackFleet 0.5.0-alpha.1 | OFFLINE"
+	width, height := m.Width, m.Height
+	if width < 1 {
+		width = 120
+	}
+	if height < 1 {
+		height = 40
+	}
+	layout := calculateLayout(width, height)
+	if layout.Width < 40 || layout.Height < 8 {
+		lines := make([]string, layout.Height)
+		if len(lines) > 0 {
+			lines[0] = "Terminal too small · resize to at least 40×8"
+		}
+		return fitScreen(lines, layout.Width, layout.Height)
+	}
+	mode := "OFFLINE"
 	if m.Dataset != nil && m.Dataset.Synthetic {
-		title = "pgBackFleet 0.5.0-alpha.1 | SYNTHETIC DATA"
+		mode = "SYNTHETIC DATA · READ ONLY"
 	}
 	if m.LiveEnabled {
-		title = "pgBackFleet 0.5.0-alpha.1 | LIVE READ-ONLY (explicit refresh)"
+		mode = "LIVE · READ ONLY"
 	}
-	fmt.Fprintln(&b, title)
-	fmt.Fprintln(&b, "Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics")
-	fmt.Fprintln(&b, strings.Repeat("─", max(20, m.Width)))
-	fmt.Fprintf(&b, "SCREEN: %s  group:%s sort:%s", m.Screen, m.Group, m.Sort)
-	if m.Refreshing {
-		fmt.Fprintf(&b, " · refresh %d/%d", m.RefreshCompleted, m.RefreshTotal)
-	}
-	if m.RefreshError != "" {
-		fmt.Fprintf(&b, " · %s", m.RefreshError)
-	}
-	if m.LiveEnabled && m.RefreshInterval > 0 {
-		last, next := "never", "pending"
-		if !m.LastRefreshAt.IsZero() {
-			last = m.LastRefreshAt.Local().Format("2006-01-02 15:04:05 MST")
-		}
-		if !m.NextRefreshAt.IsZero() {
-			next = m.NextRefreshAt.Local().Format("2006-01-02 15:04:05 MST")
-		}
-		fmt.Fprintf(&b, " · last refresh %s · next refresh %s", last, next)
-	}
+	head := []string{" pgBackFleet  v0.5.0-alpha.1   " + mode, fleetSummary(m)}
 	filter := m.Filter
 	if m.Screen == "History" {
 		filter = m.HistoryFilter
 	}
+	context := strings.ToUpper(m.Screen)
+	if m.Screen == "Fleet" {
+		context += "   group " + m.Group + " · sort " + m.Sort + " ↑"
+	}
+	if m.Screen == "Scheduler" || m.Screen == "Resources" {
+		context += "   horizon " + m.Horizon + " · strategy " + selectedStrategy(m)
+	}
 	if filter != "" {
-		fmt.Fprintf(&b, " filter:%s", strings.TrimPrefix(filter, "\x00"))
-	}
-	fmt.Fprintln(&b)
-	switch m.Screen {
-	case "Fleet":
-		renderFleet(&b, m)
-	case "Detail":
-		renderDetail(&b, m)
-	case "Backups":
-		renderBackups(&b, m)
-	case "Scheduler":
-		renderScheduler(&b, m)
-	case "Resources":
-		renderResources(&b, m)
-	case "History":
-		renderHistory(&b, m)
-	case "Policy":
-		renderPolicy(&b, m)
-	case "PITR":
-		renderPITR(&b, m)
-	case "Diagnostics":
-		renderDiagnostics(&b, m)
-	default:
-		fmt.Fprintln(&b, "Unknown screen")
-	}
-	if m.Calculating {
-		fmt.Fprintln(&b, "CALCULATING schedule… · navigation remains responsive · Ctrl-C cancels")
+		context += "   / " + strings.TrimPrefix(filter, "\x00")
 	}
 	if m.Refreshing {
-		fmt.Fprintf(&b, "COLLECTING metadata %d/%d · navigation remains responsive · Ctrl-C cancels\n", m.RefreshCompleted, m.RefreshTotal)
+		context += fmt.Sprintf("   · collecting %d/%d", m.RefreshCompleted, m.RefreshTotal)
 	}
-	if m.CalcError != "" {
-		fmt.Fprintf(&b, "Calculation: %s\n", m.CalcError)
+	if m.Calculating {
+		context += "   · calculating schedule"
+	}
+	if m.RefreshError != "" {
+		context += "   · " + m.RefreshError
+	}
+	if m.LiveEnabled && m.RefreshInterval > 0 {
+		last, next := "never", "pending"
+		if !m.LastRefreshAt.IsZero() {
+			last = m.LastRefreshAt.Local().Format("15:04:05")
+		}
+		if !m.NextRefreshAt.IsZero() {
+			next = m.NextRefreshAt.Local().Format("15:04:05")
+		}
+		context += "   · last refresh " + last + " · next refresh " + next
+	}
+	context += fmt.Sprintf("   · focus %d/3", m.Focus+1)
+	head = append(head, context)
+	var body strings.Builder
+	switch m.Screen {
+	case "Fleet":
+		renderFleet(&body, m)
+	case "Detail":
+		renderDetail(&body, m)
+	case "Backups":
+		renderBackups(&body, m)
+	case "Scheduler":
+		renderScheduler(&body, m)
+	case "Resources":
+		renderResources(&body, m)
+	case "History":
+		renderHistory(&body, m)
+	case "Policy":
+		renderPolicy(&body, m)
+	case "PITR":
+		renderPITR(&body, m)
+	case "Diagnostics":
+		renderDiagnostics(&body, m)
+	default:
+		fmt.Fprintln(&body, "Unknown screen")
+	}
+	content := strings.Split(strings.TrimSuffix(sanitizeTerminal(body.String()), "\n"), "\n")
+	if len(content) == 1 && content[0] == "" {
+		content = nil
+	}
+	visible := make([]string, 0, layout.ViewportRows)
+	for i := 0; i < len(content) && len(visible) < layout.ViewportRows; i++ {
+		visible = append(visible, horizontalView(content[i], m.Offset, layout.Width))
+	}
+	for len(visible) < layout.ViewportRows {
+		visible = append(visible, "")
+	}
+	keys := "↑↓ PgUp/Dn Home/End Tab Enter / T theme ? q"
+	if m.LiveEnabled {
+		keys = "↑↓ PgUp/Dn Home/End Tab Enter / r refresh T theme ? q"
 	}
 	if m.Help {
-		fmt.Fprintf(&b, "Help: %s\n", screenHelp(m.Screen))
+		keys = screenHelp(m.Screen)
 	}
-	fmt.Fprintln(&b, "F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics · ? Help · q Quit")
+	if m.CalcError != "" {
+		keys = "Schedule: " + m.CalcError
+	}
+	status := "READ ONLY · offline · resource values are scheduling tokens, not measured CPU, bandwidth or IOPS"
 	if m.LiveEnabled {
-		fmt.Fprintln(&b, "r refresh · Ctrl-C cancels; retained observations are marked STALE")
+		status = "READ ONLY · live collection enabled · retained observations may be STALE"
 	}
-	modeFooter := "READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS"
-	if m.LiveEnabled {
-		modeFooter = "READ ONLY · live collection enabled by operator; no backup or database mutation commands"
+	if layout.Width < 112 {
+		status = "READ ONLY · offline · capacity values are scheduling tokens"
+		if m.LiveEnabled {
+			status = "READ ONLY · live collection · retained evidence may be STALE"
+		}
 	}
-	fmt.Fprintln(&b, modeFooter)
-	out := sanitizeTerminal(b.String())
-	if !m.Color {
-		return horizontalView(out, m.Offset, m.Width)
+	lines := append(head, visible...)
+	lines = append(lines, navigationBar(m), keys, status)
+	view := fitScreen(lines, layout.Width, layout.Height)
+	if m.Color && m.Theme != "mono" {
+		rows := strings.Split(view, "\n")
+		for i := range rows {
+			role := "text"
+			switch i {
+			case 0:
+				role = "title"
+			case 1:
+				role = "muted"
+			case 2:
+				role = "active"
+			case layout.Height - 3:
+				role = "active"
+			case layout.Height - 2, layout.Height - 1:
+				role = "muted"
+			default:
+				role = lineRole(rows[i])
+			}
+			rows[i] = m.styleLine(rows[i], role, layout.Width)
+		}
+		view = strings.Join(rows, "\n")
 	}
-	return "\x1b[36m" + horizontalView(out, m.Offset, m.Width) + "\x1b[0m"
+	return view
+}
+
+func fleetSummary(m Model) string {
+	targets, repos := map[string]bool{}, map[string]bool{}
+	stateByTarget, staleByTarget := map[string]string{}, map[string]bool{}
+	rank := map[string]int{"PASS": 1, "WARNING": 2, "FAIL": 3, "UNKNOWN": 4}
+	for _, r := range m.Rows {
+		targets[r.TargetID] = true
+		repos[r.Repository] = true
+		state := strings.ToUpper(r.Policy)
+		if rank[state] == 0 {
+			state = "UNKNOWN"
+		}
+		if rank[state] > rank[stateByTarget[r.TargetID]] {
+			stateByTarget[r.TargetID] = state
+		}
+		if strings.Contains(strings.ToUpper(r.Freshness), "STALE") {
+			staleByTarget[r.TargetID] = true
+		}
+	}
+	states := map[string]int{"PASS": 0, "WARNING": 0, "FAIL": 0, "UNKNOWN": 0, "STALE": len(staleByTarget)}
+	for _, state := range stateByTarget {
+		states[state]++
+	}
+	return fmt.Sprintf("Targets %d · Repositories %d    PASS %d  WARN %d  FAIL %d  ? %d  STALE %d", len(targets), len(repos), states["PASS"], states["WARNING"], states["FAIL"], states["UNKNOWN"], states["STALE"])
+}
+
+func navigationBar(m Model) string {
+	names := []string{"Fleet", "Backups", "Scheduler", "Resources", "History", "Policy", "PITR", "Diagnostics"}
+	if m.Width < 112 {
+		names = []string{"Fleet", "Backups", "Sched", "Res", "Hist", "Policy", "PITR", "Diag"}
+	}
+	parts := make([]string, 0, len(names))
+	for i, name := range names {
+		label := fmt.Sprintf("F%d %s", i+1, name)
+		if name == m.Screen {
+			label = "[" + label + "]"
+		}
+		parts = append(parts, label)
+	}
+	return strings.Join(parts, "  ")
+}
+
+func lineRole(line string) string {
+	if strings.HasPrefix(line, ">") {
+		return "selected"
+	}
+	for _, token := range []string{"FAIL", "ERROR", "OVERDUE", "CONFLICT", "MISSED", "SATURATED", "OVERSUBSCRIBED"} {
+		if strings.Contains(line, token) {
+			return "fail"
+		}
+	}
+	if strings.Contains(line, "WARNING") || strings.Contains(line, "EXTERNAL") {
+		return "warning"
+	}
+	if strings.Contains(line, "STALE") {
+		return "stale"
+	}
+	if strings.Contains(line, "PASS") {
+		return "pass"
+	}
+	if strings.Contains(line, "UNKNOWN") || strings.Contains(line, "NOT VERIFIED") || strings.Contains(line, "NOT EVALUATED") {
+		return "unknown"
+	}
+	return "text"
+}
+
+func selectedStrategy(m Model) string {
+	if !scheduleIsCurrent(m) || len(m.Schedule.Results) == 0 {
+		return "pending"
+	}
+	return m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)].Name
+}
+
+func fitScreen(lines []string, width, height int) string {
+	if width < 1 || height < 1 {
+		return ""
+	}
+	for i := range lines {
+		lines[i] = ansi.Truncate(lines[i], width, "")
+	}
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
 }
 func sanitizeTerminal(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -135,16 +278,11 @@ func screenHelp(screen string) string {
 func horizontalView(s string, offset, width int) string {
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
-		r := []rune(line)
-		if offset >= len(r) {
+		if offset >= ansi.StringWidth(line) {
 			lines[i] = ""
 			continue
 		}
-		r = r[offset:]
-		if width > 0 && len(r) > width {
-			r = r[:width]
-		}
-		lines[i] = strings.TrimRight(string(r), " ")
+		lines[i] = ansi.Cut(line, offset, offset+width)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -154,9 +292,13 @@ func renderFleet(b *strings.Builder, m Model) {
 		fmt.Fprintln(b, "No observations match. Missing evidence is UNKNOWN, never healthy.")
 		return
 	}
-	fmt.Fprintln(b, "HOST       CLUSTER       REPOSITORY FULL          DIFF          INCR          LATEST        CHAIN        POLICY    OBSERVATION NEXT / ESTIMATE")
+	if m.Width < 112 {
+		fmt.Fprintln(b, "HOST    CLUSTER    REPO  FULL      DIFF      INCR      LATEST   CHAIN   STATE")
+	} else {
+		fmt.Fprintln(b, "HOST     CLUSTER      REPOSITORY FULL        DIFF        INCR        LATEST      CHAIN      POLICY   FRESH")
+	}
 	lastGroup := ""
-	limit := max(1, (m.Height-12)/2)
+	limit := max(1, (m.Height-8)/2)
 	start := min(max(0, m.FleetOffset), max(0, len(rows)-1))
 	end := min(len(rows), start+limit)
 	for i := start; i < end; i++ {
@@ -177,7 +319,15 @@ func renderFleet(b *strings.Builder, m Model) {
 		if duration == "" {
 			duration = "UNKNOWN"
 		}
-		fmt.Fprintf(b, "%s%-10s %-13s %-11s %-13s %-13s %-13s %-12s %-12s %-8s %-11s %s / %s\n", mark, r.Host, r.Cluster, r.Repository, r.LatestFull, r.LatestDiff, r.LatestIncr, r.Latest, r.Chain, r.Policy, r.Freshness, next, duration)
+		if m.Width < 112 {
+			fmt.Fprintf(b, "%s%-7.7s %-9.9s %-5.5s %-9.9s %-9.9s %-9.9s %-8.8s %-7.7s %-7.7s\n", mark, r.Host, r.Cluster, r.Repository, r.LatestFull, r.LatestDiff, r.LatestIncr, r.Latest, r.Chain, r.Policy)
+		} else {
+			fresh := r.Freshness
+			if strings.HasPrefix(strings.ToUpper(fresh), "STALE") {
+				fresh = "STALE"
+			}
+			fmt.Fprintf(b, "%s%-8.8s %-12.12s %-11.11s %-11.11s %-11.11s %-11.11s %-11.11s %-10.10s %-8.8s %-6.6s\n", mark, r.Host, r.Cluster, r.Repository, r.LatestFull, r.LatestDiff, r.LatestIncr, r.Latest, r.Chain, r.Policy, fresh)
+		}
 	}
 	fmt.Fprintf(b, "%d target/repository rows · %d clusters · showing %d–%d · ↑/↓ select, Enter detail\n", len(rows), uniqueClusters(rows), start+1, end)
 }

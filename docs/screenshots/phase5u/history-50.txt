@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Repositories 3    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                                                    
+HISTORY   · focus 1/3                                                                                                   
+SQLite observations · synthetic=true · scope=selected cluster/repository type= search= records=9                        
+CLUSTER       REPOSITORY TYPE LABEL                               COMPLETED          DURATION SIZE PROVENANCE           
+cluster-001   repo-1     full 20261211-142615F                    12-11 14:26        20m0s    35.0 GiB observed_metadata
+cluster-001   repo-1     incr 20261211-142615F_20261211-142630I   12-11 14:26        58m0s    37.0 GiB observed_metadata
+cluster-001   repo-1     diff 20261211-142615F_20261211-142627D   12-11 14:26        39m0s    36.0 GiB observed_metadata
+cluster-001   repo-1     diff 20261212-142615F_20261212-142627D   12-12 14:26        39m0s    33.0 GiB observed_metadata
+cluster-001   repo-1     full 20261212-142615F                    12-12 14:26        20m0s    32.0 GiB observed_metadata
+cluster-001   repo-1     incr 20261212-142615F_20261212-142630I   12-12 14:26        58m0s    34.0 GiB observed_metadata
+cluster-001   repo-1     diff 20261213-142615F_20261213-142627D   12-13 14:26        39m0s    30.0 GiB observed_metadata
+cluster-001   repo-1     full 20261213-142615F                    12-13 14:26        20m0s    29.0 GiB observed_metadata
+cluster-001   repo-1     incr 20261213-142615F_20261213-142630I   12-13 14:26        58m0s    31.0 GiB observed_metadata
+estimate full 20m0s conservative=20m0s method=p90 samples=3 p75=20m0s p90=20m0s freshness=72h0m0s quality=low           
+estimate diff 39m0s conservative=39m0s method=p90 samples=3 p75=39m0s p90=39m0s freshness=72h0m0s quality=low           
+estimate incr 58m0s conservative=58m0s method=p90 samples=3 p75=58m0s p90=58m0s freshness=72h0m0s quality=low           
+Historical policy assessments:                                                                                          
+12-11 15:30 policy=critical state=UNKNOWN metrics=17                                                                    
+12-12 15:30 policy=critical state=UNKNOWN metrics=17                                                                    
+12-13 15:30 policy=critical state=UNKNOWN metrics=17                                                                    
+`a` toggles selected/all fleet; `f` cycles backup type; search filters host/cluster/repository/type/source.             
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+F1 Fleet  F2 Backups  F3 Scheduler  F4 Resources  [F5 History]  F6 Policy  F7 PITR  F8 Diagnostics                      
+↑↓ PgUp/Dn Home/End Tab Enter / T theme ? q                                                                             
+READ ONLY · offline · resource values are scheduling tokens, not measured CPU, bandwidth or IOPS                        

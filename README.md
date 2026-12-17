@@ -47,6 +47,14 @@ The schedule is advisory. Simulated runtime is identified separately from planne
 
 Planning reports distinguish observed compliance, projected coverage assuming prior scheduled jobs succeed, and unknown future outcomes. Scheduled jobs never become observed evidence until a later collection records them. See [the terminal demo](docs/demo-guide.md) and [the demo transcript](docs/examples/phase3-demo-terminal.txt).
 
+### TUI redesign gallery
+
+The Phase 5U terminal captures come from the real deterministic demo through a PTY. They include all eight screens, 50- and 250-cluster fleets, and Dark, Light, and Monochrome themes. [Full gallery and recording](docs/screenshots/phase5u/README.md).
+
+| Fleet · 50 clusters · 120×40 | Scheduler · 50 clusters | Diagnostics · Light |
+|---|---|---|
+| ![Fleet terminal capture](docs/screenshots/phase5u/fleet-50-120x40-dark.png) | ![Scheduler terminal capture](docs/screenshots/phase5u/scheduler-50.png) | ![Diagnostics light theme capture](docs/screenshots/phase5u/diagnostics-50-light.png) |
+
 ## Read-only collection
 
 The only permitted pgBackRest operation is `pgbackrest info --output=json` with validated config, stanza and repository selectors. SSH uses the system OpenSSH client, `BatchMode=yes`, strict host-key checking, no agent forwarding, bounded output and a timeout. Unknown host keys are rejected. pgBackFleet does not store SSH keys, passwords or repository credentials and has no arbitrary remote-command interface. Operators may use a restricted SSH command wrapper; see [security](SECURITY.md).

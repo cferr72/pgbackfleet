@@ -2,6 +2,23 @@
 
 The console is read only and offline first. Launch the deterministic 50-cluster demo with `./run-demo.sh`, or use `./run-demo.sh --clusters 250`. A configured fleet is opened explicitly with `pgbackfleet tui --config FILE`; optional offline evidence can be supplied with `--fixture-dir DIR` and an existing local `--history-db FILE`. The application never discovers hosts. `--live` explicitly collects configured read-only metadata and feeds planning in memory; `--refresh-interval 5m` enables periodic refresh only with `--live`. Without sufficient live, fixture, or historical evidence, planning reports unknown/unresolved obligations.
 
+The shell keeps a two-row application header, one-row contextual toolbar, scrollable content viewport, and a three-row navigation/status footer. The footer stays at the terminal bottom. It adapts from 80×24 through 200×60; below 40×8 it shows a resize prompt. At widths below 112 columns, the navigation labels and status line become compact. Arrow keys, Page Up/Down, Home/End, Tab/Shift-Tab, Enter, Escape, `/`, and `?` work without mouse input. `T` cycles Dark, Light, and Monochrome.
+
+| Semantic role | Dark | Light | Monochrome |
+|---|---|---|---|
+| Text | `#CDD6F4` | `#4C4F69` | Terminal default |
+| Secondary | `#9399B2` | `#6C6F85` | Terminal default |
+| PASS | `#A6E3A1` | `#40A02B` | `PASS` label |
+| WARNING | `#F9E2AF` | `#DF8E1D` | `WARNING` label |
+| FAIL | `#F38BA8` | `#D20F39` | `FAIL` label |
+| UNKNOWN | `#9399B2` | `#6C6F85` | `UNKNOWN` label |
+| STALE | `#FAB387` | `#FE640B` | `STALE` label |
+| Selected row | `#313244` | `#CCD0DA` | `>` marker |
+
+Lip Gloss adapts colors to TrueColor and 256-color terminals. Setting `NO_COLOR`
+disables color even when a colored theme is selected. Status remains explicitly
+textual in monochrome output.
+
 ## Fleet
 
 The table projects normalized metadata and policy assessments from the existing application pipeline. Each row is scoped to one configured target and repository. Full, differential, incremental, latest qualifying backup, chain state, policy state, observation age, next policy deadline and historical P90 planning duration come from source evidence. Missing evidence remains UNKNOWN. Select a row with ↑/↓ or `j`/`k`; Enter opens the detail view and F2 opens that row's backup inventory. `s` cycles sort order; `g` groups by host, site, cluster, repository, policy, criticality or resource group. `/` searches the current fleet.
