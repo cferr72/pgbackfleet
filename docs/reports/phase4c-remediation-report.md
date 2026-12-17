@@ -36,7 +36,7 @@ Local validation on Go 1.27.5:
 - `go build ./...` — PASS
 - `python3 -m unittest discover -s tests -v` — PASS (8 tests)
 
-Pull-request CI is defined in `.github/workflows/ci.yml` with `contents: read` permissions and no deployment or release steps. GitHub Actions results will be recorded after the remediation commit is pushed.
+Pull-request CI is defined in `.github/workflows/ci.yml` with `contents: read` permissions and no deployment or release steps. [GitHub Actions run #2](https://github.com/cferr72/pgbackfleet/actions/runs/50025930172) for commit `5620c7d032e469cf831e783c481ab94d8aa87164` completed successfully: Go tests, race detector, vet, build and Python tests all passed.
 
 ## Limits
 
