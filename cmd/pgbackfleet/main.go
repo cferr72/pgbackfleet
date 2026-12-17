@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,11 +12,12 @@ import (
 
 	"pgbackfleet/internal/app"
 	"pgbackfleet/internal/config"
+	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/policy"
 )
 
-const version = "0.4.0-dev"
+const version = "0.5.0-alpha.1"
 const compatibilityVersion = "0.1.0-phase1"
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -30,7 +32,7 @@ func run(args []string, stdout, stderr *os.File) int {
 			return 0
 		}
 		if len(args) > 1 && args[1] == "--details" {
-			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":4,\"module_go_version\":\"1.23.0\"}\n", version, compatibilityVersion)
+			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":5,\"module_go_version\":\"1.23.0\"}\n", version, compatibilityVersion)
 			return 0
 		}
 		fmt.Fprintln(stdout, version)
@@ -55,7 +57,7 @@ func run(args []string, stdout, stderr *os.File) int {
 		return runSimulation(args, stdout, stderr)
 	}
 	cmd := args[0]
-	if cmd != "config" && cmd != "status" && cmd != "explain" && cmd != "inventory" {
+	if cmd != "config" && cmd != "status" && cmd != "explain" && cmd != "inventory" && cmd != "collect" {
 		usage(stderr)
 		return 1
 	}
@@ -76,6 +78,11 @@ func run(args []string, stdout, stderr *os.File) int {
 	var fixtures stringsFlag
 	fs.Var(&fixtures, "fixture-target", "offline mapping target-id=path (repeatable)")
 	live := fs.Bool("live", false, "run local allow-listed pgBackRest info collection")
+	ingestHistory := fs.Bool("ingest-history", false, "explicitly ingest successful live metadata into SQLite history")
+	historyDB := fs.String("history-db", "", "SQLite history database (required with --ingest-history)")
+	maxConcurrency := fs.Int("max-concurrency", 4, "maximum concurrent target/repository collections")
+	perHostConcurrency := fs.Int("per-host-concurrency", 1, "maximum concurrent collections per execution host")
+	targetTimeout := fs.Duration("target-timeout", 30*time.Second, "per-target collection timeout")
 	targetID := fs.String("target", "", "explicit target id for explain or live collection")
 	host := fs.String("host", "", "filter by execution host id")
 	cluster := fs.String("cluster", "", "filter by cluster id")
@@ -121,7 +128,30 @@ func run(args []string, stdout, stderr *os.File) int {
 		}
 		return 0
 	}
-	opt := app.Options{Fixture: *fixture, FixtureDir: *fixtureDir, Fixtures: fixtures, Live: *live, LiveTarget: *targetID, TargetID: *targetID, Host: *host, Cluster: *cluster, Stanza: *stanza, Repository: *repo}
+	if *ingestHistory && (!*live && cmd != "collect" || *historyDB == "") {
+		fmt.Fprintln(stderr, "--ingest-history requires live collection and --history-db")
+		return 1
+	}
+	if *historyDB != "" && !*ingestHistory {
+		fmt.Fprintln(stderr, "--history-db requires --ingest-history")
+		return 1
+	}
+	var store *history.Store
+	if *ingestHistory {
+		store, e = history.Open(*historyDB)
+		if e != nil {
+			fmt.Fprintln(stderr, "history database unavailable:", e)
+			return 1
+		}
+		defer store.Close()
+	}
+	opt := app.Options{Fixture: *fixture, FixtureDir: *fixtureDir, Fixtures: fixtures, Live: *live || cmd == "collect", LiveTarget: *targetID, TargetID: *targetID, Host: *host, Cluster: *cluster, Stanza: *stanza, Repository: *repo, MaxConcurrency: *maxConcurrency, PerHostConcurrency: *perHostConcurrency, TargetTimeout: *targetTimeout}
+	if store != nil {
+		opt.OnCollected = func(target config.Target, repo config.Repository, raw []byte, observed time.Time) error {
+			_, err := store.Import(context.Background(), history.ImportRequest{FleetID: c.Fleet.ID, Target: target, Data: raw, ObservedAt: observed, IngestedAt: time.Now().UTC(), Source: "direct-live", SourceID: "pgbackfleet-collect"})
+			return err
+		}
+	}
 	now := time.Now().UTC()
 	report, e := app.Build(c, opt, now)
 	if e != nil {
@@ -173,7 +203,7 @@ func (s *stringsFlag) Set(v string) error {
 	return nil
 }
 func usage(w *os.File) {
-	fmt.Fprintln(w, "pgbackfleet version [--details|--compat] | tui [--demo [--clusters N] | --config FILE] | config validate --config FILE | status|explain|inventory --config FILE [--fixture FILE | --fixture-dir DIR | --live --target ID] [--json] | history import|list|inspect|export|check | estimate | schedule recommend|compare|explain|validate --scenario NAME|FILE | simulate [adaptive] --scenario NAME")
+	fmt.Fprintln(w, "pgbackfleet version [--details|--compat] | tui [--demo [--clusters N] | --config FILE] | config validate --config FILE | collect --config FILE [--ingest-history --history-db FILE] | status|explain|inventory --config FILE [--fixture FILE | --fixture-dir DIR | --live] [--json] | history import|list|inspect|export|check | estimate | schedule recommend|compare|explain|validate --scenario NAME|FILE | simulate [adaptive] --scenario NAME")
 }
 func filterTargets(in []config.Target, host, cluster, stanza, repo string) []config.Target {
 	out := []config.Target{}

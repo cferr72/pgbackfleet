@@ -12,14 +12,19 @@ import (
 )
 
 type Config struct {
-	SchemaVersion  int               `yaml:"schema_version" json:"schema_version"`
-	Fleet          Fleet             `yaml:"fleet" json:"fleet"`
-	Sites          []Site            `yaml:"sites" json:"sites"`
-	Hosts          []Host            `yaml:"hosts" json:"hosts"`
-	Clusters       []Cluster         `yaml:"clusters" json:"clusters"`
-	Targets        []Target          `yaml:"targets" json:"targets"`
-	Policies       map[string]Policy `yaml:"policies" json:"policies"`
-	ResourceGroups []ResourceGroup   `yaml:"resource_groups" json:"resource_groups"`
+	SchemaVersion        int                         `yaml:"schema_version" json:"schema_version"`
+	Fleet                Fleet                       `yaml:"fleet" json:"fleet"`
+	Sites                []Site                      `yaml:"sites" json:"sites"`
+	Hosts                []Host                      `yaml:"hosts" json:"hosts"`
+	Clusters             []Cluster                   `yaml:"clusters" json:"clusters"`
+	Targets              []Target                    `yaml:"targets" json:"targets"`
+	Policies             map[string]Policy           `yaml:"policies" json:"policies"`
+	ResourceGroups       []ResourceGroup             `yaml:"resource_groups" json:"resource_groups"`
+	Resources            map[string]ResourceCapacity `yaml:"resources,omitempty" json:"resources,omitempty"`
+	BackupWindows        []BackupWindow              `yaml:"backup_windows,omitempty" json:"backup_windows,omitempty"`
+	Blackouts            []Blackout                  `yaml:"blackouts,omitempty" json:"blackouts,omitempty"`
+	ExistingSchedules    []ExistingSchedule          `yaml:"existing_schedules,omitempty" json:"existing_schedules,omitempty"`
+	ExternalReservations []ExternalReservation       `yaml:"external_reservations,omitempty" json:"external_reservations,omitempty"`
 }
 type Fleet struct {
 	ID string `yaml:"id" json:"id"`
@@ -29,15 +34,22 @@ type Site struct {
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 }
 type Host struct {
-	ID     string `yaml:"id" json:"id"`
-	SiteID string `yaml:"site_id" json:"site_id"`
-	Kind   string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	ID             string   `yaml:"id" json:"id"`
+	SiteID         string   `yaml:"site_id" json:"site_id"`
+	Kind           string   `yaml:"kind,omitempty" json:"kind,omitempty"`
+	Address        string   `yaml:"address,omitempty" json:"address,omitempty"`
+	Transport      string   `yaml:"transport,omitempty" json:"transport,omitempty"`
+	User           string   `yaml:"user,omitempty" json:"user,omitempty"`
+	KnownHostsFile string   `yaml:"known_hosts_file,omitempty" json:"known_hosts_file,omitempty"`
+	Port           int      `yaml:"port,omitempty" json:"port,omitempty"`
+	ResourceGroups []string `yaml:"resource_groups,omitempty" json:"resource_groups,omitempty"`
 }
 type Cluster struct {
-	ID          string `yaml:"id" json:"id"`
-	HostID      string `yaml:"host_id" json:"host_id"`
-	SystemID    string `yaml:"system_id,omitempty" json:"system_id,omitempty"`
-	Criticality string `yaml:"criticality,omitempty" json:"criticality,omitempty"`
+	ID             string `yaml:"id" json:"id"`
+	HostID         string `yaml:"host_id" json:"host_id"`
+	PostgresHostID string `yaml:"postgres_host_id,omitempty" json:"postgres_host_id,omitempty"`
+	SystemID       string `yaml:"system_id,omitempty" json:"system_id,omitempty"`
+	Criticality    string `yaml:"criticality,omitempty" json:"criticality,omitempty"`
 }
 type Target struct {
 	ID                 string       `yaml:"id" json:"id"`
@@ -57,6 +69,7 @@ type Repository struct {
 	ID             string   `yaml:"id" json:"id"`
 	Index          int      `yaml:"pgbackrest_index" json:"pgbackrest_index"`
 	SharedID       string   `yaml:"shared_id,omitempty" json:"shared_id,omitempty"`
+	PhysicalID     string   `yaml:"physical_id,omitempty" json:"physical_id,omitempty"`
 	ResourceGroups []string `yaml:"resource_groups,omitempty" json:"resource_groups,omitempty"`
 }
 type Policy struct {
@@ -70,10 +83,47 @@ type Policy struct {
 	FullSatisfiesLatest  bool     `yaml:"full_satisfies_latest" json:"full_satisfies_latest"`
 	DiffSatisfiesLatest  bool     `yaml:"diff_satisfies_latest" json:"diff_satisfies_latest"`
 	IncrSatisfiesLatest  bool     `yaml:"incr_satisfies_latest" json:"incr_satisfies_latest"`
+	TimeZone             string   `yaml:"time_zone,omitempty" json:"time_zone,omitempty"`
+	Estimator            string   `yaml:"estimator,omitempty" json:"estimator,omitempty"`
+	FallbackDuration     string   `yaml:"fallback_duration,omitempty" json:"fallback_duration,omitempty"`
+	FullSatisfiesDiff    bool     `yaml:"full_satisfies_diff,omitempty" json:"full_satisfies_diff,omitempty"`
+	FullSatisfiesIncr    bool     `yaml:"full_satisfies_incr,omitempty" json:"full_satisfies_incr,omitempty"`
+	DiffSatisfiesIncr    bool     `yaml:"diff_satisfies_incr,omitempty" json:"diff_satisfies_incr,omitempty"`
 }
 type ResourceGroup struct {
-	ID   string `yaml:"id" json:"id"`
-	Kind string `yaml:"kind" json:"kind"`
+	ID         string `yaml:"id" json:"id"`
+	Kind       string `yaml:"kind" json:"kind"`
+	Capacity   *int   `yaml:"capacity,omitempty" json:"capacity,omitempty"`
+	PhysicalID string `yaml:"physical_id,omitempty" json:"physical_id,omitempty"`
+}
+type ResourceCapacity struct {
+	Capacity   int    `yaml:"capacity" json:"capacity"`
+	PhysicalID string `yaml:"physical_id,omitempty" json:"physical_id,omitempty"`
+	Kind       string `yaml:"kind,omitempty" json:"kind,omitempty"`
+}
+type BackupWindow struct {
+	Policy string `yaml:"policy" json:"policy"`
+	Start  string `yaml:"start" json:"start"`
+	End    string `yaml:"end" json:"end"`
+}
+type Blackout struct {
+	Start  string `yaml:"start" json:"start"`
+	End    string `yaml:"end" json:"end"`
+	Reason string `yaml:"reason,omitempty" json:"reason,omitempty"`
+}
+type ExistingSchedule struct {
+	Target     string `yaml:"target" json:"target"`
+	Repository string `yaml:"repository" json:"repository"`
+	BackupType string `yaml:"backup_type" json:"backup_type"`
+	At         string `yaml:"at" json:"at"`
+	TimeZone   string `yaml:"time_zone" json:"time_zone"`
+}
+type ExternalReservation struct {
+	ID             string   `yaml:"id" json:"id"`
+	ResourceGroups []string `yaml:"resource_groups" json:"resource_groups"`
+	Start          string   `yaml:"start" json:"start"`
+	End            string   `yaml:"end" json:"end"`
+	Units          int      `yaml:"units" json:"units"`
 }
 
 func Load(path string) (Config, error) {
@@ -101,7 +151,7 @@ func Decode(r io.Reader) (Config, error) {
 	return c, c.Validate()
 }
 func (c Config) Validate() error {
-	if c.SchemaVersion != 1 {
+	if c.SchemaVersion != 1 && c.SchemaVersion != 2 {
 		return fmt.Errorf("unsupported schema_version %d", c.SchemaVersion)
 	}
 	if !validID(c.Fleet.ID) {
@@ -122,6 +172,18 @@ func (c Config) Validate() error {
 		if h.SiteID != "" && !sites[h.SiteID] {
 			return fmt.Errorf("host %q references unknown site %q", h.ID, h.SiteID)
 		}
+		if h.Transport != "" && h.Transport != "local" && h.Transport != "ssh" {
+			return fmt.Errorf("host %q has unsupported transport %q", h.ID, h.Transport)
+		}
+		if h.Transport == "ssh" && (!validAddress(h.Address) || !validSSHUser(h.User)) {
+			return fmt.Errorf("SSH host %q requires a valid address and user", h.ID)
+		}
+		if h.Port < 0 || h.Port > 65535 {
+			return fmt.Errorf("host %q has invalid SSH port", h.ID)
+		}
+		if strings.ContainsAny(h.Address+h.User+h.KnownHostsFile, "\x00\r\n") {
+			return fmt.Errorf("host %q contains control characters", h.ID)
+		}
 		hosts[h.ID] = true
 	}
 	clusters := map[string]Cluster{}
@@ -133,9 +195,13 @@ func (c Config) Validate() error {
 		if !hosts[cl.HostID] {
 			return fmt.Errorf("cluster %q references unknown host %q", cl.ID, cl.HostID)
 		}
+		if cl.PostgresHostID != "" && !hosts[cl.PostgresHostID] {
+			return fmt.Errorf("cluster %q references unknown PostgreSQL host %q", cl.ID, cl.PostgresHostID)
+		}
 		clusters[cl.ID] = cl
 	}
 	groups := map[string]bool{}
+	physicalGroups := map[string]string{}
 	for _, g := range c.ResourceGroups {
 		if !validID(g.ID) || groups[g.ID] {
 			return fmt.Errorf("invalid or duplicate resource group id %q", g.ID)
@@ -143,7 +209,42 @@ func (c Config) Validate() error {
 		if g.Kind != "storage" && g.Kind != "network" && g.Kind != "host" && g.Kind != "repository" {
 			return fmt.Errorf("resource group %q has unsupported kind %q", g.ID, g.Kind)
 		}
+		if g.Capacity != nil && *g.Capacity <= 0 {
+			return fmt.Errorf("resource group %q has non-positive capacity", g.ID)
+		}
+		physical := g.PhysicalID
+		if physical != "" {
+			if old, ok := physicalGroups[physical]; ok {
+				return fmt.Errorf("physical resource %q is duplicated by resource groups %q and %q", physical, old, g.ID)
+			}
+			physicalGroups[physical] = g.ID
+		}
 		groups[g.ID] = true
+	}
+	for id, r := range c.Resources {
+		if !validID(id) || r.Capacity <= 0 {
+			return fmt.Errorf("resource %q has invalid identity or non-positive capacity", id)
+		}
+		if groups[id] {
+			return fmt.Errorf("resource %q is declared both as a resource group and in resources", id)
+		}
+		if r.Kind != "" && r.Kind != "storage" && r.Kind != "network" && r.Kind != "host" && r.Kind != "repository" {
+			return fmt.Errorf("resource %q has unsupported kind %q", id, r.Kind)
+		}
+		groups[id] = true
+		if r.PhysicalID != "" {
+			if old, ok := physicalGroups[r.PhysicalID]; ok {
+				return fmt.Errorf("physical resource %q is duplicated by %q and %q", r.PhysicalID, old, id)
+			}
+			physicalGroups[r.PhysicalID] = id
+		}
+	}
+	for _, h := range c.Hosts {
+		for _, id := range h.ResourceGroups {
+			if !groups[id] {
+				return fmt.Errorf("host %q references unknown resource group %q", h.ID, id)
+			}
+		}
 	}
 	targets := map[string]bool{}
 	for _, t := range c.Targets {
@@ -162,6 +263,9 @@ func (c Config) Validate() error {
 		}
 		if t.Stanza == "" || t.ConfigPath == "" || strings.ContainsAny(t.Stanza+t.ConfigPath+t.ConfigIncludePath+t.Executable, "\x00\r\n") {
 			return fmt.Errorf("target %q requires stanza and config_path without control characters", t.ID)
+		}
+		if t.Executable != "" && t.Executable != "pgbackrest" {
+			return fmt.Errorf("target %q executable must be pgbackrest", t.ID)
 		}
 		if _, ok := c.Policies[t.Policy]; !ok {
 			return fmt.Errorf("target %q references unknown policy %q", t.ID, t.Policy)
@@ -187,6 +291,22 @@ func (c Config) Validate() error {
 			}
 		}
 		for _, r := range t.Repositories {
+			if r.SharedID != "" && r.PhysicalID != "" && r.SharedID != r.PhysicalID {
+				return fmt.Errorf("repository %q has conflicting shared_id and physical_id", r.ID)
+			}
+			if r.PhysicalID != "" {
+				if old, ok := physicalGroups[r.PhysicalID]; ok {
+					found := false
+					for _, groupID := range r.ResourceGroups {
+						if groupID == old {
+							found = true
+						}
+					}
+					if !found {
+						return fmt.Errorf("repository %q physical identity %q conflicts with resource group %q; reference the canonical resource group", r.ID, r.PhysicalID, old)
+					}
+				}
+			}
 			for _, id := range r.ResourceGroups {
 				if !groups[id] {
 					return fmt.Errorf("repository %q references unknown resource group %q", r.ID, id)
@@ -202,12 +322,20 @@ func (c Config) Validate() error {
 		if !validID(name) {
 			return fmt.Errorf("invalid policy id %q", name)
 		}
-		for _, raw := range []string{p.FullMaxAge, p.DiffMaxAge, p.IncrMaxAge, p.LatestBackupMaxAge, p.ObservationMaxAge} {
+		for _, raw := range []string{p.FullMaxAge, p.DiffMaxAge, p.IncrMaxAge, p.LatestBackupMaxAge, p.ObservationMaxAge, p.FallbackDuration} {
 			if raw != "" {
 				d, e := time.ParseDuration(raw)
 				if e != nil || d <= 0 {
 					return fmt.Errorf("policy %q contains invalid positive duration %q", name, raw)
 				}
+			}
+		}
+		if p.Estimator != "" && p.Estimator != "last_successful" && p.Estimator != "rolling_median" && p.Estimator != "p75" && p.Estimator != "p90" && p.Estimator != "ewma" && p.Estimator != "size_adjusted" {
+			return fmt.Errorf("policy %q has unsupported estimator %q", name, p.Estimator)
+		}
+		if p.TimeZone != "" {
+			if _, e := time.LoadLocation(p.TimeZone); e != nil {
+				return fmt.Errorf("policy %q has invalid time_zone", name)
 			}
 		}
 		for _, id := range p.RequiredRepositories {
@@ -224,7 +352,65 @@ func (c Config) Validate() error {
 			}
 		}
 	}
+	for _, w := range c.BackupWindows {
+		if _, ok := c.Policies[w.Policy]; !ok {
+			return fmt.Errorf("backup window references unknown policy %q", w.Policy)
+		}
+		if !validClock(w.Start) || !validClock(w.End) {
+			return errors.New("backup window times must use HH:MM")
+		}
+	}
+	for _, s := range c.ExistingSchedules {
+		if !targets[s.Target] || s.At == "" || !validClock(s.At) || (s.BackupType != "full" && s.BackupType != "diff" && s.BackupType != "incr") {
+			return fmt.Errorf("invalid existing schedule for target %q", s.Target)
+		}
+		if s.TimeZone != "" {
+			if _, e := time.LoadLocation(s.TimeZone); e != nil {
+				return fmt.Errorf("existing schedule for %q has invalid time zone", s.Target)
+			}
+		}
+	}
+	for _, b := range c.Blackouts {
+		start, e1 := time.Parse(time.RFC3339, b.Start)
+		end, e2 := time.Parse(time.RFC3339, b.End)
+		if e1 != nil || e2 != nil || !end.After(start) {
+			return errors.New("blackout requires increasing RFC3339 timestamps")
+		}
+	}
+	for _, r := range c.ExternalReservations {
+		start, e1 := time.Parse(time.RFC3339, r.Start)
+		end, e2 := time.Parse(time.RFC3339, r.End)
+		if !validID(r.ID) || e1 != nil || e2 != nil || !end.After(start) || r.Units <= 0 || len(r.ResourceGroups) == 0 {
+			return fmt.Errorf("invalid external reservation %q", r.ID)
+		}
+		for _, id := range r.ResourceGroups {
+			if !groups[id] {
+				return fmt.Errorf("external reservation %q references unknown resource group %q", r.ID, id)
+			}
+		}
+	}
 	return nil
+}
+func validAddress(s string) bool {
+	return s != "" && !strings.HasPrefix(s, "-") && !strings.ContainsAny(s, " \t\x00\r\n")
+}
+func validSSHUser(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_.-", r)) {
+			return false
+		}
+	}
+	return true
+}
+func validClock(s string) bool {
+	if len(s) != 5 || s[2] != ':' {
+		return false
+	}
+	_, err := time.Parse("15:04", s)
+	return err == nil
 }
 func validID(s string) bool {
 	if s == "" || len(s) > 128 {
@@ -237,3 +423,7 @@ func validID(s string) bool {
 	}
 	return strings.TrimSpace(s) == s
 }
+
+// ValidID reports whether a value is a safe stable identifier suitable for
+// use in configuration-backed selectors and remote pgBackRest arguments.
+func ValidID(s string) bool { return validID(s) }

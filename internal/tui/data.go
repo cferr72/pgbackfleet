@@ -18,6 +18,7 @@ import (
 	"pgbackfleet/internal/config"
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
+	"pgbackfleet/internal/planning"
 	"pgbackfleet/internal/policy"
 	"pgbackfleet/internal/scheduler"
 	"pgbackfleet/internal/simulation"
@@ -43,13 +44,14 @@ type Dataset struct {
 	Close         func() error
 }
 type StrategyResult struct {
-	Name       string
-	Plan       scheduler.Plan
-	Metrics    scheduler.Metrics
-	Simulation simulation.Result
-	Simulated  bool
-	Validation []scheduler.Violation
-	Jobs       []scheduler.Job
+	Name            string
+	Plan            scheduler.Plan
+	Metrics         scheduler.Metrics
+	Simulation      simulation.Result
+	Simulated       bool
+	Validation      []scheduler.Violation
+	Jobs            []scheduler.Job
+	SimulationBasis string
 }
 type ScheduleSnapshot struct {
 	Horizon          time.Duration
@@ -60,6 +62,7 @@ type ScheduleSnapshot struct {
 	Selected         int
 	GeneratedAt      time.Time
 	Err              string
+	Issues           []planning.Issue
 }
 
 type repoFixture struct {
@@ -505,10 +508,13 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 
 func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (ScheduleSnapshot, error) {
 	snap := ScheduleSnapshot{Horizon: horizon, InputFingerprint: inputFingerprint(d), GeneratedAt: d.Now, Selected: 3}
-	if !d.Synthetic {
-		return snap, errors.New("scheduler has no supplied schedule for this configuration")
+	var s scheduler.Scenario
+	var err error
+	if d.Synthetic {
+		s, err = buildScenario(len(d.Config.Clusters), horizon, d.Records, d.Now)
+	} else {
+		s, snap.Issues, err = planning.Build(d.Config, d.Records, d.Now, horizon)
 	}
-	s, err := buildScenario(len(d.Config.Clusters), horizon, d.Records, d.Now)
 	if err != nil {
 		return snap, err
 	}
@@ -535,7 +541,7 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			actual := map[string]time.Duration{}
 			for k, j := range s.Jobs {
 				actual[j.ID] = j.Duration
-				if (k % 19) == 0 {
+				if d.Synthetic && (k%19) == 0 {
 					actual[j.ID] = j.Duration * 3 / 2
 				}
 			}
@@ -551,6 +557,11 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			res.Validation = simulation.ValidateExecutions(s, res.Executions, res.Events)
 			r.Simulation = res
 			r.Simulated = true
+			if d.Synthetic {
+				r.SimulationBasis = "synthetic runtime perturbation"
+			} else {
+				r.SimulationBasis = "configured duration estimates; not measured execution"
+			}
 		}
 		snap.Results = append(snap.Results, r)
 	}

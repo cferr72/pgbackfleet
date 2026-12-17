@@ -30,7 +30,7 @@ func TestVersionAndFixtureStatusJSON(t *testing.T) {
 	}
 	out.Seek(0, 0)
 	buf, _ := os.ReadFile(out.Name())
-	if strings.TrimSpace(string(buf)) != "0.4.0-dev" {
+	if strings.TrimSpace(string(buf)) != "0.5.0-alpha.1" {
 		t.Fatalf("version output %q", buf)
 	}
 	dir := t.TempDir()
@@ -76,7 +76,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	}
 	out.Seek(0, 0)
 	legacy, _ := os.ReadFile(out.Name())
-	if strings.TrimSpace(string(legacy)) != "0.4.0-dev" {
+	if strings.TrimSpace(string(legacy)) != "0.5.0-alpha.1" {
 		t.Fatalf("legacy output changed: %s", legacy)
 	}
 	out, err = commandFiles(t)
@@ -98,7 +98,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	if e := json.NewDecoder(out).Decode(&details); e != nil {
 		t.Fatal(e)
 	}
-	if details["implemented_phase"] != float64(4) {
+	if details["implemented_phase"] != float64(5) {
 		t.Fatalf("phase details: %v", details)
 	}
 }
@@ -184,13 +184,13 @@ func TestAdaptiveSimulationUsesNonzeroActualDurations(t *testing.T) {
 		t.Fatalf("runtime admission comparison: %+v", result.Results)
 	}
 }
-func TestLiveStatusWithoutTargetFailsBeforeExecution(t *testing.T) {
+func TestLiveStatusWithoutTargetUsesOnlyConfiguredFleet(t *testing.T) {
 	out, err := commandFiles(t)
 	if code := run([]string{"status", "--config", "../../docs/examples/pgbackfleet.example.yaml", "--live"}, out, err); code == 0 {
-		t.Fatal("implicit live target accepted")
+		t.Fatal("unavailable configured live targets unexpectedly succeeded")
 	}
-	if !strings.Contains(readFile(t, err.Name()), "explicit --target selection") {
-		t.Fatalf("unexpected live guard: %s", readFile(t, err.Name()))
+	if strings.Contains(readFile(t, err.Name()), "explicit --target selection") {
+		t.Fatalf("configured fleet refresh still requires a single-target selector: %s", readFile(t, err.Name()))
 	}
 }
 
@@ -221,6 +221,42 @@ func TestScheduleCompareIsAdvisoryAndMachineReadable(t *testing.T) {
 		if len(plan.Plan.Decisions) != 5 {
 			t.Fatalf("job accounting missing from %s", plan.Algorithm)
 		}
+	}
+}
+
+func TestScheduleRecommendUsesConfiguredFleetAndDoesNotCreateHistoryDB(t *testing.T) {
+	out, err := commandFiles(t)
+	db := filepath.Join(t.TempDir(), "missing.sqlite")
+	code := run([]string{"schedule", "recommend", "--config", "../../docs/examples/real-fleet.example.yaml", "--history", db, "--json"}, out, err)
+	if code == 0 {
+		t.Fatal("missing read-only history database silently created")
+	}
+	if _, e := os.Stat(db); !os.IsNotExist(e) {
+		t.Fatalf("schedule created history database: %v", e)
+	}
+	if strings.Contains(readFile(t, err.Name()), "history database unavailable") == false {
+		t.Fatalf("unexpected error: %s", readFile(t, err.Name()))
+	}
+	out, err = commandFiles(t)
+	if code = run([]string{"schedule", "recommend", "--config", "../../docs/examples/real-fleet.example.yaml", "--json"}, out, err); code != 0 {
+		t.Fatalf("configured advisory schedule exit=%d: %s", code, readFile(t, err.Name()))
+	}
+	if _, e := out.Seek(0, 0); e != nil {
+		t.Fatal(e)
+	}
+	var result struct {
+		Results []struct {
+			Fleet  string `json:"fleet_id"`
+			Issues []struct {
+				State string `json:"state"`
+			} `json:"issues"`
+		} `json:"results"`
+	}
+	if e := json.NewDecoder(out).Decode(&result); e != nil {
+		t.Fatal(e)
+	}
+	if len(result.Results) != 1 || result.Results[0].Fleet != "example-fleet" || len(result.Results[0].Issues) == 0 || result.Results[0].Issues[0].State != "UNKNOWN" {
+		t.Fatalf("configured history uncertainty not explicit: %+v", result)
 	}
 }
 

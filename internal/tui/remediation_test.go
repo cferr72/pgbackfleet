@@ -330,6 +330,22 @@ func TestPendingBubbleTeaCommandDoesNotBlockRegistryShutdown(t *testing.T) {
 	r.finish(id)
 }
 
+func TestExplicitTUILiveRefreshCanBeCancelledAndMarksRetainedDataStale(t *testing.T) {
+	now := time.Now().UTC()
+	old := metadata.Observation{TargetID: "target", RepositoryID: "repo", ObservedAt: now.Add(-time.Hour)}
+	d := &Dataset{Config: config.Config{Fleet: config.Fleet{ID: "fleet"}, Targets: []config.Target{{ID: "target", Repositories: []config.Repository{{ID: "repo"}}}}}, Report: app.Report{Targets: []app.TargetReport{{Target: config.Target{ID: "target", Repositories: []config.Repository{{ID: "repo"}}}, Observations: []metadata.Observation{old}}}}, Now: now}
+	m := NewDatasetModel(d)
+	m.LiveEnabled = true
+	if cmd := m.beginRefresh(); cmd == nil || !m.Refreshing {
+		t.Fatal("explicit refresh did not start asynchronously")
+	}
+	m.cancelRefresh()
+	if m.Refreshing || len(d.Report.Targets[0].StaleRepositories) != 1 || m.Rows[0].Freshness == "UNKNOWN" {
+		t.Fatalf("cancel did not retain and mark prior observations stale: %+v %+v", m, d.Report.Targets)
+	}
+	m.tasks.shutdown()
+}
+
 func TestHistoryAllAndLocalSearchPreserveFleetSelectionAndEstimates(t *testing.T) {
 	d, err := LoadDemo(50)
 	if err != nil {

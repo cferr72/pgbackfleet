@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"pgbackfleet/internal/app"
+	"pgbackfleet/internal/config"
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/policy"
 	"pgbackfleet/internal/scheduler"
+	"pgbackfleet/internal/simulation"
 )
 
 func TestDemoDataFlowsThroughDomainAndScreens(t *testing.T) {
@@ -443,5 +445,49 @@ func benchmarkHistoryQuery(b *testing.B, clusters int) {
 		if _, err := d.Store.List(context.Background(), d.Config.Fleet.ID, "", ""); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestSchedulerSummarySeparatesPlannedAndSimulatedOutcomes(t *testing.T) {
+	m := Model{Screen: "Scheduler", Width: 120, Height: 40, Horizon: "24h", Generation: 1, Dataset: &Dataset{Now: time.Now()}}
+	m.Schedule = &ScheduleSnapshot{Horizon: 24 * time.Hour, Generation: 1, InputFingerprint: inputFingerprint(m.Dataset), GeneratedAt: time.Now(), Scenario: scheduler.Scenario{GeneratedAt: time.Now(), Horizon: 24 * time.Hour, Resources: []scheduler.Resource{{ID: "r", Capacity: 1}}}, Results: []StrategyResult{{
+		Name: "planned versus simulated", Plan: scheduler.Plan{Decisions: []scheduler.Decision{{JobID: "job-a", Scheduled: true}}},
+		Metrics:    scheduler.Metrics{Scheduled: 1, Unscheduled: 2, DeadlineViolations: 5, ResourceViolations: 3},
+		Simulation: simulation.Result{Executions: []simulation.Execution{{JobID: "job-a", Start: time.Now(), Finish: time.Now().Add(time.Minute)}}, Missed: 4, Validation: []simulation.Violation{{Code: "scheduler_resource_oversubscription"}, {Code: "external_resource_oversubscription"}}},
+		Simulated:  true, Jobs: []scheduler.Job{{ID: "job-a", Duration: time.Minute}},
+	}}}
+	m.Screen = "Scheduler"
+	view := m.View()
+	for _, want := range []string{"Planned scheduled jobs=1 · missed obligations=5 · unscheduled=2 · resource violations=3", "Simulated completed jobs=1 · missed obligations=4", "Simulated scheduler-induced violations=1 · external violations=1"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("scheduler summary missing %q:\n%s", want, view)
+		}
+	}
+	m.Schedule.Results[0].Simulated = false
+	m.Screen = "Resources"
+	view = m.View()
+	for _, want := range []string{"Simulated completed jobs=N/A · missed obligations=N/A", "Simulated scheduler-induced violations=N/A · external violations=N/A"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("resources summary missing %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestConfiguredFleetSchedulingUsesConfiguredPolicyAndHistory(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	capacity := 2
+	c := config.Config{SchemaVersion: 2, Fleet: config.Fleet{ID: "real-fleet"}, Hosts: []config.Host{{ID: "exec"}}, Clusters: []config.Cluster{{ID: "cluster", HostID: "exec"}}, Targets: []config.Target{{ID: "target", HostID: "exec", ClusterID: "cluster", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "daily", Repositories: []config.Repository{{ID: "repo", Index: 1, ResourceGroups: []string{"storage"}}}}}, Policies: map[string]config.Policy{"daily": {FullMaxAge: "24h", FallbackDuration: "2h"}}, ResourceGroups: []config.ResourceGroup{{ID: "storage", Kind: "storage", Capacity: &capacity, PhysicalID: "san"}}}
+	completed := now.Add(-3 * time.Hour)
+	ok := false
+	d := &Dataset{Config: c, Now: now, Records: []history.Record{{FleetID: "real-fleet", TargetID: "target", ClusterID: "cluster", RepositoryID: "repo", BackupID: "backup-1", BackupType: "full", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now, ErrorValue: &ok}}}
+	snap, err := Calculate(context.Background(), d, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Scenario.Jobs) != 1 || snap.Scenario.Jobs[0].Deadline != completed.Add(24*time.Hour) {
+		t.Fatalf("configured policy/history not reflected: %+v", snap.Scenario.Jobs)
+	}
+	if !snap.Results[3].Simulated || snap.Results[3].SimulationBasis != "configured duration estimates; not measured execution" {
+		t.Fatalf("simulation provenance missing: %+v", snap.Results[3])
 	}
 }

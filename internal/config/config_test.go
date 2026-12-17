@@ -50,3 +50,70 @@ func TestDecodeRejectsClusterHostConflictAndUnknownRepositoryResourceGroup(t *te
 		}
 	}
 }
+
+func TestDecodeValidatesExplicitFleetResourceAndTransportIdentities(t *testing.T) {
+	base := `schema_version: 2
+fleet: {id: fleet-a}
+sites: [{id: site-a}]
+hosts:
+ - {id: exec-a, site_id: site-a, kind: execution, address: backup-a.example.invalid, transport: ssh, user: collector, resource_groups: [network-a]}
+ - {id: pg-a, site_id: site-a, kind: postgres}
+clusters: [{id: cluster-a, host_id: exec-a, postgres_host_id: pg-a}]
+targets:
+ - {id: target-a, execution_host: exec-a, cluster_id: cluster-a, stanza: main, config_path: /etc/pgbackrest/pgbackrest.conf, policy: daily, repositories: [{id: repo-a, pgbackrest_index: 1, physical_id: san-a, resource_groups: [storage-a]}]}
+policies: {daily: {full_max_age: 168h, time_zone: Europe/Vaduz, estimator: p90, fallback_duration: 2h}}
+resource_groups:
+ - {id: network-a, kind: network, physical_id: network-a, capacity: 2}
+ - {id: storage-a, kind: storage, physical_id: san-a, capacity: 3}
+backup_windows: [{policy: daily, start: "22:00", end: "06:00"}]
+blackouts: [{start: "2026-12-24T00:00:00Z", end: "2026-12-26T00:00:00Z", reason: holiday}]
+existing_schedules: [{target: target-a, repository: repo-a, backup_type: full, at: "01:00", time_zone: Europe/Vaduz}]
+external_reservations: [{id: other-system, resource_groups: [storage-a], start: "2026-12-17T00:00:00Z", end: "2026-12-17T01:00:00Z", units: 1}]
+`
+	if _, err := Decode(strings.NewReader(base)); err != nil {
+		t.Fatalf("valid explicit fleet config rejected: %v", err)
+	}
+	for _, invalid := range []string{
+		strings.Replace(base, "capacity: 3", "capacity: 0", 1),
+		strings.Replace(base, "physical_id: san-a, capacity: 3", "physical_id: network-a, capacity: 3", 1),
+		strings.Replace(base, "resource_groups: [storage-a]", "resource_groups: [missing]", 1),
+		strings.Replace(base, "transport: ssh", "transport: telnet", 1),
+	} {
+		if _, err := Decode(strings.NewReader(invalid)); err == nil {
+			t.Fatalf("invalid fleet identity/config accepted: %s", invalid)
+		}
+	}
+}
+
+func TestLegacySchemaRemainsLoadableWithoutInventedCapacity(t *testing.T) {
+	c, err := Decode(strings.NewReader(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ResourceGroups[0].Capacity != nil {
+		t.Fatal("legacy resource capacity was silently synthesized")
+	}
+}
+
+func TestNamedResourcesSupportExplicitGlobalCapacity(t *testing.T) {
+	cfg := `schema_version: 2
+fleet: {id: fleet-a}
+hosts: [{id: exec, resource_groups: [global]}]
+clusters: [{id: c, host_id: exec}]
+targets: [{id: t, execution_host: exec, cluster_id: c, stanza: main, config_path: /etc/pgbackrest.conf, policy: p, resource_groups: [global], repositories: [{id: repo, pgbackrest_index: 1}]}]
+policies: {p: {full_max_age: 24h}}
+resources: {global: {capacity: 8, physical_id: fleet-concurrency}}
+`
+	c, err := Decode(strings.NewReader(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Resources["global"].Capacity != 8 {
+		t.Fatalf("global capacity=%d", c.Resources["global"].Capacity)
+	}
+	for _, bad := range []string{strings.Replace(cfg, "capacity: 8", "capacity: 0", 1), strings.Replace(cfg, "global: {capacity: 8, physical_id: fleet-concurrency}", "global: {capacity: 8, physical_id: fleet-concurrency}\nresource_groups: [{id: duplicate, kind: storage, physical_id: fleet-concurrency}]", 1)} {
+		if _, err := Decode(strings.NewReader(bad)); err == nil {
+			t.Fatal("invalid named resource accepted")
+		}
+	}
+}

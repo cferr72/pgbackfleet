@@ -7,9 +7,45 @@ import (
 	"strings"
 )
 
-func (m Model) Init() tea.Cmd { return nil }
+func (m Model) Init() tea.Cmd {
+	if m.LiveEnabled {
+		return func() tea.Msg { return startLiveRefreshMsg{} }
+	}
+	return nil
+}
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case startLiveRefreshMsg:
+		return m, m.beginRefresh()
+	case liveRefreshProgressMsg:
+		if v.id != m.RefreshID || !m.Refreshing {
+			return m, nil
+		}
+		m.RefreshCompleted, m.RefreshTotal = v.progress.Completed, v.progress.Total
+		if m.refreshContext != nil && m.refreshContext.Err() == nil {
+			return m, watchLiveProgress(v.id, m.refreshContext, m.refreshEvents)
+		}
+		return m, nil
+	case liveRefreshResultMsg:
+		if v.id != m.RefreshID {
+			return m, nil
+		}
+		m.Refreshing = false
+		m.RefreshTaskID = 0
+		if v.err != nil {
+			m.RefreshError = "live refresh failed"
+			return m, nil
+		}
+		m.Dataset.Report = v.report
+		m.Dataset.Now = v.report.GeneratedAt
+		m.Rows = projectFleet(m.Dataset)
+		m.Cursor = min(m.Cursor, max(0, len(m.Visible())-1))
+		m.keepFleetCursorVisible()
+		if v.report.Cancelled {
+			m.RefreshError = "live refresh cancelled; retained observations are marked stale"
+		}
+		m.Diagnostics = collectDiagnostics(m.Dataset, m.Schedule)
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.Width = v.Width
 		m.Height = v.Height
@@ -67,6 +103,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Screen = "Fleet"
 			return m, nil
 		}
+		if key == "ctrl+c" && m.Refreshing {
+			m.cancelRefresh()
+			m.RefreshError = "live refresh cancelled; retained observations are marked stale"
+			return m, nil
+		}
 		if key == "ctrl+c" && m.Calculating {
 			m.cancelSchedule()
 			m.CalcError = "calculation cancelled"
@@ -81,6 +122,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		oldScreen, oldHorizon := m.Screen, m.Horizon
+		if key == "r" && m.LiveEnabled {
+			return m, m.beginRefresh()
+		}
 		switch key {
 		case "f1":
 			key = "1"

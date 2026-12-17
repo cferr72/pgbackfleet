@@ -57,6 +57,9 @@ func TestOpenReadOnlyDoesNotCreateOrMigrateDatabase(t *testing.T) {
 	if err = blank.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err = os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
 	r, err := OpenReadOnly(path)
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +70,37 @@ func TestOpenReadOnlyDoesNotCreateOrMigrateDatabase(t *testing.T) {
 	}
 	if _, err = r.DB.Exec(`CREATE TABLE should_not_exist(id INTEGER)`); err == nil {
 		t.Fatal("read-only connection allowed a schema write")
+	}
+}
+
+func TestHistoryDatabaseUsesPrivateFileAndRejectsSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "private.sqlite")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("history database permissions=%o", info.Mode().Perm())
+	}
+	target := filepath.Join(dir, "target.sqlite")
+	if err = os.WriteFile(target, []byte("not a database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.sqlite")
+	if err = os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Open(link); err == nil {
+		t.Fatal("writable open followed symlink")
+	}
+	if _, err = OpenReadOnly(link); err == nil {
+		t.Fatal("read-only open followed symlink")
 	}
 }
 func TestImportIsIdempotentAndPreservesRepeatObservations(t *testing.T) {

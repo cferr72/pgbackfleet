@@ -1,7 +1,12 @@
 package app
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"pgbackfleet/internal/config"
+	"pgbackfleet/internal/metadata"
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,10 +21,49 @@ func TestPartialFleetFixtureFailureRetained(t *testing.T) {
 		t.Fatalf("partial failure lost: %+v", r)
 	}
 }
-func TestLiveRequiresExplicitTarget(t *testing.T) {
+func TestLiveUsesOnlyExplicitConfiguredFleetTargets(t *testing.T) {
 	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "h"}}, Clusters: []config.Cluster{{ID: "c", HostID: "h"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "t", HostID: "h", ClusterID: "c", Stanza: "main", Policy: "p", ConfigPath: "/etc/pgbackrest.conf", Repositories: []config.Repository{{ID: "r", Index: 1}}}}}
-	if _, e := Build(c, Options{Live: true}, time.Now()); e == nil {
-		t.Fatal("implicit live target accepted")
+	r, e := Build(c, Options{Live: true, Retries: 0}, time.Now())
+	if e != nil || len(r.Targets) != 1 || len(r.CollectionErrors) != 1 {
+		t.Fatalf("explicit live mode did not attempt only configured target: report=%+v err=%v", r, e)
+	}
+}
+
+func TestConcurrentLiveRefreshRetainsFailedTargetAndReportsProgress(t *testing.T) {
+	fixture, err := os.ReadFile("../../testdata/fixtures/default.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	ssh := filepath.Join(binDir, "ssh")
+	fixturePath := filepath.Join(t.TempDir(), "fixture.json")
+	if err = os.WriteFile(fixturePath, fixture, 0600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncase \"$*\" in *bad.invalid*) echo credential-like-secret >&2; exit 255;; esac\ncat \"" + fixturePath + "\"\n"
+	if err = os.WriteFile(ssh, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "good", Transport: "ssh", Address: "good.invalid", User: "collector"}, {ID: "bad", Transport: "ssh", Address: "bad.invalid", User: "collector"}}, Clusters: []config.Cluster{{ID: "cg", HostID: "good"}, {ID: "cb", HostID: "bad"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "tg", HostID: "good", ClusterID: "cg", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "rg", Index: 1}}}, {ID: "tb", HostID: "bad", ClusterID: "cb", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "rb", Index: 1}}}}}
+	old := metadata.Observation{TargetID: "tb", RepositoryID: "rb", ObservedAt: time.Now().Add(-time.Hour)}
+	progress := []Progress{}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	r, err := BuildContext(ctx, c, Options{Live: true, MaxConcurrency: 2, PerHostConcurrency: 1, Retries: 0, SSHBinary: ssh, PreviousObservations: map[string][]metadata.Observation{"tb/rb": {old}}, OnProgress: func(p Progress) { progress = append(progress, p) }}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Targets) != 2 || len(r.CollectionErrors) != 1 || len(r.Targets[0].Observations) == 0 {
+		t.Fatalf("partial collection lost successful host: %+v", r)
+	}
+	if len(r.Targets[1].Observations) != 1 || len(r.Targets[1].StaleRepositories) != 1 || r.Targets[1].StaleRepositories[0] != "rb" {
+		t.Fatalf("failed target not retained and marked stale: %+v", r.Targets[1])
+	}
+	if strings.Contains(r.CollectionErrors[0].Message, "credential-like-secret") {
+		t.Fatal("remote stderr leaked into diagnostics")
+	}
+	if len(progress) != 2 || progress[1].Total != 2 || progress[0].Completed == 0 {
+		t.Fatalf("collection progress missing: %+v", progress)
 	}
 }
 func TestFixtureDirectoryUsesSharedSyntheticFallback(t *testing.T) {

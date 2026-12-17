@@ -34,7 +34,15 @@ func Open(path string) (*Store, error) {
 	if path == "" {
 		return nil, errors.New("database path is required")
 	}
-	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err = secureWritablePath(abs); err != nil {
+		return nil, err
+	}
+	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String() + "?mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return nil, err
 	}
@@ -56,6 +64,16 @@ func OpenReadOnly(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return nil, errors.New("history database must already exist")
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("history database must be a regular non-symlink file")
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("history database permissions must be private (0600 or stricter)")
+	}
 	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String() + "?mode=ro&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 	db, err := sql.Open("sqlite", uri)
 	if err != nil {
@@ -67,6 +85,27 @@ func OpenReadOnly(path string) (*Store, error) {
 		return nil, err
 	}
 	return &Store{DB: db}, nil
+}
+
+func secureWritablePath(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		f, createErr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if createErr != nil {
+			return createErr
+		}
+		return f.Close()
+	}
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return errors.New("history database must be a regular non-symlink file")
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		return errors.New("history database permissions must be private (0600 or stricter)")
+	}
+	return nil
 }
 func (s *Store) Close() error { return s.DB.Close() }
 
@@ -491,14 +530,28 @@ func (s *Store) BackupTo(ctx context.Context, path string) error {
 	if path == "" {
 		return errors.New("backup output path is required")
 	}
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Lstat(path); err == nil {
 		return errors.New("backup output already exists")
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}
-	escaped := strings.ReplaceAll(abs, "'", "''")
-	_, err = s.DB.ExecContext(ctx, "VACUUM INTO '"+escaped+"'")
-	return err
+	dir, err := os.MkdirTemp(filepath.Dir(abs), ".pgbackfleet-history-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "snapshot.sqlite")
+	escaped := strings.ReplaceAll(tmp, "'", "''")
+	if _, err = s.DB.ExecContext(ctx, "VACUUM INTO '"+escaped+"'"); err != nil {
+		return err
+	}
+	if err = os.Chmod(tmp, 0600); err != nil {
+		return err
+	}
+	if err = os.Link(tmp, abs); err != nil {
+		return fmt.Errorf("create private history snapshot: %w", err)
+	}
+	return nil
 }

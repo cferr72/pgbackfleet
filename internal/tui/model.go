@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"strings"
 
+	"pgbackfleet/internal/app"
 	"pgbackfleet/internal/config"
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/policy"
@@ -33,6 +35,15 @@ type Model struct {
 	Dataset                       *Dataset
 	Schedule                      *ScheduleSnapshot
 	Calculating                   bool
+	LiveEnabled                   bool
+	Refreshing                    bool
+	RefreshID                     uint64
+	RefreshTaskID                 uint64
+	RefreshCompleted              int
+	RefreshTotal                  int
+	RefreshError                  string
+	refreshEvents                 chan app.Progress
+	refreshContext                context.Context
 	CalcError                     string
 	Generation                    uint64
 	ResourceCursor                int

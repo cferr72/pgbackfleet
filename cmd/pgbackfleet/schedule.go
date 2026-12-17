@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"pgbackfleet/internal/config"
 	"pgbackfleet/internal/history"
+	"pgbackfleet/internal/planning"
 	"pgbackfleet/internal/scheduler"
 )
 
@@ -170,6 +172,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	fs := flag.NewFlagSet("schedule "+action, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	name := fs.String("scenario", "medium", "synthetic scenario name or scenario JSON file")
+	configPath := fs.String("config", "", "explicit configured fleet YAML; bypasses synthetic scenario construction")
 	algRaw := fs.String("algorithm", "edf", "cron|staggered-cron|fifo|edf|least-slack|weighted")
 	horizonRaw := fs.String("horizon", "24h", "24h, 7d, or 30d")
 	seed := fs.Int64("seed", 20261216, "deterministic synthetic seed")
@@ -188,6 +191,9 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	if *jsonFlag {
 		*format = "json"
 	}
+	if *configPath != "" {
+		return configuredSchedule(action, *configPath, *historyDB, *fleetID, *horizonRaw, *algRaw, *format, stdout, stderr)
+	}
 	h, err := parseHorizon(*horizonRaw)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -203,7 +209,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 			fmt.Fprintln(stderr, "--fleet is required with --history to avoid mixing fleet identities")
 			return 1
 		}
-		store, e := history.Open(*historyDB)
+		store, e := history.OpenReadOnly(*historyDB)
 		if e != nil {
 			fmt.Fprintln(stderr, e)
 			return 1
@@ -275,6 +281,96 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	}
 	renderSummary(stdout, scenario, comparison{alg, metrics, p})
 	renderTimeline(stdout, scenario, p)
+	return 0
+}
+
+type configuredRecommendation struct {
+	FleetID     string              `json:"fleet_id"`
+	Horizon     time.Duration       `json:"horizon_ns"`
+	GeneratedAt time.Time           `json:"generated_at"`
+	Algorithm   scheduler.Algorithm `json:"algorithm"`
+	Plan        scheduler.Plan      `json:"plan"`
+	Metrics     scheduler.Metrics   `json:"metrics"`
+	Issues      []planning.Issue    `json:"issues,omitempty"`
+}
+
+func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorithm, format string, out, errOut *os.File) int {
+	if action != "recommend" && action != "compare" {
+		fmt.Fprintln(errOut, "configured schedule supports recommend and compare")
+		return 1
+	}
+	h, err := parseHorizon(horizonRaw)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 1
+	}
+	c, err := config.Load(path)
+	if err != nil {
+		fmt.Fprintln(errOut, "configuration invalid:", err)
+		return 1
+	}
+	if fleetID != "" && fleetID != c.Fleet.ID {
+		fmt.Fprintln(errOut, "--fleet does not match configured fleet identity")
+		return 1
+	}
+	records := []history.Record{}
+	if historyPath != "" {
+		store, e := history.OpenReadOnly(historyPath)
+		if e != nil {
+			fmt.Fprintln(errOut, "history database unavailable:", e)
+			return 1
+		}
+		records, e = store.List(context.Background(), c.Fleet.ID, "", "")
+		_ = store.Close()
+		if e != nil {
+			fmt.Fprintln(errOut, e)
+			return 1
+		}
+	}
+	now := time.Now().UTC()
+	scenario, issues, err := planning.Build(c, records, now, h)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 1
+	}
+	algorithms := []scheduler.Algorithm{scheduler.Algorithm(algorithm)}
+	if action == "compare" {
+		algorithms = []scheduler.Algorithm{scheduler.EDF, scheduler.FIFO, scheduler.LeastSlack}
+	}
+	results := []configuredRecommendation{}
+	for _, alg := range algorithms {
+		if alg != scheduler.EDF && alg != scheduler.FIFO && alg != scheduler.LeastSlack {
+			fmt.Fprintln(errOut, "configured scheduling supports edf, fifo, and least-slack")
+			return 1
+		}
+		plan, e := scheduler.ScheduleContext(context.Background(), scenario, alg)
+		if e != nil {
+			fmt.Fprintln(errOut, e)
+			return 1
+		}
+		results = append(results, configuredRecommendation{c.Fleet.ID, h, now, alg, plan, scheduler.Measure(scenario, plan, nil), issues})
+	}
+	if format == "json" || format == "csv" {
+		if format == "csv" {
+			fmt.Fprintln(errOut, "configured schedule CSV is not supported; use --json or text")
+			return 1
+		}
+		_ = json.NewEncoder(out).Encode(struct {
+			SchemaVersion int                        `json:"schema_version"`
+			Results       []configuredRecommendation `json:"results"`
+		}{2, results})
+		return 0
+	}
+	for _, r := range results {
+		fmt.Fprintf(out, "Configured fleet %s · %s · horizon %s\n", r.FleetID, r.Algorithm, r.Horizon)
+		fmt.Fprintf(out, "Planned scheduled=%d missed obligations=%d resource violations=%d\n", r.Metrics.Scheduled, r.Metrics.DeadlineViolations, r.Metrics.ResourceViolations)
+		for _, issue := range r.Issues {
+			fmt.Fprintf(out, "%s %s/%s/%s: %s\n", issue.State, issue.TargetID, issue.RepositoryID, issue.BackupType, issue.Reason)
+		}
+		for _, d := range r.Plan.Decisions {
+			fmt.Fprintf(out, "%-42s %-20s %s\n", d.JobID, d.Status, strings.Join(d.Reasons, "; "))
+		}
+	}
 	return 0
 }
 func parseHorizon(raw string) (time.Duration, error) {
