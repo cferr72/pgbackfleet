@@ -1,12 +1,22 @@
 package simulation
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
 	"pgbackfleet/internal/scheduler"
 )
+
+func TestDispatchContextHonorsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := DispatchContext(ctx, dispatchFixture(), scheduler.Plan{}, Options{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled dispatch returned %v", err)
+	}
+}
 
 func dispatchFixture() scheduler.Scenario {
 	t := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)

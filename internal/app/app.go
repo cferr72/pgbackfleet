@@ -37,16 +37,17 @@ type Report struct {
 	State            policy.State      `json:"state"`
 }
 type Options struct {
-	Fixture    string
-	FixtureDir string
-	Fixtures   []string
-	Live       bool
-	LiveTarget string
-	TargetID   string
-	Host       string
-	Cluster    string
-	Stanza     string
-	Repository string
+	Fixture            string
+	FixtureDir         string
+	Fixtures           []string
+	Live               bool
+	LiveTarget         string
+	TargetID           string
+	Host               string
+	Cluster            string
+	Stanza             string
+	Repository         string
+	ObservedAtByTarget map[string]time.Time
 }
 
 func Build(c config.Config, opt Options, now time.Time) (Report, error) {
@@ -130,7 +131,11 @@ func Build(c config.Config, opt Options, now time.Time) (Report, error) {
 				report.CollectionErrors = append(report.CollectionErrors, ce)
 				continue
 			}
-			obs, e := metadata.Normalize(raw, withRepository(t, repo), now)
+			observedAt := now
+			if configured, ok := opt.ObservedAtByTarget[t.ID]; ok {
+				observedAt = configured
+			}
+			obs, e := metadata.Normalize(raw, withRepository(t, repo), observedAt)
 			if e != nil {
 				report.CollectionErrors = append(report.CollectionErrors, CollectionError{TargetID: t.ID, RepositoryID: repo.ID, Message: safeError(e)})
 				continue

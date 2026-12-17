@@ -3,6 +3,7 @@ package history
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -35,6 +36,38 @@ func fixtureRequest(t testContext, db string) (*Store, ImportRequest) {
 	}
 	now := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
 	return s, ImportRequest{FleetID: c.Fleet.ID, Target: target, Data: b, ObservedAt: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), IngestedAt: now, Source: "fixture", SourceID: "snapshot-1", SourcePath: "fixture.json"}
+}
+
+func TestOpenReadOnlyDoesNotCreateOrMigrateDatabase(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.sqlite")
+	if _, err := OpenReadOnly(missing); err == nil {
+		t.Fatal("read-only open created a missing database")
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("database appeared after read-only open: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "existing.sqlite")
+	blank, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = blank.Exec(`CREATE TABLE seed(id INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if err = blank.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenReadOnly(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err = r.Migrate(context.Background()); err == nil {
+		t.Fatal("read-only connection unexpectedly ran migrations")
+	}
+	if _, err = r.DB.Exec(`CREATE TABLE should_not_exist(id INTEGER)`); err == nil {
+		t.Fatal("read-only connection allowed a schema write")
+	}
 }
 func TestImportIsIdempotentAndPreservesRepeatObservations(t *testing.T) {
 	ctx := context.Background()
@@ -236,4 +269,27 @@ func FuzzHistoryIngestion(f *testing.F) {
 			t.Fatalf("store integrity: %v", err)
 		}
 	})
+}
+
+func TestHistoricalPolicyAssessmentsCanBeListedByTarget(t *testing.T) {
+	s, _ := fixtureRequest(t, "policy-history.db")
+	defer s.Close()
+	ctx := context.Background()
+	at := time.Date(2026, 12, 16, 12, 0, 0, 0, time.FixedZone("test", 3600))
+	if err := s.RecordPolicyAssessment(ctx, "assessment-1", "fleet-1", "target-a", "daily", at, []string{"PASS", "UNKNOWN"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordPolicyAssessment(ctx, "assessment-2", "fleet-1", "target-b", "weekly", at.Add(time.Hour), []string{"FAIL"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.ListPolicyAssessments(ctx, "fleet-1", "target-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].TargetID != "target-a" || rows[0].PolicyID != "daily" || string(rows[0].Result) != `["PASS","UNKNOWN"]` {
+		t.Fatalf("unexpected policy assessment rows: %+v", rows)
+	}
+	if rows[0].AssessedAt.Location() != time.UTC || !rows[0].AssessedAt.Equal(at) {
+		t.Fatalf("assessment timestamp lost UTC identity: %s", rows[0].AssessedAt)
+	}
 }

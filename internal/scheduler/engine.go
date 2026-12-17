@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sort"
@@ -23,6 +24,14 @@ type engine struct {
 // Schedule is deterministic. Resource-constrained modes reserve the estimated
 // interval; uncertainty is reported explicitly because overruns can still clash.
 func Schedule(input Scenario, alg Algorithm) (Plan, error) {
+	return ScheduleContext(context.Background(), input, alg)
+}
+
+// ScheduleContext is Schedule with cancellation checks between job placements.
+func ScheduleContext(ctx context.Context, input Scenario, alg Algorithm) (Plan, error) {
+	if err := ctx.Err(); err != nil {
+		return Plan{}, err
+	}
 	s := input.UTC()
 	if err := s.Validate(); err != nil {
 		return Plan{}, err
@@ -31,7 +40,7 @@ func Schedule(input Scenario, alg Algorithm) (Plan, error) {
 		return Plan{}, fmt.Errorf("unknown algorithm %q", alg)
 	}
 	if canUseLanePlanner(s, alg) {
-		return scheduleLanes(s, alg)
+		return scheduleLanesContext(ctx, s, alg)
 	}
 	e := &engine{scenario: s, resources: map[string]Resource{}, calendars: map[string]*calendar{}, decisions: map[string]Decision{}, end: horizonEnd(s)}
 	for _, r := range s.Resources {
@@ -42,6 +51,11 @@ func Schedule(input Scenario, alg Algorithm) (Plan, error) {
 	}
 	jobs := orderedJobs(s.Jobs, alg)
 	for index, j := range jobs {
+		if index%32 == 0 {
+			if err := ctx.Err(); err != nil {
+				return Plan{}, err
+			}
+		}
 		e.place(j, index, alg)
 	}
 	plan := Plan{Algorithm: alg, GeneratedAt: s.GeneratedAt, HorizonEnd: e.end}

@@ -2,6 +2,11 @@
 /pgbackfleet
 *.exe
 *.test
+*.out
+*.prof
+*.pprof
+coverage/
+coverage.out
 
 # SQLite stores and sidecars
 *.db
@@ -15,6 +20,8 @@
 
 # Language and tool caches
 __pycache__/
+.venv/
+venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

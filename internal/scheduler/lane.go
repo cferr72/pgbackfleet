@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"time"
@@ -71,6 +72,10 @@ func canUseLanePlanner(s Scenario, a Algorithm) bool {
 	return true
 }
 func scheduleLanes(s Scenario, a Algorithm) (Plan, error) {
+	return scheduleLanesContext(context.Background(), s, a)
+}
+
+func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, error) {
 	heaps := map[string]laneHeap{}
 	for _, r := range s.Resources {
 		h := make(laneHeap, r.Capacity)
@@ -102,7 +107,12 @@ func scheduleLanes(s Scenario, a Algorithm) (Plan, error) {
 	jobs := orderedJobs(s.Jobs, a)
 	decisions := map[string]Decision{}
 	end := horizonEnd(s)
-	for _, j := range jobs {
+	for i, j := range jobs {
+		if i%32 == 0 {
+			if err := ctx.Err(); err != nil {
+				return Plan{}, err
+			}
+		}
 		d := Decision{JobID: j.ID, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
 		start := j.Release.UTC()
 		if start.Before(s.GeneratedAt) {
@@ -168,6 +178,9 @@ func scheduleLanes(s Scenario, a Algorithm) (Plan, error) {
 			}
 		}
 		decisions[j.ID] = d
+	}
+	if err := ctx.Err(); err != nil {
+		return Plan{}, err
 	}
 	p := Plan{Algorithm: a, GeneratedAt: s.GeneratedAt, HorizonEnd: end}
 	for _, j := range s.Jobs {

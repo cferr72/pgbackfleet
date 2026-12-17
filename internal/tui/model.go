@@ -5,33 +5,64 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"pgbackfleet/internal/config"
+	"pgbackfleet/internal/metadata"
+	"pgbackfleet/internal/policy"
 )
 
 // FleetRow is the presentation projection used by the TUI; it does not expose
 // executable pgBackRest actions or infrastructure handles.
-type FleetRow struct{ Host, Site, Cluster, Stanza, Repository, PG, Latest, Chain, Policy, Freshness, Criticality string }
+type FleetRow struct {
+	Host, Site, Cluster, Stanza, Repository, PG, Latest, Chain, Policy, Freshness, Criticality string
+	TargetID, LatestFull, LatestDiff, LatestIncr, NextBackup, Duration, DataQuality            string
+	Target                                                                                     config.Target
+	PolicyConfig                                                                               config.Policy
+	Observations                                                                               []metadata.Observation
+	Assessments                                                                                []policy.Assessment
+}
 type Model struct {
 	Rows                          []FleetRow
 	Screen                        string
 	Cursor, Width, Height, Offset int
+	FleetOffset                   int
+	JobOffset, BackupOffset       int
 	Filter, Sort, Group           string
 	Help, Quit, Color             bool
 	Horizon                       string
+	Dataset                       *Dataset
+	Schedule                      *ScheduleSnapshot
+	Calculating                   bool
+	CalcError                     string
+	Generation                    uint64
+	ResourceCursor                int
+	DiagnosticFilter              string
+	Diagnostics                   []Diagnostic
+	JobCursor                     int
+	BackupCursor                  int
+	HistoryAll                    bool
+	HistoryType                   string
+	HistoryFilter                 string
+	tasks                         *taskRegistry
 }
 
 func New(rows []FleetRow) Model {
-	return Model{Rows: append([]FleetRow(nil), rows...), Screen: "Fleet", Width: 120, Height: 40, Sort: "host", Group: "host", Horizon: "24h", Color: os.Getenv("NO_COLOR") == ""}
+	return Model{Rows: append([]FleetRow(nil), rows...), tasks: newTaskRegistry(), Screen: "Fleet", Width: 120, Height: 40, Sort: "host", Group: "host", Horizon: "24h", Color: os.Getenv("NO_COLOR") == ""}
 }
 func (m Model) Visible() []FleetRow {
 	rows := make([]FleetRow, 0, len(m.Rows))
 	q := strings.ToLower(m.Filter)
 	for _, r := range m.Rows {
-		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{r.Host, r.Site, r.Cluster, r.Stanza, r.Repository, r.Policy, r.Criticality, r.Chain, r.Freshness}, " ")), q) {
+		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{r.Host, r.Site, r.Cluster, r.Stanza, r.Repository, r.Policy, r.Criticality, r.Chain, r.Freshness, r.DataQuality, r.Target.Policy}, " ")), q) {
 			rows = append(rows, r)
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
+		ga, gb := groupValue(a, m.Group), groupValue(b, m.Group)
+		if ga != gb {
+			return ga < gb
+		}
 		switch m.Sort {
 		case "cluster":
 			return a.Cluster < b.Cluster
@@ -46,17 +77,51 @@ func (m Model) Visible() []FleetRow {
 	return rows
 }
 func (m *Model) UpdateKey(key string) {
+	if key == "j" || key == "down" || key == "k" || key == "up" {
+		delta := 1
+		if key == "k" || key == "up" {
+			delta = -1
+		}
+		switch m.Screen {
+		case "Scheduler":
+			rows := schedulerDecisions(*m)
+			m.JobCursor = max(0, min(max(0, len(rows)-1), m.JobCursor+delta))
+			limit := max(1, min(8, m.Height-20))
+			if m.JobCursor < m.JobOffset {
+				m.JobOffset = m.JobCursor
+			} else if m.JobCursor >= m.JobOffset+limit {
+				m.JobOffset = m.JobCursor - limit + 1
+			}
+			return
+		case "Resources":
+			count := 0
+			if scheduleIsCurrent(*m) {
+				count = len(m.Schedule.Scenario.Resources)
+			}
+			m.ResourceCursor = max(0, min(max(0, count-1), m.ResourceCursor+delta))
+			return
+		case "Backups":
+			backups := selectedBackups(*m)
+			m.BackupCursor = max(0, min(max(0, len(backups)-1), m.BackupCursor+delta))
+			limit := max(1, m.Height-14)
+			if m.BackupCursor < m.BackupOffset {
+				m.BackupOffset = m.BackupCursor
+			} else if m.BackupCursor >= m.BackupOffset+limit {
+				m.BackupOffset = m.BackupCursor - limit + 1
+			}
+			return
+		}
+		if m.Screen == "Fleet" || m.Screen == "Detail" || m.Screen == "Policy" || m.Screen == "PITR" || m.Screen == "Diagnostics" {
+			m.Cursor = max(0, min(max(0, len(m.Visible())-1), m.Cursor+delta))
+			m.keepFleetCursorVisible()
+			return
+		}
+	}
 	switch key {
 	case "q":
 		m.Quit = true
 	case "?":
 		m.Help = !m.Help
-	case "j", "down":
-		m.Cursor++
-	case "k", "up":
-		if m.Cursor > 0 {
-			m.Cursor--
-		}
 	case "right":
 		m.Offset += 12
 	case "left":
@@ -108,6 +173,30 @@ func (m *Model) UpdateKey(key string) {
 		default:
 			m.Group = "host"
 		}
+	case "a":
+		m.HistoryAll = !m.HistoryAll
+	case "f":
+		switch m.HistoryType {
+		case "":
+			m.HistoryType = "full"
+		case "full":
+			m.HistoryType = "diff"
+		case "diff":
+			m.HistoryType = "incr"
+		default:
+			m.HistoryType = ""
+		}
+	case "v":
+		switch m.DiagnosticFilter {
+		case "":
+			m.DiagnosticFilter = "ERROR"
+		case "ERROR":
+			m.DiagnosticFilter = "WARNING"
+		case "WARNING":
+			m.DiagnosticFilter = "INFO"
+		default:
+			m.DiagnosticFilter = ""
+		}
 	case "h":
 		switch m.Horizon {
 		case "24h":
@@ -123,77 +212,16 @@ func (m *Model) UpdateKey(key string) {
 		m.Cursor = max(0, len(rows)-1)
 	}
 }
-func (m Model) View() string {
-	var b strings.Builder
-	title := "pgBackFleet 0.4.0-dev  |  SYNTHETIC DEMO"
-	if len(m.Rows) == 0 {
-		title = "pgBackFleet 0.4.0-dev  |  CONFIGURED OFFLINE OBSERVATIONS"
+func (m *Model) keepFleetCursorVisible() {
+	limit := max(1, (m.Height-12)/2)
+	if m.Cursor < m.FleetOffset {
+		m.FleetOffset = m.Cursor
+	} else if m.Cursor >= m.FleetOffset+limit {
+		m.FleetOffset = m.Cursor - limit + 1
 	}
-	if strings.HasPrefix(m.Filter, "\x00") {
-		m.Filter = ""
-	}
-	b.WriteString(title + "\n")
-	b.WriteString("Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics\n")
-	b.WriteString(strings.Repeat("─", max(20, m.Width)) + "\n")
-	b.WriteString("SCREEN: " + m.Screen)
-	if m.Filter != "" {
-		b.WriteString("   filter: " + m.Filter)
-	}
-	b.WriteString("   group: " + m.Group + "   sort: " + m.Sort + "\n")
-	switch m.Screen {
-	case "Fleet":
-		b.WriteString("HOST       CLUSTER      STANZA      REPO      PG       LATEST       CHAIN          POLICY    FRESHNESS\n")
-		rows := m.Visible()
-		limit := max(1, m.Height-9)
-		for i := 0; i < len(rows) && i < limit; i++ {
-			r := rows[i]
-			mark := " "
-			if i == m.Cursor {
-				mark = ">"
-			}
-			line := fmt.Sprintf("%s%-10s %-12s %-10s %-9s %-8s %-12s %-14s %-8s %s", mark, r.Host, r.Cluster, r.Stanza, r.Repository, r.PG, r.Latest, r.Chain, r.Policy, r.Freshness)
-			if m.Offset < len(line) {
-				line = line[m.Offset:]
-			}
-			if len(line) > m.Width {
-				line = line[:m.Width]
-			}
-			b.WriteString(line + "\n")
-		}
-		if len(rows) == 0 {
-			b.WriteString("No observations match. Missing evidence is UNKNOWN, never healthy.\n")
-		}
-		b.WriteString(fmt.Sprintf("\n%d clusters shown   Horizontal offset %d   Current row is advisory metadata only.\n", len(rows), m.Offset))
-	case "Detail":
-		rows := m.Visible()
-		if len(rows) > 0 {
-			r := rows[min(m.Cursor, len(rows)-1)]
-			b.WriteString(fmt.Sprintf("Cluster %s / host %s / site %s\nRepository %s · PostgreSQL %s · stanza %s\nLatest backup: %s\nChain: %s · policy: %s · observation: %s\nPress Esc to return. Missing evidence is UNKNOWN.\n", r.Cluster, r.Host, r.Site, r.Repository, r.PG, r.Stanza, r.Latest, r.Chain, r.Policy, r.Freshness))
-		}
-	case "Backups":
-		b.WriteString("Backup labels, type, start/stop, duration, DB/repo size, archive IDs and scoped references.\nDependency tree:  FULL 20261210-020000F\n                 └─ DIFF 20261211-020000D\n                    ├─ INCR 20261211-080000I\n                    └─ INCR 20261211-140000I\nReferences are repository scoped. Metadata consistency does not establish recoverability.\n")
-	case "Scheduler":
-		b.WriteString("SIMULATION ONLY · no schedule execution\nHorizon: " + m.Horizon + "  Strategy: EDF with simulated runtime resource admission\nPlanned starts differ from simulated actual starts; token limits are configured assumptions.\nRequired jobs: FULL / DIFF / INCR    Priorities and deadlines from advisory policy inputs\nOverlapping cron: conflicts   Staggered cron: static   Resource-aware EDF: plan   EDF + simulated admission: overrun-aware\nDelayed jobs, infeasible obligations, policy violations and recommendation explanations appear here.\n")
-	case "Resources":
-		b.WriteString("Configured token capacities and planned use (not measured bandwidth, CPU or IOPS)\nHOST / EXECUTION HOST / CLUSTER / REPOSITORY / STORAGE GROUP / NETWORK GROUP / EXTERNAL RESERVED\nBottlenecks and saturated periods are synthetic planning assumptions; select a resource to inspect consumers.\n")
-	case "History":
-		b.WriteString("SQLite history · provenance · observed/imported timestamps · source ID · estimator · sample count\nDuration and size trends: ▂▃▅▆▃   uncertainty: HIGH (synthetic evidence)\nSynthetic and measured history stay explicitly labeled. Filter: cluster / repository / type.\n")
-	case "Policy":
-		b.WriteString("Policy requirements: repository, FULL / DIFF / INCR freshness, latest freshness, observation freshness.\nSubstitution: configured FULL/DIFF/INCR-satisfies-latest flags only. Upcoming deadlines and violations remain inspectable.\n")
-	case "PITR":
-		b.WriteString("WAL continuity: NOT EVALUATED\nRepository integrity: NOT VERIFIED\nRecovery demonstrated: NO\nPITR coverage: UNKNOWN\nMetadata ranges and timelines are reported as evidence only; extrema do not prove continuity.\n")
-	case "Diagnostics":
-		b.WriteString("Collection failures · stale observations · metadata/reference errors · identity conflicts\nPolicy violations · missing config/history · infeasible schedules · invalid simulation inputs\nNo pgBackRest log evidence is fabricated.\n")
-	}
-	if m.Help {
-		b.WriteString("\nHELP: 1-8/F1-F8 screens  ↑/↓ or j/k move  / search  s sort  g grouping  h horizon  ←/→ scroll  ? help  q quit\n")
-	}
-	b.WriteString("\nF1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics   ? Help   q Quit\nREAD ONLY · OFFLINE FIRST · NO OPERATIONAL ACTIONS\n")
-	if !m.Color {
-		return b.String()
-	}
-	return "\x1b[36m" + b.String() + "\x1b[0m"
 }
+func (m Model) View() string { return renderModel(m) }
+
 func DemoRows(n int) []FleetRow {
 	rows := make([]FleetRow, n)
 	for i := range rows {

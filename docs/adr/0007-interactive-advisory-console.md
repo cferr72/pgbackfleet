@@ -28,4 +28,4 @@ No framework wins every criterion. Bubble Tea was selected for a small functiona
 
 ## Consequences
 
-Opening `tui --config` only parses the explicitly named YAML file and labels absent observations UNKNOWN. Demo mode uses generated synthetic rows. This prototype has no asynchronous network or scheduler task to cancel. Before adding either, use generation IDs and cancellation contexts so stale results cannot replace a newer view.
+Opening `tui --config` reads only the explicitly named YAML file and labels absent observations UNKNOWN. Demo mode uses generated synthetic fixtures through the metadata parser, policy engine, SQLite observation store, scheduler, runtime dispatcher and independent validators. Scheduler calculations run asynchronously with cancellation, request-generation checks, and safe shutdown. The configuration schema still has no supplied schedule or resource capacity model; configured fleets therefore do not receive an invented schedule. See the [Phase 4B integration report](../reports/phase4b-integration-report.md) for verification and remaining limits.

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,12 @@ import (
 const SchemaVersion = 1
 
 type Store struct{ DB *sql.DB }
+
+type PolicyAssessment struct {
+	ID, TargetID, PolicyID string
+	AssessedAt             time.Time
+	Result                 json.RawMessage
+}
 
 func Open(path string) (*Store, error) {
 	if path == "" {
@@ -38,6 +45,28 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// OpenReadOnly opens an existing history database without migrations or file creation.
+func OpenReadOnly(path string) (*Store, error) {
+	if path == "" {
+		return nil, errors.New("database path is required")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String() + "?mode=ro&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if err = db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &Store{DB: db}, nil
 }
 func (s *Store) Close() error { return s.DB.Close() }
 
@@ -431,6 +460,30 @@ func (s *Store) RecordPolicyAssessment(ctx context.Context, id, fleet, target, p
 	}
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO policy_assessments VALUES(?,?,?,?,?,?)`, id, fleet, target, at.UTC().Format(time.RFC3339Nano), policy, string(b))
 	return err
+}
+
+func (s *Store) ListPolicyAssessments(ctx context.Context, fleet, target string) ([]PolicyAssessment, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT assessment_id,target_id,policy_id,assessed_at,result_json FROM policy_assessments WHERE fleet_id=? AND (?='' OR target_id=?) ORDER BY assessed_at,assessment_id`, fleet, target, target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PolicyAssessment{}
+	for rows.Next() {
+		var x PolicyAssessment
+		var at string
+		var result string
+		if err := rows.Scan(&x.ID, &x.TargetID, &x.PolicyID, &at, &result); err != nil {
+			return nil, err
+		}
+		x.Result = json.RawMessage(result)
+		x.AssessedAt, err = time.Parse(time.RFC3339Nano, at)
+		if err != nil {
+			return nil, fmt.Errorf("parse historical policy assessment timestamp: %w", err)
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
 }
 
 // BackupTo creates a consistent, standalone SQLite snapshot using VACUUM INTO.
