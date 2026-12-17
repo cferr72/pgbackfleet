@@ -6,6 +6,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"pgbackfleet/internal/app"
 	"pgbackfleet/internal/config"
@@ -42,6 +43,10 @@ type Model struct {
 	RefreshCompleted              int
 	RefreshTotal                  int
 	RefreshError                  string
+	RefreshInterval               time.Duration
+	RefreshTimerID                uint64
+	RefreshFailures               int
+	LastRefreshAt, NextRefreshAt  time.Time
 	refreshEvents                 chan app.Progress
 	refreshContext                context.Context
 	CalcError                     string

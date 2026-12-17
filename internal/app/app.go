@@ -16,11 +16,16 @@ import (
 )
 
 type CollectionError struct {
-	TargetID     string `json:"target_id"`
-	RepositoryID string `json:"repository_id"`
-	Message      string `json:"message"`
-	ExitCode     int    `json:"exit_code"`
-	StderrSHA256 string `json:"stderr_sha256,omitempty"`
+	TargetID     string        `json:"target_id"`
+	RepositoryID string        `json:"repository_id"`
+	Message      string        `json:"message"`
+	ExitCode     int           `json:"exit_code"`
+	StderrSHA256 string        `json:"stderr_sha256,omitempty"`
+	StartedAt    time.Time     `json:"collection_started_at,omitempty"`
+	CompletedAt  time.Time     `json:"collection_completed_at,omitempty"`
+	Duration     time.Duration `json:"collection_duration_ns,omitempty"`
+	SourceID     string        `json:"source_id,omitempty"`
+	Outcome      string        `json:"collection_outcome,omitempty"`
 }
 type TargetReport struct {
 	Target            config.Target          `json:"target"`

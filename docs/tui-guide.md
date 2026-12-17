@@ -1,6 +1,6 @@
 # TUI user guide
 
-The console is read only and offline first. Launch the deterministic 50-cluster demo with `./run-demo.sh`, or use `./run-demo.sh --clusters 250`. A configured fleet is opened explicitly with `pgbackfleet tui --config FILE`; optional offline evidence can be supplied with `--fixture-dir DIR` and an existing local `--history-db FILE`. The application never discovers hosts. Configured fleet mode without fixture evidence displays UNKNOWN. Scheduling is available for the bundled synthetic scenarios; a configured schedule input is not yet modeled by the configuration schema.
+The console is read only and offline first. Launch the deterministic 50-cluster demo with `./run-demo.sh`, or use `./run-demo.sh --clusters 250`. A configured fleet is opened explicitly with `pgbackfleet tui --config FILE`; optional offline evidence can be supplied with `--fixture-dir DIR` and an existing local `--history-db FILE`. The application never discovers hosts. `--live` explicitly collects configured read-only metadata and feeds planning in memory; `--refresh-interval 5m` enables periodic refresh only with `--live`. Without sufficient live, fixture, or historical evidence, planning reports unknown/unresolved obligations.
 
 ## Fleet
 
@@ -12,11 +12,11 @@ The selected fleet row opens normalized backup labels, type, start/stop, duratio
 
 ## Scheduler and Resources
 
-Entering either screen calculates the existing overlapping cron, staggered cron, resource-aware EDF and EDF with simulated runtime admission strategies in the background. The default highlighted strategy is EDF with simulated admission. `Tab` compares strategies; `h` recalculates a 24-hour, 7-day or 30-day horizon. Use ↑/↓ to select a job explanation. The schedule shows planned starts separately from simulated actual starts and reports delays, deadlines, priorities, estimates, resources, unscheduled work and validator findings. Ctrl-C cancels the active calculation. A changed filter does not restart it.
+Entering either screen calculates the configured policy obligations or bundled synthetic strategies in the background. `Tab` compares strategies; `h` recalculates a 24-hour, 7-day or 30-day horizon. Use ↑/↓ to select a job explanation. The schedule shows planned starts separately from simulated actual starts and reports original deadlines, catch-up recommendations, priorities, estimates, resources, unresolved obligations and validator findings. It distinguishes observed compliance from projected coverage assuming earlier planned jobs succeed; future execution outcomes remain unknown. Ctrl-C cancels the active calculation. A changed filter does not restart it.
 
 Resource capacities and intervals come from the selected synthetic scheduler scenario. They are concurrency-token assumptions, not measured bandwidth, CPU, or IOPS. The resource view separates planned and actual intervals, includes synthetic external reservations, and lists consuming jobs. Use ↑/↓ to choose a resource, `Tab` to change strategy, and Enter to open a consuming job in Scheduler.
 
-The configuration schema has no schedule or resource-capacity input model yet. Configured fleet mode therefore reports that scheduler calculations are unavailable instead of inventing a schedule.
+Configured schedules require explicit resource identities/capacities and policy evidence; missing data is left unresolved rather than invented.
 
 ## History, Policy, PITR and Diagnostics
 

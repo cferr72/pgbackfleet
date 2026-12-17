@@ -476,10 +476,10 @@ func TestSchedulerSummarySeparatesPlannedAndSimulatedOutcomes(t *testing.T) {
 func TestConfiguredFleetSchedulingUsesConfiguredPolicyAndHistory(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	capacity := 2
-	c := config.Config{SchemaVersion: 2, Fleet: config.Fleet{ID: "real-fleet"}, Hosts: []config.Host{{ID: "exec"}}, Clusters: []config.Cluster{{ID: "cluster", HostID: "exec"}}, Targets: []config.Target{{ID: "target", HostID: "exec", ClusterID: "cluster", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "daily", Repositories: []config.Repository{{ID: "repo", Index: 1, ResourceGroups: []string{"storage"}}}}}, Policies: map[string]config.Policy{"daily": {FullMaxAge: "24h", FallbackDuration: "2h"}}, ResourceGroups: []config.ResourceGroup{{ID: "storage", Kind: "storage", Capacity: &capacity, PhysicalID: "san"}}}
+	c := config.Config{SchemaVersion: 2, Fleet: config.Fleet{ID: "real-fleet"}, Hosts: []config.Host{{ID: "exec"}}, Clusters: []config.Cluster{{ID: "cluster", HostID: "exec"}}, Targets: []config.Target{{ID: "target", HostID: "exec", ClusterID: "cluster", SystemID: "sys", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "daily", Repositories: []config.Repository{{ID: "repo", Index: 1, ResourceGroups: []string{"storage"}}}}}, Policies: map[string]config.Policy{"daily": {FullMaxAge: "24h", FallbackDuration: "2h"}}, ResourceGroups: []config.ResourceGroup{{ID: "storage", Kind: "storage", Capacity: &capacity, PhysicalID: "san"}}}
 	completed := now.Add(-3 * time.Hour)
 	ok := false
-	d := &Dataset{Config: c, Now: now, Records: []history.Record{{FleetID: "real-fleet", TargetID: "target", ClusterID: "cluster", RepositoryID: "repo", BackupID: "backup-1", BackupType: "full", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now, ErrorValue: &ok}}}
+	d := &Dataset{Config: c, Now: now, Records: []history.Record{{FleetID: "real-fleet", TargetID: "target", ClusterID: "cluster", SystemID: "sys", PGVersion: "17", RepositoryID: "repo", BackupID: "backup-1", BackupType: "full", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now, ErrorValue: &ok, Source: "operator-json", SourceID: "obs-1"}}}
 	snap, err := Calculate(context.Background(), d, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)

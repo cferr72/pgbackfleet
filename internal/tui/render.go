@@ -33,6 +33,16 @@ func renderModel(m Model) string {
 	if m.RefreshError != "" {
 		fmt.Fprintf(&b, " · %s", m.RefreshError)
 	}
+	if m.LiveEnabled && m.RefreshInterval > 0 {
+		last, next := "never", "pending"
+		if !m.LastRefreshAt.IsZero() {
+			last = m.LastRefreshAt.Local().Format("2006-01-02 15:04:05 MST")
+		}
+		if !m.NextRefreshAt.IsZero() {
+			next = m.NextRefreshAt.Local().Format("2006-01-02 15:04:05 MST")
+		}
+		fmt.Fprintf(&b, " · last refresh %s · next refresh %s", last, next)
+	}
 	filter := m.Filter
 	if m.Screen == "History" {
 		filter = m.HistoryFilter
@@ -274,6 +284,21 @@ func renderScheduler(b *strings.Builder, m Model) {
 	for _, issue := range m.Schedule.Issues {
 		fmt.Fprintf(b, "%s %s/%s/%s: %s\n", issue.State, issue.TargetID, issue.RepositoryID, issue.BackupType, issue.Reason)
 	}
+	requiredScheduled := 0
+	if len(m.Schedule.Results) > 0 {
+		result := m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)]
+		for _, decision := range result.Plan.Decisions {
+			if j := jobByID(result.Jobs, decision.JobID); j.Required && decision.Scheduled {
+				requiredScheduled++
+			}
+		}
+	}
+	requiredTotal := len(m.Schedule.Scenario.Jobs) + len(m.Schedule.Issues)
+	unresolved := requiredTotal - requiredScheduled
+	if unresolved < 0 {
+		unresolved = 0
+	}
+	fmt.Fprintf(b, "required obligations=%d · successfully scheduled jobs=%d · unresolved required obligations=%d\n", requiredTotal, requiredScheduled, unresolved)
 	if len(m.Schedule.Results) == 0 {
 		fmt.Fprintln(b, "No schedule results are available.")
 		return
@@ -334,6 +359,9 @@ func renderScheduler(b *strings.Builder, m Model) {
 		fmt.Fprintf(b, "%-22s %-13s %-13s %-9s %-9s %-13s %-13s %s p=%d %v\n", d.JobID, planned, actual, delay, j.Duration.Round(time.Minute), complete, j.Deadline.Format("01-02 15:04"), d.Status, j.Priority, requirements(j.Requirements))
 		if i == m.JobCursor {
 			fmt.Fprintf(b, "  explanation: %s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
+			if d.AssumesPreviousSuccess {
+				fmt.Fprintln(b, "  projected compliance assumes every earlier scheduled occurrence succeeds; future outcomes are unknown")
+			}
 			fmt.Fprintf(b, "  timeline: %s\n", jobTimeline(d, execs[d.JobID], m.Schedule.Scenario.GeneratedAt, m.Schedule.Scenario.Horizon))
 		}
 	}

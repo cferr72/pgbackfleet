@@ -1,6 +1,7 @@
 package history
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"time"
@@ -33,9 +34,26 @@ type Estimate struct {
 // EstimateFromRecords uses one latest observation per stable backup identity.
 // Future-completed or future-observed records are excluded at the as-of cut.
 func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.Time, method Method, fallback time.Duration, targetSize int64) Estimate {
+	currentMajor, generationObserved, generationConflict := 0, time.Time{}, false
+	for _, r := range records {
+		if r.ClusterID != cluster || r.RepositoryID != repo || r.SystemID == "" || r.PGVersion == "" || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+			continue
+		}
+		major := 0
+		if _, err := fmt.Sscanf(r.PGVersion, "%d", &major); err != nil || major <= 0 {
+			continue
+		}
+		if r.ObservedAt.After(generationObserved) {
+			currentMajor, generationObserved, generationConflict = major, r.ObservedAt, false
+		} else if r.ObservedAt.Equal(generationObserved) && major != currentMajor {
+			generationConflict = true
+		}
+	}
 	latest := map[string]Record{}
 	for _, r := range records {
-		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || (r.ErrorValue != nil && *r.ErrorValue) || r.Duration <= 0 || r.CompletedAt == nil || r.CompletedAt.After(asOf) || r.ObservedAt.After(asOf) {
+		major := 0
+		_, majorErr := fmt.Sscanf(r.PGVersion, "%d", &major)
+		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || r.BackupID == "" || r.SystemID == "" || majorErr != nil || major != currentMajor || generationConflict || generationObserved.IsZero() || r.Duration <= 0 || r.CompletedAt == nil || r.CompletedAt.After(asOf) || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
 			continue
 		}
 		old, ok := latest[r.BackupID]
@@ -45,6 +63,9 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 	}
 	xs := make([]Record, 0, len(latest))
 	for _, r := range latest {
+		if r.ErrorValue == nil || *r.ErrorValue || r.Warning != "" || r.CompletedAt.After(r.ObservedAt) {
+			continue
+		}
 		xs = append(xs, r)
 	}
 	sort.Slice(xs, func(i, j int) bool { return xs[i].CompletedAt.Before(*xs[j].CompletedAt) })
@@ -170,7 +191,7 @@ type Accuracy struct {
 func WalkForward(records []Record, cluster, repo, typ string, minHistory int, deadlineSlack time.Duration) Accuracy {
 	first := map[string]Record{}
 	for _, r := range records {
-		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || (r.ErrorValue != nil && *r.ErrorValue) || r.Duration <= 0 || r.CompletedAt == nil || r.StartedAt == nil || r.ObservedAt.Before(*r.CompletedAt) {
+		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || r.ErrorValue == nil || *r.ErrorValue || r.Warning != "" || r.SystemID == "" || r.PGVersion == "" || r.Duration <= 0 || r.CompletedAt == nil || r.StartedAt == nil || r.ObservedAt.Before(*r.CompletedAt) {
 			continue
 		}
 		old, ok := first[r.BackupID]

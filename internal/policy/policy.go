@@ -31,6 +31,51 @@ type Assessment struct {
 	ObservationID string     `json:"source_observation"`
 }
 
+type BackupRequirement struct {
+	Metric        string
+	Type          string
+	MaxAge        string
+	EligibleTypes []string
+	Global        bool
+}
+
+// BackupRequirements is the shared definition used by evaluation and planning.
+// Latest freshness is target-wide; the other requirements apply per repository.
+func BackupRequirements(p config.Policy) []BackupRequirement {
+	out := []BackupRequirement{}
+	add := func(metric, typ, age string, eligible []string, global bool) {
+		if age != "" {
+			out = append(out, BackupRequirement{Metric: metric, Type: typ, MaxAge: age, EligibleTypes: eligible, Global: global})
+		}
+	}
+	add("full_age", "full", p.FullMaxAge, []string{"full"}, false)
+	diff := []string{"diff"}
+	if p.FullSatisfiesDiff {
+		diff = append(diff, "full")
+	}
+	add("differential_age", "diff", p.DiffMaxAge, diff, false)
+	incr := []string{"incr"}
+	if p.FullSatisfiesIncr {
+		incr = append(incr, "full")
+	}
+	if p.DiffSatisfiesIncr {
+		incr = append(incr, "diff")
+	}
+	add("incremental_age", "incr", p.IncrMaxAge, incr, false)
+	latest := []string{}
+	if p.FullSatisfiesLatest {
+		latest = append(latest, "full")
+	}
+	if p.DiffSatisfiesLatest {
+		latest = append(latest, "diff")
+	}
+	if p.IncrSatisfiesLatest {
+		latest = append(latest, "incr")
+	}
+	add("latest_backup_age", "latest", p.LatestBackupMaxAge, latest, true)
+	return out
+}
+
 func Evaluate(t config.Target, p config.Policy, observations []metadata.Observation, now time.Time) []Assessment {
 	out := []Assessment{}
 	if p.Criticality == "" {
@@ -44,7 +89,10 @@ func Evaluate(t config.Target, p config.Policy, observations []metadata.Observat
 	}
 	obsByRepo := map[string]metadata.Observation{}
 	for _, o := range observations {
-		obsByRepo[o.RepositoryID] = o
+		old, ok := obsByRepo[o.RepositoryID]
+		if !ok || o.ObservedAt.After(old.ObservedAt) {
+			obsByRepo[o.RepositoryID] = o
+		}
 	}
 	for _, r := range t.Repositories {
 		o, ok := obsByRepo[r.ID]
@@ -66,30 +114,43 @@ func Evaluate(t config.Target, p config.Policy, observations []metadata.Observat
 				out = append(out, assessment(t, p, r.ID, "observation_age", state, age.Round(time.Second).String(), p.ObservationMaxAge, &ts, reason, o.ID))
 			}
 		}
-		for _, rule := range []struct{ name, limit, typ string }{{"full_age", p.FullMaxAge, "full"}, {"differential_age", p.DiffMaxAge, "diff"}, {"incremental_age", p.IncrMaxAge, "incr"}} {
-			if rule.limit == "" {
+		for _, rule := range BackupRequirements(p) {
+			if rule.Global {
 				continue
 			}
 			if !ok {
-				out = append(out, assessment(t, p, r.ID, rule.name, Unknown, "missing", rule.limit, nil, "repository observation is missing", ""))
+				out = append(out, assessment(t, p, r.ID, rule.Metric, Unknown, "missing", rule.MaxAge, nil, "repository observation is missing", ""))
 				continue
 			}
-			out = append(out, evaluateType(t, p, o, rule.name, rule.typ, rule.limit, now))
+			out = append(out, evaluateType(t, p, o, rule, now))
 		}
 	}
 	// A full may satisfy the generic freshness objective only when policy explicitly opts in.
 	if p.LatestBackupMaxAge != "" {
 		candidate := latestCandidate{}
-		eligible := map[string]bool{"full": p.FullSatisfiesLatest, "diff": p.DiffSatisfiesLatest, "incr": p.IncrSatisfiesLatest}
-		for _, o := range observations {
+		var eligible []string
+		for _, rule := range BackupRequirements(p) {
+			if rule.Global {
+				eligible = rule.EligibleTypes
+				break
+			}
+		}
+		eligibleSet := map[string]bool{}
+		for _, typ := range eligible {
+			eligibleSet[typ] = true
+		}
+		for _, o := range obsByRepo {
 			if o.RepositoryCode == nil || *o.RepositoryCode != 0 || !observationFresh(o, p, now) {
 				continue
 			}
 			for _, b := range o.Backups {
-				if !eligible[b.Type] || b.Error == nil || *b.Error || b.Stop == nil {
+				if !eligibleSet[b.Type] || b.Error == nil || *b.Error || b.Stop == nil || b.Stop.After(o.ObservedAt) {
 					continue
 				}
 				if b.ChainState != "CONSISTENT" {
+					continue
+				}
+				if o.TargetID != t.ID || o.ClusterID != t.ClusterID || t.SystemID == "" || b.SystemID != t.SystemID {
 					continue
 				}
 				if candidate.at == nil || b.Stop.After(*candidate.at) {
@@ -153,16 +214,23 @@ type latestCandidate struct {
 	backup metadata.Backup
 }
 
-func evaluateType(t config.Target, p config.Policy, o metadata.Observation, metric, typ, limit string, now time.Time) Assessment {
+func evaluateType(t config.Target, p config.Policy, o metadata.Observation, rule BackupRequirement, now time.Time) Assessment {
+	if o.TargetID != t.ID || o.ClusterID != t.ClusterID || o.RepositoryID == "" {
+		return assessment(t, p, o.RepositoryID, rule.Metric, Unknown, "identity mismatch", rule.MaxAge, &o.ObservedAt, "observation target, cluster or repository identity does not match configuration", o.ID)
+	}
 	if o.RepositoryCode == nil || *o.RepositoryCode != 0 {
-		return assessment(t, p, o.RepositoryID, metric, Unknown, o.RepositoryStatus, limit, &o.ObservedAt, "repository status is missing or failed", o.ID)
+		return assessment(t, p, o.RepositoryID, rule.Metric, Unknown, o.RepositoryStatus, rule.MaxAge, &o.ObservedAt, "repository status is missing or failed", o.ID)
 	}
 	if !observationFresh(o, p, now) {
-		return assessment(t, p, o.RepositoryID, metric, Unknown, o.ObservedAt.UTC().Format(time.RFC3339), p.ObservationMaxAge, &o.ObservedAt, "source observation is stale or has a future timestamp", o.ID)
+		return assessment(t, p, o.RepositoryID, rule.Metric, Unknown, o.ObservedAt.UTC().Format(time.RFC3339), p.ObservationMaxAge, &o.ObservedAt, "source observation is stale or has a future timestamp", o.ID)
 	}
 	var latest *time.Time
+	eligible := map[string]bool{}
+	for _, typ := range rule.EligibleTypes {
+		eligible[typ] = true
+	}
 	for _, b := range o.Backups {
-		if b.Type != typ || b.Error == nil || *b.Error || b.Stop == nil || b.ChainState != "CONSISTENT" {
+		if !eligible[b.Type] || b.Error == nil || *b.Error || b.Stop == nil || b.Stop.After(o.ObservedAt) || b.ChainState != "CONSISTENT" || t.SystemID == "" || b.SystemID != t.SystemID {
 			continue
 		}
 		if latest == nil || b.Stop.After(*latest) {
@@ -171,7 +239,7 @@ func evaluateType(t config.Target, p config.Policy, o metadata.Observation, metr
 		}
 	}
 	if latest == nil {
-		return assessment(t, p, o.RepositoryID, metric, Unknown, "missing successful "+typ+" backup", limit, nil, "no qualifying backup metadata; absence does not imply a failed attempt", o.ID)
+		return assessment(t, p, o.RepositoryID, rule.Metric, Unknown, "missing successful "+rule.Type+" backup", rule.MaxAge, nil, "no qualifying backup metadata; absence does not imply a failed attempt", o.ID)
 	}
 	age := now.Sub(*latest)
 	s := Pass
@@ -179,11 +247,11 @@ func evaluateType(t config.Target, p config.Policy, o metadata.Observation, metr
 	if age < 0 {
 		s = Unknown
 		reason = "backup timestamp is in the future (clock skew)"
-	} else if d, _ := time.ParseDuration(limit); age > d {
+	} else if d, _ := time.ParseDuration(rule.MaxAge); age > d {
 		s = Fail
-		reason = fmt.Sprintf("%s backup overdue by %s", typ, (age - d).Round(time.Second))
+		reason = fmt.Sprintf("%s backup overdue by %s", rule.Type, (age - d).Round(time.Second))
 	}
-	return assessment(t, p, o.RepositoryID, metric, s, age.Round(time.Second).String(), limit, latest, reason, o.ID)
+	return assessment(t, p, o.RepositoryID, rule.Metric, s, age.Round(time.Second).String(), rule.MaxAge, latest, reason, o.ID)
 }
 func observationFresh(o metadata.Observation, p config.Policy, now time.Time) bool {
 	if p.ObservationMaxAge == "" {

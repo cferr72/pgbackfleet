@@ -71,36 +71,40 @@ type Policy struct {
 	TimeZone            string        `json:"time_zone,omitempty"`
 }
 type Job struct {
-	ID                string        `json:"id"`
-	FleetID           string        `json:"fleet_id,omitempty"`
-	SiteID            string        `json:"site_id,omitempty"`
-	ClusterID         string        `json:"cluster_id"`
-	ExecutionHostID   string        `json:"execution_host_id"`
-	PostgresHostID    string        `json:"postgres_host_id,omitempty"`
-	PostgreSQLMajor   int           `json:"postgresql_major,omitempty"`
-	DatabaseSizeBytes int64         `json:"database_size_bytes,omitempty"`
-	Criticality       string        `json:"criticality,omitempty"`
-	Stanza            string        `json:"stanza"`
-	RepositoryID      string        `json:"repository_id"`
-	Type              BackupType    `json:"type"`
-	PolicyID          string        `json:"policy_id,omitempty"`
-	Required          bool          `json:"required"`
-	Redundant         bool          `json:"redundant,omitempty"`
-	Priority          int           `json:"priority"`
-	Release           time.Time     `json:"release"`
-	Deadline          time.Time     `json:"deadline"`
-	Duration          time.Duration `json:"duration_ns"`
-	EstimateMethod    string        `json:"estimate_method,omitempty"`
-	EstimateEvidence  int           `json:"estimate_evidence,omitempty"`
-	EstimateQuality   string        `json:"estimate_quality,omitempty"`
-	OriginalStart     time.Time     `json:"original_start,omitempty"`
-	StaggeredStart    time.Time     `json:"staggered_start,omitempty"`
-	Requirements      []Requirement `json:"requirements"`
-	Dependencies      []string      `json:"dependencies,omitempty"`
-	Windows           []Window      `json:"windows,omitempty"`
-	Blackouts         []Blackout    `json:"blackouts,omitempty"`
-	Preference        string        `json:"preference,omitempty"`
-	Optional          bool          `json:"optional,omitempty"`
+	ID                     string        `json:"id"`
+	ObligationID           string        `json:"obligation_id,omitempty"`
+	Occurrence             int           `json:"occurrence,omitempty"`
+	AssumesPreviousSuccess bool          `json:"assumes_previous_success,omitempty"`
+	CatchUp                bool          `json:"catch_up,omitempty"`
+	FleetID                string        `json:"fleet_id,omitempty"`
+	SiteID                 string        `json:"site_id,omitempty"`
+	ClusterID              string        `json:"cluster_id"`
+	ExecutionHostID        string        `json:"execution_host_id"`
+	PostgresHostID         string        `json:"postgres_host_id,omitempty"`
+	PostgreSQLMajor        int           `json:"postgresql_major,omitempty"`
+	DatabaseSizeBytes      int64         `json:"database_size_bytes,omitempty"`
+	Criticality            string        `json:"criticality,omitempty"`
+	Stanza                 string        `json:"stanza"`
+	RepositoryID           string        `json:"repository_id"`
+	Type                   BackupType    `json:"type"`
+	PolicyID               string        `json:"policy_id,omitempty"`
+	Required               bool          `json:"required"`
+	Redundant              bool          `json:"redundant,omitempty"`
+	Priority               int           `json:"priority"`
+	Release                time.Time     `json:"release"`
+	Deadline               time.Time     `json:"deadline"`
+	Duration               time.Duration `json:"duration_ns"`
+	EstimateMethod         string        `json:"estimate_method,omitempty"`
+	EstimateEvidence       int           `json:"estimate_evidence,omitempty"`
+	EstimateQuality        string        `json:"estimate_quality,omitempty"`
+	OriginalStart          time.Time     `json:"original_start,omitempty"`
+	StaggeredStart         time.Time     `json:"staggered_start,omitempty"`
+	Requirements           []Requirement `json:"requirements"`
+	Dependencies           []string      `json:"dependencies,omitempty"`
+	Windows                []Window      `json:"windows,omitempty"`
+	Blackouts              []Blackout    `json:"blackouts,omitempty"`
+	Preference             string        `json:"preference,omitempty"`
+	Optional               bool          `json:"optional,omitempty"`
 }
 type Reservation struct {
 	ID           string        `json:"id"`
@@ -121,21 +125,24 @@ type Scenario struct {
 	Observations []Observation `json:"observations,omitempty"`
 }
 type Decision struct {
-	JobID             string        `json:"job_id"`
-	OriginalStart     time.Time     `json:"original_start,omitempty"`
-	Release           time.Time     `json:"release,omitempty"`
-	Deadline          time.Time     `json:"deadline,omitempty"`
-	EstimatedDuration time.Duration `json:"estimated_duration_ns,omitempty"`
-	EstimateMethod    string        `json:"estimate_method,omitempty"`
-	EstimateEvidence  int           `json:"estimate_evidence,omitempty"`
-	EstimateQuality   string        `json:"estimate_quality,omitempty"`
-	Scheduled         bool          `json:"scheduled"`
-	Start             time.Time     `json:"start,omitempty"`
-	Finish            time.Time     `json:"finish,omitempty"`
-	Slack             time.Duration `json:"slack_ns,omitempty"`
-	Status            string        `json:"status"`
-	Reasons           []string      `json:"reasons"`
-	Uncertainty       string        `json:"uncertainty,omitempty"`
+	JobID                  string        `json:"job_id"`
+	ObligationID           string        `json:"obligation_id,omitempty"`
+	Occurrence             int           `json:"occurrence,omitempty"`
+	AssumesPreviousSuccess bool          `json:"assumes_previous_success,omitempty"`
+	OriginalStart          time.Time     `json:"original_start,omitempty"`
+	Release                time.Time     `json:"release,omitempty"`
+	Deadline               time.Time     `json:"deadline,omitempty"`
+	EstimatedDuration      time.Duration `json:"estimated_duration_ns,omitempty"`
+	EstimateMethod         string        `json:"estimate_method,omitempty"`
+	EstimateEvidence       int           `json:"estimate_evidence,omitempty"`
+	EstimateQuality        string        `json:"estimate_quality,omitempty"`
+	Scheduled              bool          `json:"scheduled"`
+	Start                  time.Time     `json:"start,omitempty"`
+	Finish                 time.Time     `json:"finish,omitempty"`
+	Slack                  time.Duration `json:"slack_ns,omitempty"`
+	Status                 string        `json:"status"`
+	Reasons                []string      `json:"reasons"`
+	Uncertainty            string        `json:"uncertainty,omitempty"`
 }
 type Plan struct {
 	Algorithm   Algorithm   `json:"algorithm"`
@@ -183,7 +190,8 @@ func (s Scenario) Validate() error {
 		if !j.Type.valid() {
 			return fmt.Errorf("job %q has invalid backup type %q", j.ID, j.Type)
 		}
-		if j.Release.IsZero() || j.Deadline.IsZero() || j.Duration <= 0 || !j.Deadline.After(j.Release) {
+		validCatchUp := j.CatchUp && !j.Deadline.After(s.GeneratedAt) && !j.Release.Before(s.GeneratedAt)
+		if j.Release.IsZero() || j.Deadline.IsZero() || j.Duration <= 0 || (!j.Deadline.After(j.Release) && !validCatchUp) {
 			return fmt.Errorf("job %q has invalid timestamps or duration", j.ID)
 		}
 		if j.Release.Location() != time.UTC || j.Deadline.Location() != time.UTC {

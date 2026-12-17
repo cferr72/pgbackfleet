@@ -107,7 +107,11 @@ func LoadDemo(clusters int) (*Dataset, error) {
 		if i%29 == 28 {
 			fixtureData[t.ID] = []byte("{synthetic unavailable metadata")
 		} else {
-			raw, e := syntheticSnapshot(base, i, 0)
+			snapshotDay := 0
+			if i%17 == 0 {
+				snapshotDay = 3
+			}
+			raw, e := syntheticSnapshot(base, i, snapshotDay)
 			if e != nil {
 				store.Close()
 				cleanup()
@@ -140,7 +144,11 @@ func LoadDemo(clusters int) (*Dataset, error) {
 		t.SystemID = c.Clusters[i].SystemID
 		t.ClusterCriticality = c.Clusters[i].Criticality
 		for day := 0; day < 3; day++ {
-			raw, e := syntheticSnapshot(base, i, day)
+			snapshotDay := day
+			if i%17 == 0 {
+				snapshotDay += 3
+			}
+			raw, e := syntheticSnapshot(base, i, snapshotDay)
 			if e != nil {
 				store.Close()
 				cleanup()
@@ -566,6 +574,46 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		snap.Results = append(snap.Results, r)
 	}
 	return snap, nil
+}
+
+func mergeLiveRecords(existing []history.Record, report app.Report) []history.Record {
+	out := append([]history.Record(nil), existing...)
+	seen := make(map[string]bool, len(out))
+	for _, r := range out {
+		seen[r.TargetID+"\x00"+r.RepositoryID+"\x00"+r.BackupID+"\x00"+r.SourceID] = true
+	}
+	for _, tr := range report.Targets {
+		for _, o := range tr.Observations {
+			for _, b := range o.Backups {
+				key := tr.Target.ID + "\x00" + o.RepositoryID + "\x00" + b.ID + "\x00" + o.ID
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				r := history.Record{FleetID: report.FleetID, TargetID: tr.Target.ID, ClusterID: tr.Target.ClusterID, SystemID: b.SystemID, PGVersion: b.PGVersion, RepositoryID: o.RepositoryID, BackupID: b.ID, BackupType: b.Type, Label: b.Label, ObservedAt: o.ObservedAt, Provenance: "live-in-memory", Source: "live-refresh:" + o.Source, SourceID: o.ID, RawSHA256: o.RawSHA256, ErrorState: string(b.ErrorState), Warning: strings.Join(b.ChainIssues, "; ")}
+				if b.Start != nil {
+					x := *b.Start
+					r.StartedAt = &x
+				}
+				if b.Stop != nil {
+					x := *b.Stop
+					r.CompletedAt = &x
+				}
+				if b.Start != nil && b.Stop != nil {
+					r.Duration = b.Stop.Sub(*b.Start)
+				}
+				if b.Size != nil {
+					r.SizeBytes = *b.Size
+				}
+				if b.Error != nil {
+					x := *b.Error
+					r.ErrorValue = &x
+				}
+				out = append(out, r)
+			}
+		}
+	}
+	return out
 }
 
 func inputFingerprint(d *Dataset) string {

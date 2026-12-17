@@ -67,29 +67,34 @@ type Backup struct {
 	ObservationID             string     `json:"observation_id"`
 }
 type Observation struct {
-	ID                        string     `json:"id"`
-	TargetID                  string     `json:"target_id"`
-	HostID                    string     `json:"host_id"`
-	ClusterID                 string     `json:"cluster_id"`
-	ConfiguredSystemID        string     `json:"configured_system_id,omitempty"`
-	Stanza                    string     `json:"stanza"`
-	RepositoryID              string     `json:"repository_id"`
-	RepoIndex                 int        `json:"repo_index"`
-	ObservedAt                time.Time  `json:"observed_at"`
-	Source                    string     `json:"source"`
-	RawSHA256                 string     `json:"raw_sha256"`
-	StanzaStatus              string     `json:"stanza_status"`
-	StanzaStatusState         FieldState `json:"stanza_status_state"`
-	RepositoryCollectionState FieldState `json:"repository_collection_state"`
-	DatabaseCollectionState   FieldState `json:"database_collection_state"`
-	BackupCollectionState     FieldState `json:"backup_collection_state"`
-	RepositoryStatus          string     `json:"repository_status"`
-	RepositoryCode            *int       `json:"repository_code,omitempty"`
-	RepositorySize            *int64     `json:"repository_size,omitempty"`
-	Backups                   []Backup   `json:"backups"`
-	ChainState                string     `json:"chain_state"`
-	ChainIssues               []string   `json:"chain_issues,omitempty"`
-	Evidence                  []Evidence `json:"evidence"`
+	ID                        string        `json:"id"`
+	TargetID                  string        `json:"target_id"`
+	HostID                    string        `json:"host_id"`
+	ClusterID                 string        `json:"cluster_id"`
+	ConfiguredSystemID        string        `json:"configured_system_id,omitempty"`
+	Stanza                    string        `json:"stanza"`
+	RepositoryID              string        `json:"repository_id"`
+	RepoIndex                 int           `json:"repo_index"`
+	ObservedAt                time.Time     `json:"observed_at"`
+	CollectionStartedAt       time.Time     `json:"collection_started_at,omitempty"`
+	CollectionCompletedAt     time.Time     `json:"collection_completed_at,omitempty"`
+	CollectionDuration        time.Duration `json:"collection_duration_ns,omitempty"`
+	CollectionOutcome         string        `json:"collection_outcome,omitempty"`
+	SourceID                  string        `json:"source_id,omitempty"`
+	Source                    string        `json:"source"`
+	RawSHA256                 string        `json:"raw_sha256"`
+	StanzaStatus              string        `json:"stanza_status"`
+	StanzaStatusState         FieldState    `json:"stanza_status_state"`
+	RepositoryCollectionState FieldState    `json:"repository_collection_state"`
+	DatabaseCollectionState   FieldState    `json:"database_collection_state"`
+	BackupCollectionState     FieldState    `json:"backup_collection_state"`
+	RepositoryStatus          string        `json:"repository_status"`
+	RepositoryCode            *int          `json:"repository_code,omitempty"`
+	RepositorySize            *int64        `json:"repository_size,omitempty"`
+	Backups                   []Backup      `json:"backups"`
+	ChainState                string        `json:"chain_state"`
+	ChainIssues               []string      `json:"chain_issues,omitempty"`
+	Evidence                  []Evidence    `json:"evidence"`
 }
 type rawDB struct {
 	ID       *int            `json:"id"`
@@ -372,8 +377,22 @@ func assessChain(o *Observation) {
 		}
 		if b.ReferencesState == Value {
 			for _, label := range b.References {
-				if parent := findBackup(o.Backups, label); parent != nil && !sameGeneration(*b, *parent) {
+				parent := findBackup(o.Backups, label)
+				if parent == nil {
+					addIssue(b, "backup dependency is missing from repository metadata")
+					continue
+				}
+				if !sameGeneration(*b, *parent) {
 					addIssue(b, "backup reference crosses database generation identity")
+				}
+				if parent.Error == nil || *parent.Error {
+					addIssue(b, "backup dependency success state is missing or failed")
+				}
+				if parent.ChainState != "CONSISTENT" {
+					addIssue(b, "backup dependency metadata chain is inconsistent")
+				}
+				if parent.Stop == nil || b.Stop == nil || parent.Stop.After(*b.Stop) {
+					addIssue(b, "backup dependency completion order is unknown or invalid")
 				}
 			}
 		}

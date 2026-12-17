@@ -4,12 +4,26 @@ import (
 	"context"
 	"errors"
 	tea "github.com/charmbracelet/bubbletea"
+	"pgbackfleet/internal/app"
 	"strings"
+	"time"
 )
 
 func (m Model) Init() tea.Cmd {
 	if m.LiveEnabled {
-		return func() tea.Msg { return startLiveRefreshMsg{} }
+		cmds := []tea.Cmd{func() tea.Msg { return startLiveRefreshMsg{} }}
+		if m.RefreshInterval > 0 {
+			delay := m.RefreshInterval
+			if !m.NextRefreshAt.IsZero() {
+				delay = time.Until(m.NextRefreshAt)
+			}
+			if delay <= 0 {
+				delay = m.RefreshInterval
+			}
+			id := m.RefreshTimerID
+			cmds = append(cmds, tea.Tick(delay, func(time.Time) tea.Msg { return periodicRefreshMsg{id: id} }))
+		}
+		return tea.Batch(cmds...)
 	}
 	return nil
 }
@@ -17,6 +31,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case startLiveRefreshMsg:
 		return m, m.beginRefresh()
+	case periodicRefreshMsg:
+		if !m.LiveEnabled || m.RefreshInterval <= 0 || v.id != m.RefreshTimerID {
+			return m, nil
+		}
+		if m.Refreshing {
+			return m, m.schedulePeriodicRefresh()
+		}
+		refresh := m.beginRefresh()
+		timer := m.schedulePeriodicRefresh()
+		return m, tea.Batch(refresh, timer)
 	case liveRefreshProgressMsg:
 		if v.id != m.RefreshID || !m.Refreshing {
 			return m, nil
@@ -32,12 +56,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Refreshing = false
 		m.RefreshTaskID = 0
+		m.LastRefreshAt = time.Now().UTC()
 		if v.err != nil {
 			m.RefreshError = "live refresh failed"
-			return m, nil
+			m.RefreshFailures++
+			return m, m.schedulePeriodicRefresh()
 		}
+		if refreshReportFailed(v.report) {
+			m.RefreshFailures++
+		} else {
+			m.RefreshFailures = 0
+		}
+		m.cancelSchedule()
+		m.Dataset.Records = mergeLiveRecords(m.Dataset.Records, v.report)
 		m.Dataset.Report = v.report
 		m.Dataset.Now = v.report.GeneratedAt
+		m.Schedule = nil
 		m.Rows = projectFleet(m.Dataset)
 		m.Cursor = min(m.Cursor, max(0, len(m.Visible())-1))
 		m.keepFleetCursorVisible()
@@ -45,7 +79,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.RefreshError = "live refresh cancelled; retained observations are marked stale"
 		}
 		m.Diagnostics = collectDiagnostics(m.Dataset, m.Schedule)
-		return m, nil
+		if m.Screen == "Scheduler" || m.Screen == "Resources" {
+			return m, tea.Batch(m.beginSchedule(), m.schedulePeriodicRefresh())
+		}
+		return m, m.schedulePeriodicRefresh()
 	case tea.WindowSizeMsg:
 		m.Width = v.Width
 		m.Height = v.Height
@@ -156,6 +193,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+func refreshReportFailed(report app.Report) bool {
+	return report.Cancelled || len(report.CollectionErrors) > 0
+}
+
 func Run(m Model) error {
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	final, err := p.Run()

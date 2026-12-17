@@ -326,3 +326,23 @@ func TestStopBeforeStartTimestampIsInconsistent(t *testing.T) {
 		t.Fatalf("timestamp anomaly passed: %v", o[0].ChainIssues)
 	}
 }
+
+func TestDependentBackupCannotBeEligibleWhenParentSuccessIsUnknownOrFailed(t *testing.T) {
+	start := time.Unix(100, 0).UTC()
+	fullStop := start.Add(time.Minute)
+	diffStop := fullStop.Add(time.Minute)
+	databaseID := 1
+	good, failed := false, true
+	full := Backup{ID: "full-id", Label: "full", Type: "full", TypeState: Value, LabelState: Value, Start: &start, Stop: &fullStop, Error: &failed, ErrorState: Value, DatabaseID: &databaseID, SystemID: "sys", PGVersion: "17", IdentityState: "KNOWN", PriorState: Missing, ReferencesState: Value}
+	diff := Backup{ID: "diff-id", Label: "diff", Type: "diff", TypeState: Value, LabelState: Value, Start: &fullStop, Stop: &diffStop, Error: &good, ErrorState: Value, DatabaseID: &databaseID, SystemID: "sys", PGVersion: "17", IdentityState: "KNOWN", Prior: "full", PriorState: Value, References: []string{"full"}, ReferencesState: Value}
+	o := Observation{Backups: []Backup{full, diff}}
+	assessChain(&o)
+	if o.Backups[1].ChainState != "INCONSISTENT" {
+		t.Fatalf("dependent backup passed with failed parent: %+v", o.Backups[1])
+	}
+	o.Backups[0].Error = nil
+	assessChain(&o)
+	if o.Backups[1].ChainState != "INCONSISTENT" {
+		t.Fatalf("dependent backup passed with unknown parent success: %+v", o.Backups[1])
+	}
+}

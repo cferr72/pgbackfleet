@@ -2,6 +2,8 @@
 
 Phase 3 stores imported pgBackRest metadata in a local SQLite database through `database/sql` and `modernc.org/sqlite` v1.34.5. The selected driver is pure Go and does not require CGO, which preserves single-binary builds. The module requires Go 1.23.0; tested with Go 1.23.12. `modernc.org/sqlite` is BSD-3-Clause. `mattn/go-sqlite3` is MIT but requires CGO and a C toolchain. Pin and review the full transitive license inventory before distribution.
 
+History is not automatically deleted. Operators who need retention should stop pgBackFleet, make a private backup/export of the SQLite database, and remove old evidence only through an explicitly reviewed database maintenance process. Keep an untouched backup before manual cleanup; do not edit a database while the application is using it. Live advisory refresh can operate with in-memory evidence and does not require persistence.
+
 ## Identity and observations
 
 The schema is at migration version 1. Migrations run transactionally. A backup identity includes fleet, cluster, PostgreSQL system identifier and generation/version, physical repository identity, and pgBackRest backup label. `repoN` indexes are never used as physical repository identity. This prevents cross-fleet, cross-generation, and cross-repository merges. Reimporting an observation is idempotent; a new snapshot of an existing backup appends an observation while retaining one backup record. Snapshot time, ingestion time, source/source ID, normalized metadata, source-label hash, size, completion time and duration provenance are kept separately. Missing backups do not imply failed attempts.

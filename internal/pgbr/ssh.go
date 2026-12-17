@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ type SSHAdapter struct {
 }
 
 func (a SSHAdapter) Info(ctx context.Context, host config.Host, target config.Target, repo config.Repository) (Result, error) {
-	if host.Transport != "ssh" || host.ID == "" || host.Address == "" || host.User == "" || strings.ContainsAny(host.Address+host.User, "\x00\r\n") {
+	if host.Transport != "ssh" || !config.ValidID(host.ID) || !safeSSHAddress(host.Address) || !safeSSHUser(host.User) {
 		return Result{}, errors.New("explicit SSH execution host is required")
 	}
 	if !safeRemoteToken(host.Address) || !safeRemoteToken(host.User) || target.ID == "" || target.Stanza == "" || !config.ValidID(target.Stanza) || target.ConfigPath == "" || strings.ContainsAny(target.ConfigPath, "\x00\r\n") || repo.Index < 1 {
@@ -51,7 +52,7 @@ func (a SSHAdapter) Info(ctx context.Context, host config.Host, target config.Ta
 	for _, arg := range args {
 		remote += " " + shellQuote(arg)
 	}
-	sshArgs := []string{"-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "RequestTTY=no", "-o", "PermitLocalCommand=no", "-o", "ConnectTimeout=10"}
+	sshArgs := []string{"-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "RequestTTY=no", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ControlPersist=no", "-o", "ConnectTimeout=10"}
 	if host.KnownHostsFile != "" {
 		if strings.ContainsAny(host.KnownHostsFile, "\x00\r\n") {
 			return Result{}, errors.New("invalid known-hosts path")
@@ -113,6 +114,36 @@ func (a SSHAdapter) Info(ctx context.Context, host config.Host, target config.Ta
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
 func safeRemoteToken(s string) bool {
 	return s != "" && !strings.HasPrefix(s, "-") && !strings.ContainsAny(s, "\x00\r\n \t")
+}
+
+func safeSSHUser(s string) bool {
+	if s == "" || strings.HasPrefix(s, "-") {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-", r)) {
+			return false
+		}
+	}
+	return true
+}
+
+func safeSSHAddress(s string) bool {
+	if s == "" || strings.ContainsAny(s, "\x00\r\n \t@%") || strings.HasPrefix(s, "-") {
+		return false
+	}
+	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		return net.ParseIP(strings.Trim(s, "[]")) != nil
+	}
+	if net.ParseIP(s) != nil {
+		return true
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(".-", r)) {
+			return false
+		}
+	}
+	return true
 }
 
 var _ io.Writer = (*cappedBuffer)(nil)

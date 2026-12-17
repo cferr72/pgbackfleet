@@ -172,7 +172,7 @@ func (e *engine) reserve(id string, start, end time.Time, reqs []Requirement) {
 	}
 }
 func (e *engine) place(j Job, index int, alg Algorithm) {
-	d := Decision{JobID: j.ID, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
+	d := Decision{JobID: j.ID, ObligationID: j.ObligationID, Occurrence: j.Occurrence, AssumesPreviousSuccess: j.AssumesPreviousSuccess, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
 	for _, dep := range j.Dependencies {
 		dd, ok := e.decisions[dep]
 		if !ok || !dd.Scheduled {
@@ -219,7 +219,11 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 		e.decisions[j.ID] = d
 		return
 	}
-	for start.Add(j.Duration).Equal(j.Deadline) || start.Add(j.Duration).Before(j.Deadline) {
+	placementDeadline := j.Deadline
+	if !placementDeadline.After(e.scenario.GeneratedAt) {
+		placementDeadline = e.end
+	}
+	for start.Add(j.Duration).Equal(placementDeadline) || start.Add(j.Duration).Before(placementDeadline) {
 		if end, ok := e.nextPolicyInterval(start, j.Duration, j.Windows, j.Blackouts); !ok {
 			break
 		} else if end.After(start) {
@@ -237,6 +241,9 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 			d.Slack = j.Deadline.Sub(d.Finish)
 			d.Status = "SCHEDULED"
 			d.Reasons = append(d.Reasons, "all configured resource capacities available for estimated interval")
+			if !j.Deadline.After(e.scenario.GeneratedAt) {
+				d.Reasons = append(d.Reasons, "earliest safe catch-up recommendation; original missed deadline retained")
+			}
 			if !j.Deadline.After(d.Finish) {
 				d.Status = "OVERDUE"
 				d.Reasons = append(d.Reasons, "estimated finish meets or exceeds deadline")
@@ -256,7 +263,7 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 	if j.Deadline.Before(e.scenario.GeneratedAt) {
 		d.Status = "OVERDUE_UNSCHEDULED"
 		d.Reasons = append(d.Reasons, "policy completion deadline passed before planning horizon")
-	} else if j.Release.Add(j.Duration).After(j.Deadline) {
+	} else if j.Release.Add(j.Duration).After(j.Deadline) && j.Deadline.After(e.scenario.GeneratedAt) {
 		d.Status = "INFEASIBLE"
 		d.Reasons = append(d.Reasons, "proven: earliest possible start plus duration exceeds deadline")
 	}

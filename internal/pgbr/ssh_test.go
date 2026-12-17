@@ -36,13 +36,26 @@ func TestSSHInfoUsesStrictReadOnlyAllowlistedRemoteCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := string(raw)
-	for _, want := range []string{"StrictHostKeyChecking=yes", "BatchMode=yes", "ForwardAgent=no", "backup-a.example.invalid", "collector@backup-a.example.invalid", "pgbackrest", "info", "--output=json", "--repo=2"} {
+	for _, want := range []string{"StrictHostKeyChecking=yes", "BatchMode=yes", "ForwardAgent=no", "ControlMaster=no", "ControlPath=none", "ControlPersist=no", "backup-a.example.invalid", "collector@backup-a.example.invalid", "pgbackrest", "info", "--output=json", "--repo=2"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("SSH args missing %q: %s", want, args)
 		}
 	}
 	if strings.Contains(args, "backup ") || strings.Contains(args, "restore") || strings.Contains(args, "stanza-create") {
 		t.Fatalf("mutating command exposed: %s", args)
+	}
+}
+
+func TestSSHRejectsHostAndUserParserMetacharacters(t *testing.T) {
+	target := config.Target{ID: "target-a", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf"}
+	for _, host := range []config.Host{
+		{ID: "exec-a", Address: "user@host.invalid", User: "collector", Transport: "ssh"},
+		{ID: "exec-a", Address: "host.invalid", User: "collector;touch", Transport: "ssh"},
+		{ID: "exec-a", Address: "-oProxyCommand=evil", User: "collector", Transport: "ssh"},
+	} {
+		if _, err := (SSHAdapter{}).Info(context.Background(), host, target, config.Repository{Index: 1}); err == nil {
+			t.Fatalf("unsafe SSH host/user accepted: %+v", host)
+		}
 	}
 }
 

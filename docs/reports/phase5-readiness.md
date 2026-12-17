@@ -1,13 +1,13 @@
 # Phase 5 implementation and alpha decision-gate report
 
-Status: implementation candidate; **not approved for public alpha or production use**.
+Status: Phase 5B remediation candidate; **NO-GO for merge/publication until independent approval and owner decisions**. This report authorizes no merge, release, publication, production use, or Phase 6 work.
 
 ## Implementation summary
 
 - Added version 2 YAML fleet topology and explicit host, repository, resource, policy, window, blackout, existing-job, and external-reservation identities. Schema 1 remains supported. Invalid or unresolved references and nonpositive capacities are rejected; missing capacity is not synthesized.
-- Added a configured scenario builder that uses repository-scoped successful history and configured policy/resource evidence. Missing or stale evidence yields explicit UNKNOWN/UNSCHEDULED issues. Demo scheduling remains confined to demo mode.
+- Added shared policy obligation generation, latest qualifying backup requirements, recurring 24-hour/7-day/30-day jobs, explicit substitutions, overdue catch-up recommendations, and per-obligation scheduled/unresolved counts. Future outcomes remain projections, never observed history.
 - Added local and system OpenSSH `pgbackrest info --output=json` collection, bounded output and execution time, strict host-key checking, bounded global/per-host workers, retries, progress, partial failure, cancellation, and retained stale observations. `backup`, `restore`, `check`, `verify`, `expire`, stanza operations, archive operations, SQL, sudo, and arbitrary remote commands are not exposed by the product.
-- Added explicit `collect`, configured `schedule recommend`, and opt-in TUI `--live`; ordinary configured TUI startup remains offline. History writes require explicit `--ingest-history`; inspection uses a no-migration read-only open.
+- Added explicit `collect`, configured `schedule recommend`, opt-in TUI `--live`, and opt-in `--refresh-interval`; ordinary configured TUI startup remains offline. Live evidence feeds in-memory planning without database writes. History writes still require explicit `--ingest-history`; inspection uses a no-migration read-only open.
 - Scheduler and Resources screens distinguish planned results from execution simulation; unavailable simulations display N/A. Added alpha documentation, compatibility evidence, architecture, SSH ADR, threat model, limitations, build instructions, and pull-request CI.
 
 ## Architecture and transport decision
@@ -22,12 +22,12 @@ On Go 1.27.5:
 
 | Check | Result |
 |---|---|
-| `go test ./...` | PASS |
-| `go test -race ./...` | PASS (TUI package took 162.7s) |
-| `go vet ./...` | PASS |
+| `go test ./...` | PASS on the Phase 5B working tree (Go 1.27.5) |
+| `go test -race ./...` | Earlier base result is not candidate evidence. Phase 5B targeted overlap regression passes; a full candidate race run remains pending. |
+| `go vet ./...` | PASS on the Phase 5B working tree |
 | `CGO_ENABLED=0 go build -trimpath -buildvcs=false` | PASS |
 | `PATH=<Go 1.27.5>/bin python3 -m unittest discover -s tests -p 'test_*.py' -v` | PASS, 8 tests; PTY selection and copied-binary assertions executed (no skips) |
-| `govulncheck ./...` | No reachable vulnerabilities; tool reported one vulnerability in a required module that it did not find called by this code. Review the full verbose advisory before a release. |
+| `govulncheck -show verbose ./...` | 0 reachable vulnerabilities. GO-2026-5024 affects `golang.org/x/sys@v0.30.0` Windows `NewNTUnicodeString` integer overflow; fixed in v0.44.0. The required symbol is not imported/called. v0.44.0 declares Go 1.25, so upgrading breaks the documented Go 1.23 floor; defer pending owner decision to keep that floor or raise it. |
 | Gitleaks `detect` over all local refs | PASS, nine commits scanned at audit time, no leaks |
 
 ## Disposable integration laboratory
@@ -49,13 +49,27 @@ One-shot synthetic benchmarks on an 11th Gen Intel Core i7-1185G7, Linux amd64, 
 
 These are single-iteration synthetic measurements, not production or lab refresh latency. A full 50/250/1,000-target live-refresh, SQLite ingestion, timeout, and peak-RSS performance campaign has not been completed. These measurements do not establish throughput/SLOs.
 
+Additional one-iteration integrated TUI synthetic benchmarks (`go test -bench ... -benchtime=1x -benchmem`), same host/toolchain:
+
+| Operation | Demo clusters | Time | Allocated |
+|---|---:|---:|---:|
+| Scheduler calculation | 50 | 175.65 ms | 47.52 MB |
+| Scheduler calculation | 250 | 4.00 s | 920.38 MB |
+| Fleet render | 50 | 5.42 ms | 168.7 KB |
+| Fleet render | 250 | 8.60 ms | 642.2 KB |
+| History query | 50 | 15.68 ms | 1.64 MB |
+| History query | 250 | 73.41 ms | 9.76 MB |
+| Policy evaluation | 1,000 configured targets | 20.93 ms | 9.65 MB |
+
+The scheduler result at 250 clusters is a material scaling concern. The sizes are synthetic demo clusters, not fleet targets, and allocated bytes are not peak resident memory. No large-scale transport, collection concurrency, partial-failure latency, or SQLite ingestion throughput result is claimed.
+
 ## Security and confidentiality review
 
 - SSH selection/host identity and read-only command allowlist have positive and negative unit/lab coverage; host keys are never auto-accepted. Passwords and private keys are not part of the configuration schema.
 - Output sizes and command time are bounded; stderr is redacted from collection diagnostics. Metadata and configuration rendered in the terminal pass through control-character sanitization tests.
 - SQLite creation uses private file mode and rejects symlink/nonregular or unsafe existing paths. Read-only inspection requires an existing database and does not migrate it.
 - Workflow permissions are `contents: read`; actions are pinned to immutable commit SHAs; no deployment/release workflow exists.
-- Gitleaks scanned all nine commits reachable from local refs at audit time and found no credential patterns. Later commits in this PR only update this readiness report. Gitleaks cannot establish ownership, employer authorization, or absence of non-pattern-sensitive disclosures. The prior Actions runs and this PR's runs exposed no artifacts; checked logs contained no credential-pattern matches. Logs did contain hosted-runner `/home/...` paths, not workstation paths. The integration lab Docker build context excludes generated state and keys (`lab/.dockerignore`); a rebuild reported a 39-byte context.
+- An earlier Gitleaks scan covered nine commits at audit time. Gitleaks is not installed in this environment, and that scan does not cover this candidate. Final candidate all-ref scanning remains a release gate. It cannot establish ownership or employer authorization. No artifacts or release have been published. The integration lab Docker build context excludes generated state and keys (`lab/.dockerignore`).
 - Git history contained nine commits at audit time; author metadata was GitHub noreply metadata. Repository branches at review time were `main`, `phase4b/tui-domain-integration`, and this Phase 5 branch. No history rewriting was performed.
 - `govulncheck` reported no reachable vulnerabilities, with one not-called module advisory as described above. This is not a complete supply-chain/license audit. The dependency license inventory requires owner/legal review before publication.
 
@@ -68,10 +82,10 @@ These are single-iteration synthetic measurements, not production or lab refresh
 | Remote collection boundary | Implemented, live-tested in disposable lab; only info is exposed. SSH still depends on system OpenSSH and remote shell semantics. |
 | Partial failures and stale results | Implemented and regression-tested; prior successful observations remain marked stale when refresh fails. |
 | Persistent provenance and read-only inspection | Implemented with opt-in ingestion and separate synthetic/imported/direct collection source labels; inspection avoids database creation/migration. |
-| PostgreSQL 15–19 compatibility | Partial: live-tested 15.x and 17.x against pgBackRest 2.60.1; fixture-tested 17.10/2.58.0; 16, 18, and 19 remain untested. See [compatibility matrix](../compatibility-matrix.md). |
+| PostgreSQL 15–19 compatibility | One representative pair per major against pgBackRest 2.60.1: 15.x/17.x live SSH; 16.16/18.7/19.0 actual metadata fixture-ingestion. Other combinations remain untested. See [compatibility matrix](../compatibility-matrix.md). |
 | Full requested performance matrix | Incomplete; synthetic spot benchmarks only, no complete 50/250/1,000 refresh/RSS campaign. |
-| Periodic refresh and retention execution | Not implemented; manual refresh works, retention policies are configuration/documentation only and no evidence is automatically deleted. |
-| DST/calendar policy coverage | Daily local windows and midnight crossing are supported/tested; complex recurrence, holidays, and explicit DST fold/gap policy require operator review. |
+| Periodic refresh | Implemented live-only and opt-in; no overlap, failure backoff, cancellation, visible last/next times. Automatic history deletion is not implemented. |
+| DST/calendar policy coverage | Ambiguous and nonexistent local schedule times are rejected; overnight windows and Vaduz/Zurich and UTC cases are tested. |
 | Public release approval | Not granted. Repository must remain private; no license selected and no artifact/release published. |
 
 ## Traceability and release checklist
@@ -90,3 +104,23 @@ These are single-iteration synthetic measurements, not production or lab refresh
 | Alpha docs and packaging prep | README, quick start, config/CLI, architecture, contributing, security, changelog, compatibility, build guide, demo capture. License and release assets remain pending approval. |
 
 Required before publication: independent Phase 5 review; resolve or explicitly accept the uncalled dependency advisory; complete full performance and requested compatibility matrices; review licenses and provenance; obtain owner confirmation of publication rights/employer authorization; select a project license; approve public release; and independently verify reproducible artifacts. The current draft PR is a review gate only. This report authorizes no merge, publication, production use, or Phase 6 work.
+
+## Phase 5B independent review disposition
+
+| Finding | Result | Evidence / remaining gate |
+|---|---|---|
+| Latest backup obligation omitted | Corrected | Shared `policy.BackupRequirements`; regression for latest-only policy. |
+| Recurring horizon obligations absent | Corrected in code; validator regression passes | Weekly full, daily differential, 12-hour incremental, mixed repositories, catch-up, horizon and substitution cases; independent test validator checks projected 30-day coverage. |
+| Evidence falsely/incorrectly qualified | Corrected | Explicit success status, identity/generation, observation cutoff, completion ordering, conflict/deduplication and synthetic exclusion regressions. |
+| Chain eligibility and fallback semantics | **Partially corrected; P1 remains open** | Missing/failed/unknown dependencies make descendants ineligible and no recoverability is claimed. pgBackRest documents automatic full fallback when no full exists for an incremental request; the advisor does not distinguish requested from potentially effective type or account for fallback duration/resources. This public gate is unresolved. See [pgBackRest user guide](https://pgbackrest.org/user-guide.html). |
+| Live TUI data omitted from planning | Corrected | In-memory provenance-tagged merge, recalculation and stale result invalidation; no database write required. |
+| Refresh/calculation concurrency | Targeted regression passes | `go test -race ./internal/tui -run TestConcurrentRefreshScheduleHorizonNavigationCancellationAndShutdown -count=1`; full candidate race suite pending. |
+| Collection head-of-line blocking/timestamps | Corrected | Fair host-queue dispatcher and per-command timing/outcome regression. Disposable SSH lab previously exercised slow/unreachable/auth/key failures. |
+| DST ambiguity | Corrected | Rejects ambiguous/nonexistent local time; overnight, Vaduz/Zurich and UTC cases covered. |
+| SSH trust and command boundary | Hardened and documented | ADR 0008; strict host keys, validated identifiers, no ControlMaster reuse, allowlisted fixed command, disposable lab coverage. Operator SSH config/proxies, local executable, remote account/shell/PATH remain trusted. |
+| Periodic refresh | Implemented | Live-only, disabled by default, no overlap, backoff, cancellation, visible timestamps and timer regressions. |
+| Performance matrix | **Incomplete; public gate not met** | Synthetic 250-cluster scheduler calculation: 4.00 s and 920 MB allocated in one iteration; 50-cluster: 176 ms/47.5 MB. Existing 50/250 render and history-query measurements exist, but no matched 50/250/1,000 target mock/live collection, SQLite ingestion, slow-host, or peak RSS campaign. No real-fleet metrics claimed. |
+| Dependency advisory | Reachability absent; owner decision pending | GO-2026-5024, `golang.org/x/sys@v0.30.0`, Windows-only; fixed in v0.44.0 (requires Go 1.25 vs documented Go 1.23). |
+| Final secret scan/public artifacts | Pending final candidate commit | Gitleaks v8.30.1 history scan before this commit covered 10 reachable commits with no findings; rescan all refs after the final candidate commit. No artifacts or release have been published. |
+
+Mandatory publication readiness is **NO-GO** pending a full candidate race run, final candidate clean Linux binary/PTY checks, final all-ref secret scan, complete performance campaign or owner-approved limitation, license/provenance review, vulnerability-floor decision, publication/employer authorization, explicit license approval, and owner release approval. MIT is recommended only. Keep PR #2 draft, repository private, unmerged, and unreleased. No Phase 6 work is authorized.

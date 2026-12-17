@@ -69,6 +69,15 @@ policies:
 	}
 }
 
+func TestPeriodicRefreshRequiresLiveModeAndPositiveInterval(t *testing.T) {
+	for _, args := range [][]string{{"--refresh-interval", "1m"}, {"--live", "--config", "ignored.yaml", "--refresh-interval", "0s"}, {"--live", "--config", "ignored.yaml", "--refresh-interval", "invalid"}} {
+		out, errOut := commandFiles(t)
+		if code := runTUI(args, out, errOut); code == 0 {
+			t.Fatalf("invalid periodic refresh args accepted: %v", args)
+		}
+	}
+}
+
 func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	out, err := commandFiles(t)
 	if code := run([]string{"version"}, out, err); code != 0 {

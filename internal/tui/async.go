@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"pgbackfleet/internal/app"
+	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
 )
 
@@ -89,6 +90,7 @@ type scheduleResultMsg struct {
 }
 
 type startLiveRefreshMsg struct{}
+type periodicRefreshMsg struct{ id uint64 }
 type liveRefreshResultMsg struct {
 	id     uint64
 	report app.Report
@@ -107,8 +109,8 @@ func (m *Model) beginRefresh() tea.Cmd {
 	if m.tasks == nil {
 		m.tasks = newTaskRegistry()
 	}
-	if m.RefreshTaskID != 0 {
-		m.tasks.cancel(m.RefreshTaskID)
+	if m.RefreshTaskID != 0 || m.Refreshing {
+		return nil
 	}
 	id, ctx, ok := m.tasks.start()
 	if !ok {
@@ -145,6 +147,24 @@ func (m *Model) beginRefresh() tea.Cmd {
 	return tea.Batch(run, watchLiveProgress(id, ctx, ch))
 }
 
+func (m *Model) schedulePeriodicRefresh() tea.Cmd {
+	if !m.LiveEnabled || m.RefreshInterval <= 0 {
+		return nil
+	}
+	delay := m.RefreshInterval
+	if m.RefreshFailures > 0 {
+		factor := 1 << min(m.RefreshFailures, 6)
+		delay *= time.Duration(factor)
+		if delay > time.Hour {
+			delay = time.Hour
+		}
+	}
+	m.RefreshTimerID++
+	id := m.RefreshTimerID
+	m.NextRefreshAt = time.Now().UTC().Add(delay)
+	return tea.Tick(delay, func(time.Time) tea.Msg { return periodicRefreshMsg{id: id} })
+}
+
 func watchLiveProgress(id uint64, ctx context.Context, ch <-chan app.Progress) tea.Cmd {
 	return func() tea.Msg {
 		select {
@@ -172,7 +192,9 @@ func (m *Model) beginSchedule() tea.Cmd {
 	m.Calculating = true
 	m.CalcError = ""
 	m.Schedule = nil
-	d := m.Dataset
+	calc := *m.Dataset
+	calc.Records = append([]history.Record(nil), m.Dataset.Records...)
+	d := &calc
 	h := horizonDuration(m.Horizon)
 	return func() tea.Msg {
 		defer m.tasks.finish(id)

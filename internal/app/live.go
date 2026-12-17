@@ -18,9 +18,11 @@ type liveTask struct {
 	repo   config.Repository
 }
 type liveResult struct {
-	task liveTask
-	raw  []byte
-	err  error
+	task        liveTask
+	raw         []byte
+	err         error
+	startedAt   time.Time
+	completedAt time.Time
 }
 
 func collectLive(ctx context.Context, c config.Config, targets []config.Target, opt Options, now time.Time) (Report, error) {
@@ -48,19 +50,19 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 	for _, h := range c.Hosts {
 		hosts[h.ID] = h
 	}
-	semaphores := map[string]chan struct{}{}
+	queues := map[string][]liveTask{}
+	hostOrder := []string{}
 	for _, t := range targets {
-		if semaphores[t.HostID] == nil {
-			semaphores[t.HostID] = make(chan struct{}, perHost)
+		if _, ok := queues[t.HostID]; !ok {
+			hostOrder = append(hostOrder, t.HostID)
 		}
+		queues[t.HostID] = []liveTask{}
 	}
-	work := make(chan liveTask, len(tasks))
-	for _, x := range tasks {
-		work <- x
+	for _, task := range tasks {
+		queues[task.target.HostID] = append(queues[task.target.HostID], task)
 	}
-	close(work)
-	results := make(chan liveResult, len(tasks))
-	var callbackMu sync.Mutex
+	work := make(chan liveTask, maxWorkers)
+	results := make(chan liveResult, maxWorkers)
 	completed := 0
 	var wg sync.WaitGroup
 	for i := 0; i < maxWorkers; i++ {
@@ -68,31 +70,68 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 		go func() {
 			defer wg.Done()
 			for task := range work {
-				select {
-				case semaphores[task.target.HostID] <- struct{}{}:
-				case <-ctx.Done():
-					results <- liveResult{task: task, err: ctx.Err()}
-					continue
-				}
+				started := time.Now().UTC()
 				raw, err := collectOne(ctx, hosts[task.target.HostID], task.target, task.repo, opt)
-				<-semaphores[task.target.HostID]
-				results <- liveResult{task: task, raw: raw, err: err}
-				if opt.OnProgress != nil {
-					callbackMu.Lock()
-					completed++
-					opt.OnProgress(Progress{Completed: completed, Total: len(tasks), TargetID: task.target.ID, RepositoryID: task.repo.ID, Err: err})
-					callbackMu.Unlock()
-				}
+				results <- liveResult{task: task, raw: raw, err: err, startedAt: started, completedAt: time.Now().UTC()}
 			}
 		}()
 	}
-	go func() { wg.Wait(); close(results) }()
 	type key struct{ target, repo string }
 	got := map[key]liveResult{}
-	for x := range results {
-		got[key{x.task.target.ID, x.task.repo.ID}] = x
+	inFlight, rr := 0, 0
+	activeByHost := map[string]int{}
+	remaining := len(tasks)
+	for remaining > 0 || inFlight > 0 {
+		dispatched := false
+		if ctx.Err() == nil && inFlight < maxWorkers && remaining > 0 {
+			for n := 0; n < len(hostOrder); n++ {
+				i := (rr + n) % len(hostOrder)
+				hostID := hostOrder[i]
+				if len(queues[hostID]) == 0 || activeByHost[hostID] >= perHost {
+					continue
+				}
+				task := queues[hostID][0]
+				queues[hostID] = queues[hostID][1:]
+				activeByHost[hostID]++
+				work <- task
+				inFlight++
+				remaining--
+				rr = (i + 1) % len(hostOrder)
+				dispatched = true
+				break
+			}
+		}
+		if dispatched {
+			continue
+		}
+		if inFlight > 0 {
+			x := <-results
+			inFlight--
+			activeByHost[x.task.target.HostID]--
+			got[key{x.task.target.ID, x.task.repo.ID}] = x
+			completed++
+			if opt.OnProgress != nil {
+				opt.OnProgress(Progress{Completed: completed, Total: len(tasks), TargetID: x.task.target.ID, RepositoryID: x.task.repo.ID, Err: x.err})
+			}
+			continue
+		}
+		if ctx.Err() != nil {
+			for _, hostID := range hostOrder {
+				for _, task := range queues[hostID] {
+					got[key{task.target.ID, task.repo.ID}] = liveResult{task: task, err: ctx.Err()}
+					completed++
+					if opt.OnProgress != nil {
+						opt.OnProgress(Progress{Completed: completed, Total: len(tasks), TargetID: task.target.ID, RepositoryID: task.repo.ID, Err: ctx.Err()})
+					}
+				}
+			}
+			remaining = 0
+		}
 	}
-	report := Report{SchemaVersion: 1, FleetID: c.Fleet.ID, GeneratedAt: now.UTC(), State: policy.Pass}
+	close(work)
+	wg.Wait()
+	reportNow := time.Now().UTC()
+	report := Report{SchemaVersion: 1, FleetID: c.Fleet.ID, GeneratedAt: reportNow, State: policy.Pass}
 	if ctx.Err() != nil {
 		report.Cancelled = true
 	}
@@ -113,20 +152,23 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 				x = liveResult{task: liveTask{target, repo}, err: errors.New("collection cancelled")}
 			}
 			if x.err != nil {
-				report.CollectionErrors = append(report.CollectionErrors, CollectionError{TargetID: target.ID, RepositoryID: repo.ID, Message: safeError(x.err)})
+				report.CollectionErrors = append(report.CollectionErrors, collectionError(target, repo, x, safeError(x.err)))
 				if old := opt.PreviousObservations[target.ID+"/"+repo.ID]; len(old) > 0 {
 					tr.Observations = append(tr.Observations, old...)
 					tr.StaleRepositories = append(tr.StaleRepositories, repo.ID)
 				}
 				continue
 			}
-			observed := now
+			observed := x.completedAt
+			if observed.IsZero() {
+				observed = reportNow
+			}
 			if v, ok := opt.ObservedAtByTarget[target.ID]; ok {
 				observed = v
 			}
 			obs, err := metadata.Normalize(x.raw, withRepository(target, repo), observed)
 			if err != nil {
-				report.CollectionErrors = append(report.CollectionErrors, CollectionError{TargetID: target.ID, RepositoryID: repo.ID, Message: safeError(err)})
+				report.CollectionErrors = append(report.CollectionErrors, collectionError(target, repo, x, safeError(err)))
 				if old := opt.PreviousObservations[target.ID+"/"+repo.ID]; len(old) > 0 {
 					tr.Observations = append(tr.Observations, old...)
 					tr.StaleRepositories = append(tr.StaleRepositories, repo.ID)
@@ -140,11 +182,16 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 			}
 			for _, o := range obs {
 				if o.RepositoryID == repo.ID {
+					o.CollectionStartedAt = x.startedAt
+					o.CollectionCompletedAt = x.completedAt
+					o.CollectionDuration = x.completedAt.Sub(x.startedAt)
+					o.CollectionOutcome = "success"
+					o.SourceID = collectionSourceID(target, repo, x)
 					tr.Observations = append(tr.Observations, o)
 				}
 			}
 		}
-		tr.Assessments = policy.Evaluate(target, c.Policies[target.Policy], tr.Observations, now)
+		tr.Assessments = policy.Evaluate(target, c.Policies[target.Policy], tr.Observations, reportNow)
 		tr.State = aggregate(tr.Assessments)
 		report.Targets = append(report.Targets, tr)
 		if rank(tr.State) > rank(report.State) {
@@ -155,6 +202,14 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 		report.State = policy.Unknown
 	}
 	return report, nil
+}
+
+func collectionSourceID(t config.Target, r config.Repository, x liveResult) string {
+	return fmt.Sprintf("%s/%s/%s", t.ID, r.ID, x.completedAt.Format(time.RFC3339Nano))
+}
+
+func collectionError(t config.Target, r config.Repository, x liveResult, message string) CollectionError {
+	return CollectionError{TargetID: t.ID, RepositoryID: r.ID, Message: message, StartedAt: x.startedAt, CompletedAt: x.completedAt, Duration: x.completedAt.Sub(x.startedAt), SourceID: collectionSourceID(t, r, x), Outcome: "error"}
 }
 
 func collectOne(ctx context.Context, h config.Host, t config.Target, r config.Repository, opt Options) ([]byte, error) {

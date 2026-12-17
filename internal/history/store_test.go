@@ -217,7 +217,8 @@ func TestEstimateUsesOnlyAsOfUniqueObservedBackups(t *testing.T) {
 	d2 := 2 * time.Minute
 	size := int64(100)
 	done := now.Add(-time.Hour)
-	records := []Record{{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1, SizeBytes: size, ObservedAt: now.Add(-time.Minute)}, {ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1 * 10, SizeBytes: size, ObservedAt: now}, {ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "future", CompletedAt: ptrTime(now.Add(time.Hour)), Duration: d2, ObservedAt: now}}
+	ok := false
+	records := []Record{{ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1, SizeBytes: size, ObservedAt: now.Add(-time.Minute), ErrorValue: &ok}, {ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "a", CompletedAt: &done, Duration: d1 * 10, SizeBytes: size, ObservedAt: now, ErrorValue: &ok}, {ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "future", CompletedAt: ptrTime(now.Add(time.Hour)), Duration: d2, ObservedAt: now, ErrorValue: &ok}}
 	e := EstimateFromRecords(records, "c", "r", "full", now, RollingMedian, time.Hour, 0)
 	if e.Observations != 1 || e.Duration != d1*10 {
 		t.Fatalf("as-of/latest dedup: %+v", e)
@@ -225,6 +226,28 @@ func TestEstimateUsesOnlyAsOfUniqueObservedBackups(t *testing.T) {
 	f := EstimateFromRecords(nil, "c", "r", "full", now, P90, time.Hour, 0)
 	if f.Quality != "none" || f.Method != Fallback || f.Duration != time.Hour {
 		t.Fatalf("fallback: %+v", f)
+	}
+}
+
+func TestEstimateRejectsUnknownFailedFutureAndObsoleteGenerationEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	completed := now.Add(-time.Hour)
+	ok, failed := false, true
+	base := Record{ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: "b", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now.Add(-time.Minute), ErrorValue: &ok}
+	unknown := base
+	unknown.BackupID, unknown.ErrorValue = "unknown", nil
+	failedRecord := base
+	failedRecord.BackupID, failedRecord.ErrorValue = "failed", &failed
+	futureObserved := base
+	futureObserved.BackupID, futureObserved.ObservedAt = "future-observed", now.Add(time.Minute)
+	futureCompleted := base
+	futureCompleted.BackupID, futureCompleted.CompletedAt = "future-completed", ptrTime(now)
+	futureCompleted.ObservedAt = now.Add(-time.Minute)
+	obsolete := base
+	obsolete.BackupID, obsolete.PGVersion, obsolete.ObservedAt = "obsolete", "16", now.Add(-2*time.Minute)
+	e := EstimateFromRecords([]Record{unknown, failedRecord, futureObserved, futureCompleted, obsolete}, "c", "r", "full", now, P90, 0, 0)
+	if e.Observations != 0 || e.Method != Fallback {
+		t.Fatalf("invalid evidence influenced duration estimate: %+v", e)
 	}
 }
 
@@ -264,7 +287,8 @@ func TestWalkForwardChronologicalHoldout(t *testing.T) {
 		start := base.Add(time.Duration(i) * 24 * time.Hour)
 		done := start.Add(d * time.Minute)
 		observed := done.Add(time.Hour)
-		records = append(records, Record{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: string(rune('a' + i)), StartedAt: &start, CompletedAt: &done, ObservedAt: observed, Duration: d * time.Minute})
+		ok := false
+		records = append(records, Record{ClusterID: "c", SystemID: "sys", PGVersion: "17", RepositoryID: "r", BackupType: "full", BackupID: string(rune('a' + i)), StartedAt: &start, CompletedAt: &done, ObservedAt: observed, Duration: d * time.Minute, ErrorValue: &ok})
 	}
 	x := WalkForward(records, "c", "r", "full", 3, 45*time.Minute)
 	if x.Predictions != 3 {

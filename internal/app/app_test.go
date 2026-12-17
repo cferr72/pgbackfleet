@@ -65,6 +65,44 @@ func TestConcurrentLiveRefreshRetainsFailedTargetAndReportsProgress(t *testing.T
 	if len(progress) != 2 || progress[1].Total != 2 || progress[0].Completed == 0 {
 		t.Fatalf("collection progress missing: %+v", progress)
 	}
+	if r.Targets[0].Observations[0].CollectionStartedAt.IsZero() || r.Targets[0].Observations[0].CollectionCompletedAt.Before(r.Targets[0].Observations[0].CollectionStartedAt) || r.Targets[0].Observations[0].SourceID == "" || r.Targets[0].Observations[0].CollectionOutcome != "success" {
+		t.Fatalf("per-command observation provenance missing: %+v", r.Targets[0].Observations[0])
+	}
+	if r.CollectionErrors[0].StartedAt.IsZero() || r.CollectionErrors[0].CompletedAt.Before(r.CollectionErrors[0].StartedAt) || r.CollectionErrors[0].SourceID == "" || r.CollectionErrors[0].Outcome != "error" {
+		t.Fatalf("per-command failure provenance missing: %+v", r.CollectionErrors[0])
+	}
+}
+
+func TestLiveDispatcherLetsIndependentHostsProgressPastOneBusyHost(t *testing.T) {
+	fixture, err := os.ReadFile("../../testdata/fixtures/default.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	fixturePath, ssh := filepath.Join(dir, "fixture.json"), filepath.Join(dir, "ssh")
+	if err := os.WriteFile(fixturePath, fixture, 0600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncase \"$*\" in *a.invalid*--repo=1*) sleep 0.5;; esac\ncat \"" + fixturePath + "\"\n"
+	if err := os.WriteFile(ssh, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "a", Transport: "ssh", Address: "a.invalid", User: "collector"}, {ID: "b", Transport: "ssh", Address: "b.invalid", User: "collector"}}, Clusters: []config.Cluster{{ID: "ca", HostID: "a"}, {ID: "cb", HostID: "b"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "ta", HostID: "a", ClusterID: "ca", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "a1", Index: 1}, {ID: "a2", Index: 2}}}, {ID: "tb", HostID: "b", ClusterID: "cb", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "b1", Index: 1}}}}}
+	order := []string{}
+	r, err := Build(c, Options{Live: true, MaxConcurrency: 2, PerHostConcurrency: 1, Retries: 0, SSHBinary: ssh, OnProgress: func(p Progress) { order = append(order, p.TargetID+"/"+p.RepositoryID) }}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.CollectionErrors) != 0 {
+		t.Fatalf("collection failed: %+v", r.CollectionErrors)
+	}
+	index := map[string]int{}
+	for i, key := range order {
+		index[key] = i
+	}
+	if index["tb/b1"] >= index["ta/a1"] {
+		t.Fatalf("busy host blocked independent host: completion order=%v", order)
+	}
 }
 func TestFixtureDirectoryUsesSharedSyntheticFallback(t *testing.T) {
 	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "h"}}, Clusters: []config.Cluster{{ID: "c", HostID: "h"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "t", HostID: "h", ClusterID: "c", Stanza: "main", Policy: "p", Repositories: []config.Repository{{ID: "r", Index: 1}}}}}

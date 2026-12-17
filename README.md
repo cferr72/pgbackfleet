@@ -1,8 +1,19 @@
 # pgBackFleet
 
-pgBackFleet is an independent community project for inspecting pgBackRest metadata, reviewing backup policy evidence, and exploring advisory schedules for explicitly configured PostgreSQL fleets.
+pgBackFleet is an independent, read-only pgBackRest fleet monitoring and resource-aware backup scheduling advisor for explicitly configured PostgreSQL fleets.
 
 It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified.
+
+## Features
+
+- Read-only monitoring of explicitly configured pgBackRest repositories.
+- Policy assessments with evidence provenance and explicit unknown states.
+- Resource-aware advisory schedules with recurring obligations and configurable horizons.
+- Optional local history, interactive terminal views, and bounded SSH collection using system OpenSSH.
+
+## Installation
+
+Requires Go 1.23 or newer. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. No public binary artifacts are published for this private alpha candidate. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
@@ -17,7 +28,7 @@ go run ./cmd/pgbackfleet config validate --config docs/examples/real-fleet.examp
 go run ./cmd/pgbackfleet status --config docs/examples/pgbackfleet.example.yaml --fixture-dir testdata/fixtures
 ```
 
-Configured TUI mode is offline by default. `--live` explicitly enables read-only collection on startup; press `r` to refresh again and `Ctrl-C` to cancel. The collection CLI operates only on configured targets:
+Configured TUI mode is offline by default. `--live` explicitly enables read-only collection on startup; press `r` to refresh again and `Ctrl-C` to cancel. Optional `--refresh-interval 5m` enables periodic refresh and is accepted only with `--live`; periodic refresh is disabled by default. The collection CLI operates only on configured targets:
 
 ```sh
 pgbackfleet tui --config fleet.yaml --live
@@ -33,6 +44,8 @@ History database creation/migrations happen only when `--ingest-history --histor
 See the [real fleet example](docs/examples/real-fleet.example.yaml), [configuration reference](docs/configuration-reference.md), [policy semantics](docs/policy-semantics.md), [architecture](docs/architecture.md), and [known limitations](docs/known-limitations.md). Scheduling uses configured capacities, explicit physical resource identities, repository-scoped successful backup timestamps and observed duration history. Missing evidence or capacity is reported as `UNKNOWN` or `UNSCHEDULED`; no capacity or deadline is silently invented.
 
 The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution.
+
+Planning reports distinguish observed compliance, projected coverage assuming prior scheduled jobs succeed, and unknown future outcomes. Scheduled jobs never become observed evidence until a later collection records them. See [the terminal demo](docs/demo-guide.md) and [the demo transcript](docs/examples/phase3-demo-terminal.txt).
 
 ## Read-only collection
 
