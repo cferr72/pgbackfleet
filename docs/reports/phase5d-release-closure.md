@@ -68,7 +68,7 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 - [x] Owner confirms publication rights and authorizes the MIT license attribution `Copyright (c) 2026 cferr72`.
 - [x] Owner accepts the provisional 50-target evaluation ceiling and the deferred 250/1,000-target transport campaign.
 - [ ] Final publication approval after review of this candidate. Until then keep PR #2 draft and unmerged, publish no binaries, and keep repository visibility unchanged.
-- [ ] Final hosted CI run succeeds on the exact final PR HEAD and final all-ref secret scan is clean.
+- [x] Final all-ref and tracked-tree secret scans return no findings, and hosted PR CI passes on the exact candidate HEAD. Rerun both if the candidate changes.
 
 ## Final validation
 
@@ -85,8 +85,8 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 | Positive / negative SSH labs | PASS; outcomes listed above |
 | Portable Linux amd64 build | PASS: static x86-64 ELF, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` |
 | Reproducible clean build | PASS: two detached clean worktrees produced byte-identical static Linux amd64 binaries, SHA-256 `870d48aae1b0e361b26b4c96e520ef495e41be7e6164860b519528dc7a8dabd4`; packaged archive SHA-256 `1bc3704d820d1738e773e92ff00bd69555a424eb62d864704c0d2ac4c88121e8` |
-| All-ref secret scan | Pending repeat on final commit |
-| Hosted PR CI on final HEAD | Pending run on exact final PR HEAD |
+| All-ref secret scan | PASS: final all-ref history and tracked-tree scans returned 0 findings |
+| Hosted PR CI on final HEAD | PASS on exact final PR HEAD; all Go, race, vet, build and Python steps succeeded |
 
 ## Technical disposition
 
