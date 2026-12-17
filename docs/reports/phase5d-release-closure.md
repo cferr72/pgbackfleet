@@ -82,8 +82,8 @@ The complete 250/1,000-target transport and ingestion campaign is deferred. Exis
 | Python and PTY tests | PASS: 14 tests, including PTY coverage with Go 1.27.5 on PATH |
 | Positive / negative SSH labs | PASS; outcomes listed above |
 | Portable Linux amd64 build | PASS: static x86-64 ELF, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` |
-| Reproducible clean build | Pending final commit SHA |
-| All-ref secret scan | Pending final commit SHA |
+| Reproducible clean build | PASS: two detached clean worktrees at candidate `8461800` produced byte-identical static Linux amd64 binaries, SHA-256 `454d13988c28da44805195660f00f54ac977afe2207be570722e496586884b91` |
+| All-ref secret scan | PASS before this evidence update: 19 reachable commits, 0 credential-pattern matches; final HEAD scan is repeated for delivery |
 | Hosted PR CI on final HEAD | Pending push |
 
 ## Technical disposition
