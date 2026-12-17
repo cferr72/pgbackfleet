@@ -9,4 +9,4 @@ The script builds the local binary then starts the deterministic synthetic fleet
 
 The scheduler capacity figures are synthetic concurrency assumptions from the existing scheduler scenario model. They do not represent measured network, CPU, storage throughput or IOPS. The demo database and fixture files are isolated in a temporary directory and removed when the TUI exits.
 
-For reproducible local builds, install Go 1.23.x, run `go mod download`, then `go build -trimpath -buildvcs=false -o pgbackfleet ./cmd/pgbackfleet`. Build outputs are local and are not published.
+For reproducible local builds, use Go 1.27.5, run `go mod download`, then `go build -trimpath -buildvcs=false -o pgbackfleet ./cmd/pgbackfleet`. Build outputs are local and are not published.

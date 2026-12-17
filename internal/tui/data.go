@@ -463,6 +463,8 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 		resources = append(resources, resource)
 	}
 	scenario.Resources = resources
+	type estimateKey struct{ cluster, repository, backupType string }
+	estimates := make(map[estimateKey]history.Estimate, len(scenario.Jobs))
 	for i := range scenario.Jobs {
 		j := &scenario.Jobs[i]
 		j.PostgreSQLMajor = 19
@@ -487,7 +489,12 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 			q := &j.Requirements[qi]
 			q.ResourceID = remapResource(q.ResourceID)
 		}
-		est := history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), now, history.P90, 90*time.Minute, j.DatabaseSizeBytes)
+		key := estimateKey{j.ClusterID, j.RepositoryID, string(j.Type)}
+		est, cached := estimates[key]
+		if !cached {
+			est = history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), now, history.P90, 90*time.Minute, j.DatabaseSizeBytes)
+			estimates[key] = est
+		}
 		j.Duration = est.PlanningDuration
 		j.EstimateMethod = string(est.Method)
 		j.EstimateEvidence = est.Observations
@@ -537,13 +544,26 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			return snap, err
 		}
 		start := time.Now()
-		p, err := scheduler.ScheduleContext(ctx, s, x.alg)
-		if err != nil {
-			return snap, err
+		var p scheduler.Plan
+		var validation []scheduler.Violation
+		var m scheduler.Metrics
+		if i == 3 && len(snap.Results) == 3 {
+			// The last strategy intentionally simulates the same EDF schedule.
+			// Reuse its immutable plan and independent validation result.
+			p = snap.Results[2].Plan
+			validation = snap.Results[2].Validation
+			m = snap.Results[2].Metrics
+		} else {
+			var err error
+			p, err = scheduler.ScheduleContext(ctx, s, x.alg)
+			if err != nil {
+				return snap, err
+			}
+			validation = scheduler.Validate(s, p)
+			m = scheduler.Measure(s, p, nil)
+			applyPolicyIntervalFindings(&m, validation)
+			m.PlanningLatency = time.Since(start)
 		}
-		validation := scheduler.Validate(s, p)
-		m := scheduler.Measure(s, p, nil)
-		m.PlanningLatency = time.Since(start)
 		r := StrategyResult{Name: x.name, Plan: p, Metrics: m, Validation: validation, Jobs: s.Jobs}
 		if i == 3 {
 			actual := map[string]time.Duration{}
@@ -574,6 +594,16 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		snap.Results = append(snap.Results, r)
 	}
 	return snap, nil
+}
+
+func applyPolicyIntervalFindings(metrics *scheduler.Metrics, validation []scheduler.Violation) {
+	for _, finding := range validation {
+		if finding.Code == "projected_policy_interval" {
+			metrics.Scheduled--
+			metrics.Unscheduled++
+			metrics.DeadlineViolations++
+		}
+	}
 }
 
 func mergeLiveRecords(existing []history.Record, report app.Report) []history.Record {

@@ -74,6 +74,8 @@ type Job struct {
 	ID                     string        `json:"id"`
 	ObligationID           string        `json:"obligation_id,omitempty"`
 	Occurrence             int           `json:"occurrence,omitempty"`
+	PreviousCompletionAt   time.Time     `json:"previous_completion_at,omitempty"`
+	MaxCompletionInterval  time.Duration `json:"max_completion_interval_ns,omitempty"`
 	AssumesPreviousSuccess bool          `json:"assumes_previous_success,omitempty"`
 	CatchUp                bool          `json:"catch_up,omitempty"`
 	FleetID                string        `json:"fleet_id,omitempty"`
@@ -87,6 +89,10 @@ type Job struct {
 	Stanza                 string        `json:"stanza"`
 	RepositoryID           string        `json:"repository_id"`
 	Type                   BackupType    `json:"type"`
+	QualifyingBackupType   string        `json:"qualifying_backup_type,omitempty"`
+	EstimateBackupType     BackupType    `json:"estimate_backup_type,omitempty"`
+	PotentialEffectiveType BackupType    `json:"potential_effective_type,omitempty"`
+	DependencyEvidence     string        `json:"dependency_evidence,omitempty"`
 	PolicyID               string        `json:"policy_id,omitempty"`
 	Required               bool          `json:"required"`
 	Redundant              bool          `json:"redundant,omitempty"`

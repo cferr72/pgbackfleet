@@ -84,6 +84,42 @@ func Validate(s Scenario, p Plan) []Violation {
 			}
 		}
 	}
+	byObligation := map[string][]Job{}
+	for _, j := range s.Jobs {
+		if j.ObligationID != "" && j.MaxCompletionInterval > 0 {
+			byObligation[j.ObligationID] = append(byObligation[j.ObligationID], j)
+		}
+	}
+	obligationIDs := make([]string, 0, len(byObligation))
+	for id := range byObligation {
+		obligationIDs = append(obligationIDs, id)
+	}
+	sort.Strings(obligationIDs)
+	for _, id := range obligationIDs {
+		occurrences := byObligation[id]
+		sort.Slice(occurrences, func(i, j int) bool {
+			if occurrences[i].Occurrence != occurrences[j].Occurrence {
+				return occurrences[i].Occurrence < occurrences[j].Occurrence
+			}
+			return occurrences[i].ID < occurrences[j].ID
+		})
+		var previousFinish time.Time
+		for i, j := range occurrences {
+			d, ok := seen[j.ID]
+			if !ok || !d.Scheduled {
+				previousFinish = time.Time{}
+				continue
+			}
+			anchor := j.PreviousCompletionAt
+			if i > 0 {
+				anchor = previousFinish
+			}
+			if !anchor.IsZero() && d.Finish.Sub(anchor) > j.MaxCompletionInterval {
+				v = append(v, Violation{Code: "projected_policy_interval", JobID: j.ID, Message: "projected completion-to-completion gap exceeds the policy interval"})
+			}
+			previousFinish = d.Finish
+		}
+	}
 	type use struct {
 		start, end time.Time
 		units      int

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -154,6 +155,45 @@ func TestImportIsIdempotentAndPreservesRepeatObservations(t *testing.T) {
 	check, e := s.IntegrityCheck(ctx)
 	if e != nil || len(check) != 1 || check[0] != "ok" {
 		t.Fatalf("integrity: %v %v", check, e)
+	}
+}
+
+func TestListPreservesNewerEmptyInventory(t *testing.T) {
+	ctx := context.Background()
+	s, r := fixtureRequest(t, "empty-inventory.db")
+	defer s.Close()
+	if _, err := s.Import(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	var info []map[string]any
+	if err := json.Unmarshal(r.Data, &info); err != nil {
+		t.Fatal(err)
+	}
+	for i := range info {
+		info[i]["backup"] = []any{}
+	}
+	r.Data, _ = json.Marshal(info)
+	r.ObservedAt = r.ObservedAt.Add(time.Hour)
+	r.IngestedAt = r.IngestedAt.Add(time.Hour)
+	r.SourceID = "snapshot-empty"
+	if _, err := s.Import(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.List(ctx, r.FleetID, "cluster01", "repo-east")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, row := range rows {
+		if row.SourceID == "snapshot-empty" {
+			found = true
+			if row.BackupID != "" || row.CollectionState != "VALUE" || !row.ObservedAt.Equal(r.ObservedAt) {
+				t.Fatalf("empty inventory sentinel=%+v", row)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("newer empty inventory disappeared from history.List")
 	}
 }
 
