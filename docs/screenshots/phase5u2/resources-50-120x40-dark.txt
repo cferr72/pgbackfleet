@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
+RESOURCES   horizon 24h · strategy EDF + simulated runtime admission   · focus resource list                            
+ RESOURCE PLAN · ADVISORY ──────────────────────────────────────────────────────────────────────────────────────────────
+Planned scheduled jobs=40 · missed obligations=110 · unscheduled=110 · resource violations=0                            
+Simulated completed jobs=40 · missed obligations=113                                                                    
+Simulated scheduler-induced violations=3 · external violations=0                                                        
+ RESOURCE CAPACITY · CONFIGURED TOKENS ───────────── │  SELECTED RESOURCE · FLEET ──────────────────────────────────────
+RESOURCE / KIND          CAPACITY  PLANNED PEAK  SIM │ Kind: fleet · source: configured scheduling capacity             
+› fleet                  fleet     8 · ███░░░░░░░ 3  │ Capacity: 8 tokens · status: [PASS]                              
+ exec-db01              execution_host 1 · █████████ │ Planned peak: 3/8 ███████░░░░░░░░░░░░░                           
+ exec-db02              execution_host 1 · █████████ │ Simulated peak: 3/8 ███████░░░░░░░░░░░░░                         
+ exec-db03              execution_host 1 · ░░░░░░░░░ │ Timeline: planned P, simulated A, external R                     
+ exec-db04              execution_host 1 · █████████ │ Time +···········+···········+···········+··········+  12-16 15:3
+ exec-db05              execution_host 1 · █████████ │ Planned: PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP············        
+ exec-db06              execution_host 1 · █████████ │ Simulated: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA············      
+ exec-db07              execution_host 1 · █████████ │ External reservations:                                           
+ exec-db08              execution_host 1 · █████████ │ Related jobs:                                                    
+ exec-db09              execution_host 1 · █████████ │   c0000-repo00-full · FULL · cluster-001 / repo-1                
+ exec-db10              execution_host 1 · █████████ │   c0000-repo01-diff · DIFF · cluster-001 / repo-2                
+ exec-db11              execution_host 1 · █████████ │   c0000-repo02-incr · INCR · cluster-001 / repo-3                
+ exec-db12              execution_host 1 · █████████ │   c0001-repo00-diff · DIFF · cluster-002 / repo-1                
+ exec-db13              execution_host 1 · █████████ │   c0001-repo01-incr · INCR · cluster-002 / repo-2                
+ exec-db14              execution_host 1 · █████████ │   c0001-repo02-full · FULL · cluster-002 / repo-3                
+ exec-db15              execution_host 1 · █████████ │   c0002-repo00-incr · INCR · cluster-003 / repo-1                
+ exec-db16              execution_host 1 · ░░░░░░░░░ │   c0002-repo01-full · FULL · cluster-003 / repo-2                
+ exec-db17              execution_host 1 · █████████ │   c0002-repo02-diff · DIFF · cluster-003 / repo-3                
+ exec-db18              execution_host 1 · █████████ │   c0003-repo00-full · FULL · cluster-004 / repo-1                
+ exec-db19              execution_host 1 · █████████ │   c0003-repo01-diff · DIFF · cluster-004 / repo-2                
+ exec-db20              execution_host 1 · █████████ │   c0003-repo02-incr · INCR · cluster-004 / repo-3                
+ cluster-001            cluster   1 · ██████████ 1 · │   c0004-repo00-diff · DIFF · cluster-005 / repo-1                
+ db01                   postgres_host 1 · ██████████ │   c0004-repo01-incr · INCR · cluster-005 / repo-2                
+ cluster-002            cluster   1 · ██████████ 1 · │   c0004-repo02-full · FULL · cluster-005 / repo-3                
+ db02                   postgres_host 1 · ██████████ │   c0005-repo00-incr · INCR · cluster-006 / repo-1                
+ cluster-003            cluster   1 · ░░░░░░░░░░ 0 · │   c0005-repo01-full · FULL · cluster-006 / repo-2                
+Resources 1–26 of 97                                 │ Related jobs 1–17 of 150                                         
+Peak uses configured tokens · not measured CPU, band │ Capacity values are configured scheduling tokens, not measured CP
+F1 Fleet  F2 Backups  F3 Scheduler  [F4 Resources]  F5 History  F6 Policy  F7 PITR  F8 Diagnostics                      
+↑/↓ resource · ←/→ timeline · Enter related jobs · Tab strategy · Tab focus · ? help · T theme · q Quit                 
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization                                  

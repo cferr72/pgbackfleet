@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
+FLEET   group host · sort host ↑   · focus fleet table                                                                  
+ FLEET · GROUPED TARGET/REPOSITORY INSTANCES ────────────────────── │ ┌────────────────────────────────────────────────┐
+HOST       CLUSTER        REPOSITORY  FULL     DIFF     STATUS      │ │  SELECTED TARGET ───────────────────────────── │
+· host: db01                                                        │ │ Target: target-cluster-001                     │
+› db01     cluster-001  repo-1   3d 1h   3d 1h   [FAIL]             │ │ Cluster: cluster-001                           │
+  db01     cluster-001  repo-2   3d 1h   ?       [FAIL]             │ │ Host/site: db01 / Synthetic site 1             │
+  db01     cluster-001  repo-3   3d 1h   ?       [FAIL]             │ │ Repository: repo-1 · stanza: main              │
+  db01     cluster-021  repo-1   1h 4m   1h 4m   [PASS]             │ │ PostgreSQL 19 · critical                       │
+  db01     cluster-021  repo-2   1h 4m   ?       [UNKNOWN]          │ │ Backups: FULL 3d 1h · DIFF 3d 1h · INCR 3d 1h  │
+  db01     cluster-021  repo-3   1h 3m   ?       [UNKNOWN]          │ │ Next: OVERDUE                                  │
+  db01     cluster-041  repo-1   1h 4m   1h 4m   [PASS]             │ │ Policy: [FAIL] · chain: [CONSISTENT]           │
+  db01     cluster-041  repo-2   1h 4m   ?       [UNKNOWN]          │ │ Freshness: [STALE]                             │
+  db01     cluster-041  repo-3   1h 3m   ?       [UNKNOWN]          │ │ Metadata: normalized fields present            │
+· host: db02                                                        │ │ Collection: idle                               │
+  db02     cluster-002  repo-1   1h 4m   1h 4m   [PASS]             │ │ Diagnostic ERROR: observation_age: observation │
+  db02     cluster-002  repo-2   1h 4m   ?       [UNKNOWN]          │ │ is stale                                       │
+  db02     cluster-002  repo-3   1h 3m   ?       [UNKNOWN]          │ │                                                │
+  db02     cluster-022  repo-1   10d 1h  10d 1h  [FAIL]             │ │                                                │
+  db02     cluster-022  repo-2   10d 1h  ?       [FAIL]             │ │                                                │
+  db02     cluster-022  repo-3   10d 1h  ?       [FAIL]             │ │                                                │
+  db02     cluster-042  repo-1   1h 4m   1h 4m   [PASS]             │ │                                                │
+  db02     cluster-042  repo-2   1h 4m   ?       [UNKNOWN]          │ │                                                │
+  db02     cluster-042  repo-3   1h 3m   ?       [UNKNOWN]          │ │                                                │
+· host: db03                                                        │ │                                                │
+  db03     cluster-003  repo-1   1h 4m   1h 4m   [PASS]             │ │                                                │
+  db03     cluster-003  repo-2   1h 4m   ?       [UNKNOWN]          │ │                                                │
+  db03     cluster-003  repo-3   1h 3m   ?       [UNKNOWN]          │ │                                                │
+  db03     cluster-023  repo-1   1h 4m   1h 4m   [PASS]             │ │                                                │
+  db03     cluster-023  repo-2   1h 4m   ?       [UNKNOWN]          │ │                                                │
+  db03     cluster-023  repo-3   1h 3m   ?       [UNKNOWN]          │ │                                                │
+  db03     cluster-043  repo-1   1h 4m   1h 4m   [PASS]             │ │                                                │
+  db03     cluster-043  repo-2   1h 4m   ?       [UNKNOWN]          │ │                                                │
+  db03     cluster-043  repo-3   1h 3m   ?       [UNKNOWN]          │ │                                                │
+› 150 instances · 50 targets · 50 clusters · 3 repositories · rows  │ │                                                │
+                                                                    │ └────────────────────────────────────────────────┘
+[F1 Fleet]  F2 Backups  F3 Scheduler  F4 Resources  F5 History  F6 Policy  F7 PITR  F8 Diagnostics                      
+↑↓ select · PgUp/Dn · Home/End · Enter details · / search · s sort · g group · Tab focus · ? help · T theme · q Quit    
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization                                  

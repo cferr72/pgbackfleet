@@ -242,6 +242,12 @@ func (m Model) selectedRow() (FleetRow, bool) {
 		return FleetRow{}, false
 	}
 	i := m.Cursor
+	switch m.Screen {
+	case "Policy":
+		i = m.PolicyCursor
+	case "PITR":
+		i = m.PITRCursor
+	}
 	if i < 0 {
 		i = 0
 	}
@@ -319,8 +325,7 @@ func (m Model) selectedHistory() []history.Record {
 		if !m.HistoryAll && ok && x.RepositoryID != r.Repository {
 			continue
 		}
-		if m.HistoryFilter != "" {
-			q := strings.ToLower(m.HistoryFilter)
+		if q := strings.ToLower(cleanFilter(m.HistoryFilter)); q != "" {
 			host := ""
 			for _, target := range m.Dataset.Config.Targets {
 				if target.ClusterID == x.ClusterID {
@@ -344,6 +349,27 @@ func (m *Model) openResourceJobs() {
 	resource := m.Schedule.Scenario.Resources[m.ResourceCursor%len(m.Schedule.Scenario.Resources)].ID
 	selected := min(m.Schedule.Selected, len(m.Schedule.Results)-1)
 	result := m.Schedule.Results[selected]
+	if m.Focus == 2 {
+		jobs := m.selectedResourceJobs()
+		if len(jobs) == 0 {
+			return
+		}
+		job := jobs[min(max(0, m.ResourceJobCursor), len(jobs)-1)]
+		for i, row := range m.Visible() {
+			if row.Cluster == job.ClusterID && row.Repository == job.RepositoryID {
+				m.Cursor = i
+				break
+			}
+		}
+		for i, decision := range schedulerDecisions(*m) {
+			if decision.JobID == job.ID {
+				m.JobCursor = i
+				break
+			}
+		}
+		m.switchScreen("Scheduler")
+		return
+	}
 	decisions := append([]scheduler.Decision(nil), result.Plan.Decisions...)
 	sort.Slice(decisions, func(i, j int) bool {
 		if decisions[i].Start.Equal(decisions[j].Start) {
@@ -370,7 +396,7 @@ func (m *Model) openResourceJobs() {
 					}
 					m.JobCursor++
 				}
-				m.Screen = "Scheduler"
+				m.switchScreen("Scheduler")
 				return
 			}
 		}

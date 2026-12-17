@@ -1,12 +1,13 @@
  pgBackFleet  v0.5.0-alpha.1   OFFLINE
-Targets 1 · Repositories 2    PASS 0  WARN 0  FAIL 1  ? 0  STALE 1
-FLEET   group host · sort host ↑   · focus 1/3
-HOST    CLUSTER    REPO  FULL      DIFF      INCR      LATEST   CHAIN   STATE
-[host: db01]
->db01    cluster-0 repo-                               1h       UNKNOWN FAIL   
-[host: db02]
- db02    cluster-0 repo-                               2h       CONSIST PASS   
-2 target/repository rows · 2 clusters · showing 1–2 · ↑/↓ select, Enter detail
+Targets 2 · Clusters 2 · Repositories 2 · Instances 2    PASS 1  WARN 0  FAIL 1  ? 0  STALE 1
+FLEET   group host · sort host ↑   · focus fleet table
+ FLEET · GROUPED TARGET/REPOSITORY INSTANCES ───────────────────────────────────────────────────────
+HOST       CLUSTER        REPOSITORY  FULL     DIFF     CHAIN      STATE    FRESH
+· host: db01
+› db01     cluster-001   repo-1     ?        ?        UNKNOWN    [FAIL]   STALE 
+· host: db02
+  db02     cluster-002   repo-2     ?        ?        CONSISTENT [PASS]   fresh 
+› 2 instances · 2 targets · 2 clusters · 2 repositories · rows 1–2 of 2
 
 
 
@@ -17,8 +18,7 @@ HOST    CLUSTER    REPO  FULL      DIFF      INCR      LATEST   CHAIN   STATE
 
 
 
-
-
-[F1 Fleet]  F2 Backups  F3 Sched  F4 Res  F5 Hist  F6 Policy  F7 PITR  F8 Diag
-↑↓ PgUp/Dn Home/End Tab Enter / T theme ? q
-READ ONLY · offline · capacity values are scheduling tokens
+[F1 Fleet]  F2 Backups  F3 Sched  F4 Res
+F5 Hist  F6 Policy  F7 PITR  F8 Diag
+↑↓ select Enter details / search s sort g group q Quit
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization

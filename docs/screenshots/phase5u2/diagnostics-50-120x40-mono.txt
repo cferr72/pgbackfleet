@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
+DIAGNOSTICS   · focus diagnostic results                                                                                
+ DIAGNOSTICS ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+ERROR 3417 · WARNING 239 · INFO 0 · filtered 3656/3656 · v cycles severity · / searches all fields                      
+                                                                                                                        
+ RESULTS · 1–30 OF 3656 ─────────────────────────────────────────── │  SELECTED DIAGNOSTIC ─────────────────────────────
+SEV      COMPONENT       CODE / TARGET                              │ Severity: [ERROR]                                 
+› ERROR    metadata       collection_failed                         │ Source: metadata                                  
+ERROR    metadata       collection_failed                           │ Code: collection_failed                           
+ERROR    metadata       collection_failed                           │ Target: target-cluster-029                        
+ERROR    policy         FAIL               cluster-001              │ Cluster: UNKNOWN                                  
+ERROR    policy         FAIL               cluster-001              │ Repository: UNKNOWN                               
+ERROR    policy         FAIL               cluster-001              │ Message:                                          
+ERROR    policy         FAIL               cluster-011              │ collection or metadata normalization failed       
+ERROR    policy         FAIL               cluster-011              │                                                   
+ERROR    policy         FAIL               cluster-011              │                                                   
+ERROR    policy         FAIL               cluster-011              │                                                   
+ERROR    policy         FAIL               cluster-011              │                                                   
+ERROR    policy         FAIL               cluster-011              │                                                   
+ERROR    policy         FAIL               cluster-018              │                                                   
+ERROR    policy         FAIL               cluster-018              │                                                   
+ERROR    policy         FAIL               cluster-018              │                                                   
+ERROR    policy         FAIL               cluster-022              │                                                   
+ERROR    policy         FAIL               cluster-022              │                                                   
+ERROR    policy         FAIL               cluster-022              │                                                   
+ERROR    policy         FAIL               cluster-022              │                                                   
+ERROR    policy         FAIL               cluster-022              │                                                   
+ERROR    policy         FAIL               cluster-022              │                                                   
+ERROR    policy         FAIL               cluster-033              │                                                   
+ERROR    policy         FAIL               cluster-033              │                                                   
+ERROR    policy         FAIL               cluster-033              │                                                   
+ERROR    policy         FAIL               cluster-033              │                                                   
+ERROR    policy         FAIL               cluster-033              │                                                   
+ERROR    policy         FAIL               cluster-033              │                                                   
+ERROR    policy         FAIL               cluster-035              │                                                   
+ERROR    policy         FAIL               cluster-035              │                                                   
+F1 Fleet  F2 Backups  F3 Scheduler  F4 Resources  F5 History  F6 Policy  F7 PITR  [F8 Diagnostics]                      
+↑/↓ result · PgUp/Dn page · Home/End · Tab details · / search · v severity · Tab focus · ? help · T theme · q Quit      
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization                                  

@@ -25,8 +25,11 @@ func TestFixedShellFitsAndAnchorsNavigationAtBottom(t *testing.T) {
 				t.Fatalf("%dx%d row %d has width %d", size[0], size[1], row, got)
 			}
 		}
-		if !strings.Contains(lines[len(lines)-3], "[F1 Fleet]") || !strings.Contains(lines[len(lines)-2], "? q") || !strings.Contains(lines[len(lines)-1], "READ ONLY") {
-			t.Fatalf("navigation footer not anchored for %dx%d: %q", size[0], size[1], lines[len(lines)-2:])
+		layout := calculateLayout(size[0], size[1])
+		navStart := size[1] - layout.FooterRows
+		navText := strings.Join(lines[navStart:navStart+layout.NavigationRows], " ")
+		if !strings.Contains(navText, "F1") || !strings.Contains(lines[len(lines)-2], "q") || !strings.Contains(lines[len(lines)-1], "READ ONLY") {
+			t.Fatalf("navigation footer not anchored for %dx%d: nav=%q footer=%q layout=%+v", size[0], size[1], navText, lines[len(lines)-2:], layout)
 		}
 	}
 }
@@ -41,14 +44,14 @@ func TestHeaderFooterRemainFixedWhenFleetSelectionScrolls(t *testing.T) {
 	if before[0] != after[0] || before[1] != after[1] || before[len(before)-2] != after[len(after)-2] || before[len(before)-1] != after[len(after)-1] {
 		t.Fatal("selection scrolling moved the fixed header or footer")
 	}
-	if m.Cursor != len(m.Visible())-1 || !strings.Contains(after[len(after)-3], "[F1 Fleet]") {
+	if m.Cursor != len(m.Visible())-1 || !strings.Contains(strings.Join(after[len(after)-4:len(after)-2], " "), "F1") {
 		t.Fatal("end navigation lost the selected row or footer")
 	}
 }
 
 func TestLayoutReservesFixedRegionsAndHandlesSmallTerminals(t *testing.T) {
 	l := calculateLayout(80, 24)
-	if l.HeaderRows != 2 || l.ToolbarRows != 1 || l.FooterRows != 3 || l.ViewportRows != 18 {
+	if l.HeaderRows != 2 || l.ToolbarRows != 1 || l.FooterRows != 4 || l.ViewportRows != 17 {
 		t.Fatalf("unexpected 80x24 layout: %+v", l)
 	}
 	m := New(nil)
@@ -82,11 +85,11 @@ func TestNavigationFocusThemesAndSelectionPersistence(t *testing.T) {
 		t.Fatalf("fleet selection changed across screens: got %d want %d", m.Cursor, selected)
 	}
 	m.UpdateKey("tab")
-	if m.Focus != 1 {
+	if m.Focus != 2 {
 		t.Fatalf("Tab focus=%d", m.Focus)
 	}
 	m.UpdateKey("shift+tab")
-	if m.Focus != 0 {
+	if m.Focus != 1 {
 		t.Fatalf("Shift-Tab focus=%d", m.Focus)
 	}
 	for _, want := range []string{"light", "mono", "dark"} {
@@ -144,16 +147,19 @@ func TestThemeColorsAndNoColor(t *testing.T) {
 func TestDiagnosticSeverityUsesSemanticThemeRoles(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	lipgloss.SetColorProfile(termenv.ANSI256)
-	if role := lineRole("ERROR metadata collection_failed"); role != "fail" {
+	if role := statusRole("ERROR"); role != "fail" {
 		t.Fatalf("ERROR row role=%q", role)
 	}
-	if role := lineRole("WARNING scheduler CONFLICT"); role != "fail" {
-		t.Fatalf("conflict row role=%q", role)
+	if role := statusRole("WARNING"); role != "warning" {
+		t.Fatalf("WARNING state role=%q", role)
 	}
-	if role := lineRole("STALE observation"); role != "stale" {
+	if role := statusRole("db-ERROR-01"); role != "text" {
+		t.Fatalf("hostname substring was classified as state: %q", role)
+	}
+	if role := statusRole("STALE"); role != "stale" {
 		t.Fatalf("STALE row role=%q", role)
 	}
-	if role := lineRole("UNKNOWN evidence"); role != "unknown" {
+	if role := statusRole("UNKNOWN"); role != "unknown" {
 		t.Fatalf("UNKNOWN row role=%q", role)
 	}
 	m := New(nil)

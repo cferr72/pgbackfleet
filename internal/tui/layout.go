@@ -3,6 +3,7 @@ package tui
 type screenLayout struct {
 	Width, Height                                     int
 	HeaderRows, ToolbarRows, FooterRows, ViewportRows int
+	NavigationRows                                    int
 }
 
 func calculateLayout(width, height int) screenLayout {
@@ -13,15 +14,20 @@ func calculateLayout(width, height int) screenLayout {
 		height = 1
 	}
 	l := screenLayout{Width: width, Height: height}
-	switch {
-	case height >= 8:
-		l.HeaderRows, l.ToolbarRows, l.FooterRows = 2, 1, 3
-	case height >= 5:
-		l.HeaderRows, l.ToolbarRows, l.FooterRows = 1, 1, 2
-	case height >= 3:
-		l.HeaderRows, l.FooterRows = 1, 1
-	default:
-		l.FooterRows = 0
+	// The app title, fleet summary, and contextual toolbar stay fixed.
+	l.HeaderRows, l.ToolbarRows = 2, 1
+	if width < 104 {
+		l.NavigationRows = 2
+		l.FooterRows = l.NavigationRows + 2 // commands and status
+	} else {
+		l.NavigationRows = 1
+		l.FooterRows = l.NavigationRows + 2
+	}
+	if height < l.HeaderRows+l.ToolbarRows+l.FooterRows {
+		l.HeaderRows = min(1, height)
+		l.ToolbarRows = 0
+		l.FooterRows = min(1, max(0, height-l.HeaderRows))
+		l.NavigationRows = 0
 	}
 	l.ViewportRows = height - l.HeaderRows - l.ToolbarRows - l.FooterRows
 	if l.ViewportRows < 0 {

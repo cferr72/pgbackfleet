@@ -153,7 +153,10 @@ func TestHistoryImportChangesHistoryScreenAndEstimate(t *testing.T) {
 	if !strings.Contains(view, "estimate full") {
 		t.Fatal("history screen did not display updated duration estimate")
 	}
-	m.Offset = 170
+	m.HistoryAll = true
+	m.HistoryFilter = "added-observation"
+	m.Focus = 2 // record details are an independent scrollable component
+	m.UpdateKey("end")
 	if !strings.Contains(m.View(), "added-observation") {
 		t.Fatal("history source identifier is not available through horizontal scrolling")
 	}

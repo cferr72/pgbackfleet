@@ -49,11 +49,11 @@ Planning reports distinguish observed compliance, projected coverage assuming pr
 
 ### TUI redesign gallery
 
-The Phase 5U terminal captures come from the real deterministic demo through a PTY. They include all eight screens, 50- and 250-cluster fleets, and Dark, Light, and Monochrome themes. [Full gallery and recording](docs/screenshots/phase5u/README.md).
+Phase 5U2 captures come from the real deterministic demo running in a PTY. The gallery covers all eight screens, the 50- and 250-cluster demos, adaptive 80×24 layout, target detail, and dark/light/monochrome themes. It includes asciinema v2 walkthroughs for screen navigation/theme/resize and a separate controlled mock refresh/cancellation flow. [Open the Phase 5U2 gallery](docs/screenshots/phase5u2/README.md).
 
 | Fleet · 50 clusters · 120×40 | Scheduler · 50 clusters | Diagnostics · Light |
 |---|---|---|
-| ![Fleet terminal capture](docs/screenshots/phase5u/fleet-50-120x40-dark.png) | ![Scheduler terminal capture](docs/screenshots/phase5u/scheduler-50.png) | ![Diagnostics light theme capture](docs/screenshots/phase5u/diagnostics-50-light.png) |
+| ![Fleet terminal capture](docs/screenshots/phase5u2/fleet-50-120x40-dark.png) | ![Scheduler terminal capture](docs/screenshots/phase5u2/scheduler-50-120x40-dark.png) | ![Diagnostics light theme capture](docs/screenshots/phase5u2/diagnostics-50-120x40-light.png) |
 
 ## Read-only collection
 

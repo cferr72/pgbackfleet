@@ -30,7 +30,7 @@ func TestFleetCanNavigateAndRenderAll750Rows(t *testing.T) {
 	}
 	view := m.View()
 	selected := m.Visible()[m.Cursor]
-	want := fmt.Sprintf(">%-8.8s %-12.12s", selected.Host, selected.Cluster)
+	want := fmt.Sprintf("› %-8.8s %-13.13s", selected.Host, selected.Cluster)
 	if !strings.Contains(view, want) {
 		t.Fatalf("selected off-screen row not rendered: %q", want)
 	}
@@ -63,6 +63,7 @@ func TestSecondaryScreenCursorsAreBoundedAndViewportTracksSelection(t *testing.T
 		t.Fatal(err)
 	}
 	m.Screen = "Scheduler"
+	m.Focus = 1 // navigate jobs, not the strategy selector
 	m.Schedule = &snap
 	jobs := schedulerDecisions(m)
 	for i := 0; i < len(jobs)+20; i++ {
@@ -75,6 +76,7 @@ func TestSecondaryScreenCursorsAreBoundedAndViewportTracksSelection(t *testing.T
 		t.Fatal("scheduler viewport did not follow selected job")
 	}
 	m.Screen = "Resources"
+	m.Focus = 0 // navigate the resource list
 	for i := 0; i < len(snap.Scenario.Resources)+20; i++ {
 		m.UpdateKey("down")
 	}
@@ -306,7 +308,7 @@ func TestExternalReservationsAppearInPlannedAndSimulatedResourceUse(t *testing.T
 		}
 	}
 	view := m.View()
-	if !strings.Contains(view, "reservation:"+reservation.ID+" planned") || !strings.Contains(view, "reservation:"+reservation.ID+" actual") {
+	if !strings.Contains(view, "reservation:"+reservation.ID+" · planned") || !strings.Contains(view, "reservation:"+reservation.ID+" · simulated") {
 		t.Fatalf("external reservation missing from planned or simulated use: %s", view)
 	}
 }
