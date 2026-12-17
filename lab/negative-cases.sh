@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 state="$PWD/state"
 go_bin="${GO:-$(command -v go || true)}"
 if [[ -z "$go_bin" && -x /home/claudio/.local/opt/go1.27.5/go/bin/go ]]; then go_bin=/home/claudio/.local/opt/go1.27.5/go/bin/go; fi
-if [[ -z "$go_bin" ]]; then echo "Go 1.23+ is required"; exit 1; fi
+if [[ -z "$go_bin" ]]; then echo "Go 1.25+ is required"; exit 1; fi
 bin="$state/pgbackfleet"
 "$go_bin" -C .. build -trimpath -o "$bin" ./cmd/pgbackfleet
 log="$state/lab.log"

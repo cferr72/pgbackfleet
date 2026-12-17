@@ -5,6 +5,7 @@ package planning
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,6 +52,14 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 			}
 		}
 		for _, repo := range target.Repositories {
+			if !requiredRepository(policy, repo.ID) {
+				for _, requirement := range policyrules.BackupRequirements(policy) {
+					if !requirement.Global {
+						issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "optional repository obligations are unsupported; only required_repositories are planned"})
+					}
+				}
+				continue
+			}
 			for _, requirement := range policyrules.BackupRequirements(policy) {
 				if requirement.Global {
 					continue
@@ -68,9 +77,25 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 						continue
 					}
 				}
-				duration, method, evidence, quality, err := estimateDuration(records, target, repo, completion.backupType, now, policy)
+				effectiveType := requirement.Type
+				dependencyEvidence := ""
+				if requirement.Type == "diff" || requirement.Type == "incr" {
+					if backup, available := currentSnapshotFull(records, target, repo, now, policy); available {
+						dependencyEvidence = backup
+					} else {
+						// pgBackRest can change a diff/incr request into a full when its
+						// current repository has no usable full base. Reserve the full
+						// cost unless the latest fresh snapshot proves a current base.
+						effectiveType = "full"
+					}
+				}
+				duration, method, evidence, quality, err := estimateDuration(records, target, repo, effectiveType, now, policy)
 				if err != nil {
 					issues = append(issues, Issue{"UNSCHEDULED", target.ID, repo.ID, requirement.Type, err.Error()})
+					continue
+				}
+				if effectiveType == "full" && evidence == 0 {
+					issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "pgBackRest may execute a full backup, but no measured full duration is available; recommendation withheld"})
 					continue
 				}
 				deadline := completion.completed.Add(maxAge).UTC()
@@ -88,7 +113,7 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 				}
 				blackouts := blackoutsFor(c.Blackouts)
 				jobType := requirement.Type
-				job := scheduler.Job{ID: target.ID + "/" + repo.ID + "/" + requirement.Type, FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(jobType), PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), Deadline: deadline, Duration: duration, EstimateMethod: method, EstimateEvidence: evidence, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackouts}
+				job := scheduler.Job{ID: target.ID + "/" + repo.ID + "/" + requirement.Type, FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(jobType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(effectiveType), PotentialEffectiveType: scheduler.BackupType(effectiveType), DependencyEvidence: dependencyEvidence, PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: deadline, Duration: duration, EstimateMethod: method, EstimateEvidence: evidence, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackouts}
 				if schedule, found := existingSchedule(c, target.ID, repo.ID, jobType); found {
 					scheduleLoc := loc
 					if schedule.TimeZone != "" {
@@ -105,11 +130,17 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 				appendRecurring(&s, job, maxAge, now, horizon)
 			}
 		}
+		requiredRepos := make([]config.Repository, 0, len(target.Repositories))
+		for _, repo := range target.Repositories {
+			if requiredRepository(policy, repo.ID) {
+				requiredRepos = append(requiredRepos, repo)
+			}
+		}
 		for _, requirement := range policyrules.BackupRequirements(policy) {
 			if !requirement.Global {
 				continue
 			}
-			completion, repo, ok := newestAcrossRepositories(records, target, target.Repositories, requirement.EligibleTypes, now)
+			completion, repo, ok := newestAcrossRepositories(records, target, requiredRepos, requirement.EligibleTypes, now)
 			if !ok {
 				issues = append(issues, Issue{"UNKNOWN", target.ID, "", requirement.Type, "no qualifying successful backup timestamp across configured repositories"})
 				continue
@@ -139,7 +170,7 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 			if err != nil {
 				return s, issues, err
 			}
-			job := scheduler.Job{ID: target.ID + "/latest", FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(completion.backupType), PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), Deadline: completion.completed.Add(maxAge).UTC(), Duration: duration, EstimateMethod: method, EstimateEvidence: samples, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackoutsFor(c.Blackouts)}
+			job := scheduler.Job{ID: target.ID + "/latest", FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(completion.backupType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(completion.backupType), PotentialEffectiveType: scheduler.BackupType(completion.backupType), PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: completion.completed.Add(maxAge).UTC(), Duration: duration, EstimateMethod: method, EstimateEvidence: samples, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackoutsFor(c.Blackouts)}
 			if schedule, found := existingSchedule(c, target.ID, repo.ID, completion.backupType); found {
 				scheduleLoc := loc
 				if schedule.TimeZone != "" {
@@ -189,35 +220,48 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 	return s, issues, nil
 }
 
+func requiredRepository(policy config.Policy, id string) bool {
+	if len(policy.RequiredRepositories) == 0 {
+		return true
+	}
+	for _, required := range policy.RequiredRepositories {
+		if id == required {
+			return true
+		}
+	}
+	return false
+}
+
 func appendRecurring(s *scheduler.Scenario, base scheduler.Job, interval time.Duration, now time.Time, horizon time.Duration) {
 	end := now.Add(horizon)
 	firstDeadline := base.Deadline
 	base.ObligationID = base.ID
-	if !firstDeadline.After(end) || firstDeadline.Before(now) {
-		base.ID = base.ObligationID + "/01"
-		base.Deadline = firstDeadline
-		if !firstDeadline.After(now) {
-			base.Release = now
-			base.CatchUp = true
-		}
-		base.Occurrence = 1
-		s.Jobs = append(s.Jobs, base)
+	base.MaxCompletionInterval = interval
+	if firstDeadline.After(end) {
+		return
 	}
+	base.ID = base.ObligationID + "/01"
+	base.Deadline = firstDeadline
 	if !firstDeadline.After(now) {
-		base.Release = now.Add(base.Duration)
-		base.Deadline = base.Release.Add(interval)
-	} else {
-		base.Release = firstDeadline
-		base.Deadline = firstDeadline.Add(interval)
+		base.Release = now
+		base.CatchUp = true
 	}
-	for occurrence := 2; !base.Deadline.After(end); occurrence++ {
+	base.Occurrence = 1
+	s.Jobs = append(s.Jobs, base)
+	nextDeadline := firstDeadline.Add(interval)
+	if !firstDeadline.After(now) {
+		nextDeadline = now.Add(base.Duration).Add(interval)
+	}
+	for occurrence := 2; !nextDeadline.After(end); occurrence++ {
+		base.Release = now
+		base.PreviousCompletionAt = time.Time{}
+		base.Deadline = nextDeadline
 		base.ID = fmt.Sprintf("%s/%02d", base.ObligationID, occurrence)
 		base.Occurrence = occurrence
 		base.AssumesPreviousSuccess = true
 		base.Dependencies = []string{fmt.Sprintf("%s/%02d", base.ObligationID, occurrence-1)}
 		s.Jobs = append(s.Jobs, base)
-		base.Release = base.Deadline
-		base.Deadline = base.Deadline.Add(interval)
+		nextDeadline = nextDeadline.Add(interval)
 	}
 }
 
@@ -268,6 +312,10 @@ func substituteTypes(typ string, p config.Policy) []string {
 // selecting evidence. A later observation supersedes earlier metadata for the
 // same backup, including an explicit failed status.
 func newestEligible(rs []history.Record, t config.Target, r config.Repository, types []string, asOf time.Time) (evidence, bool) {
+	currentSource, _, snapshotKnown := latestRepositorySnapshot(rs, t, r, asOf)
+	if !snapshotKnown {
+		return evidence{}, false
+	}
 	eligible := map[string]bool{}
 	for _, typ := range types {
 		eligible[typ] = true
@@ -279,7 +327,7 @@ func newestEligible(rs []history.Record, t config.Target, r config.Repository, t
 	byBackup := map[string]history.Record{}
 	conflicted := map[string]bool{}
 	for _, x := range rs {
-		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || !eligible[x.BackupType] || x.BackupID == "" || x.Source == "" || x.SourceID == "" || x.ObservedAt.IsZero() || x.ObservedAt.After(asOf) || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") {
+		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || x.SourceID != currentSource || !eligible[x.BackupType] || x.BackupID == "" || x.Source == "" || x.SourceID == "" || x.ObservedAt.IsZero() || x.ObservedAt.After(asOf) || x.CollectionState != "VALUE" || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") {
 			continue
 		}
 		old, ok := byBackup[x.BackupID]
@@ -319,6 +367,64 @@ func sameEvidence(a, b history.Record) bool {
 	return a.CompletedAt == nil || a.CompletedAt.Equal(*b.CompletedAt)
 }
 
+// currentSnapshotFull requires a fresh, unambiguous latest observation to
+// contain a successful full from the configured PostgreSQL generation. Old
+// history may remain in SQLite after pgBackRest expiration, so it cannot prove
+// that a base is currently available.
+func currentSnapshotFull(rs []history.Record, t config.Target, repo config.Repository, asOf time.Time, p config.Policy) (string, bool) {
+	if p.ObservationMaxAge == "" {
+		return "", false
+	}
+	maxAge, err := time.ParseDuration(p.ObservationMaxAge)
+	if err != nil || maxAge <= 0 {
+		return "", false
+	}
+	sourceID, latest, snapshotKnown := latestRepositorySnapshot(rs, t, repo, asOf)
+	if !snapshotKnown || asOf.Sub(latest) > maxAge {
+		return "", false
+	}
+	major, generationKnown := currentGenerationMajor(rs, t, repo, asOf)
+	if !generationKnown {
+		return "", false
+	}
+	for _, r := range rs {
+		if r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.Warning != "" {
+			return "", false
+		}
+		backupMajor, ok := postgresMajor(r.PGVersion)
+		if r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.BackupType == "full" && r.CollectionState == "VALUE" && r.SystemID == t.SystemID && ok && backupMajor == major && r.ErrorValue != nil && !*r.ErrorValue && r.Warning == "" && r.CompletedAt != nil && !r.CompletedAt.After(asOf) && !r.CompletedAt.After(r.ObservedAt) {
+			return fmt.Sprintf("full backup %s observed at %s", r.BackupID, r.ObservedAt.UTC().Format(time.RFC3339)), true
+		}
+	}
+	return "", false
+}
+
+func latestRepositorySnapshot(rs []history.Record, t config.Target, repo config.Repository, asOf time.Time) (string, time.Time, bool) {
+	var latest time.Time
+	sourceID := ""
+	ambiguous := false
+	for _, r := range rs {
+		if r.TargetID != t.ID || r.ClusterID != t.ClusterID || r.RepositoryID != repo.ID || r.SourceID == "" || r.Source == "" || strings.HasPrefix(strings.ToLower(r.Source), "synthetic") || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+			continue
+		}
+		if r.ObservedAt.After(latest) {
+			latest, sourceID, ambiguous = r.ObservedAt, r.SourceID, false
+		} else if r.ObservedAt.Equal(latest) && r.SourceID != sourceID {
+			ambiguous = true
+		}
+	}
+	return sourceID, latest, !latest.IsZero() && !ambiguous
+}
+
+func postgresMajor(version string) (int, bool) {
+	major := version
+	if head, _, found := strings.Cut(version, "."); found {
+		major = head
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(major))
+	return n, err == nil && n > 0
+}
+
 func currentGenerationMajor(rs []history.Record, t config.Target, r config.Repository, asOf time.Time) (int, bool) {
 	var observed time.Time
 	major := 0
@@ -327,8 +433,8 @@ func currentGenerationMajor(rs []history.Record, t config.Target, r config.Repos
 		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || x.SystemID == "" || t.SystemID == "" || x.SystemID != t.SystemID || x.PGVersion == "" || x.Source == "" || x.SourceID == "" || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") || x.ObservedAt.IsZero() || x.ObservedAt.After(asOf) {
 			continue
 		}
-		candidate := 0
-		if _, err := fmt.Sscanf(x.PGVersion, "%d", &candidate); err != nil || candidate <= 0 {
+		candidate, ok := postgresMajor(x.PGVersion)
+		if !ok {
 			continue
 		}
 		if x.ObservedAt.After(observed) {
@@ -365,18 +471,27 @@ func estimateDuration(rs []history.Record, t config.Target, r config.Repository,
 		return 0, "", 0, "", fmt.Errorf("no unambiguous current PostgreSQL generation evidence")
 	}
 	latestByID := map[string]history.Record{}
+	conflicted := map[string]bool{}
 	for _, x := range rs {
-		major := 0
-		_, majorErr := fmt.Sscanf(x.PGVersion, "%d", &major)
-		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || x.BackupType != typ || x.BackupID == "" || x.SystemID == "" || t.SystemID == "" || x.SystemID != t.SystemID || majorErr != nil || major != currentMajor || x.CompletedAt == nil || x.CompletedAt.After(now) || x.ObservedAt.After(now) || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") {
+		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || x.BackupType != typ || x.BackupID == "" || x.SystemID == "" || t.SystemID == "" || x.SystemID != t.SystemID || x.CompletedAt == nil || x.CompletedAt.After(now) || x.ObservedAt.After(now) || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") {
+			continue
+		}
+		major, validMajor := postgresMajor(x.PGVersion)
+		if !validMajor || major != currentMajor {
 			continue
 		}
 		old, ok := latestByID[x.BackupID]
 		if !ok || x.ObservedAt.After(old.ObservedAt) {
 			latestByID[x.BackupID] = x
+			delete(conflicted, x.BackupID)
+		} else if x.ObservedAt.Equal(old.ObservedAt) && (x.Duration != old.Duration || x.SizeBytes != old.SizeBytes || (x.CompletedAt == nil) != (old.CompletedAt == nil) || (x.CompletedAt != nil && !x.CompletedAt.Equal(*old.CompletedAt))) {
+			conflicted[x.BackupID] = true
 		}
 	}
-	for _, x := range latestByID {
+	for id, x := range latestByID {
+		if conflicted[id] {
+			continue
+		}
 		if x.ErrorValue == nil || *x.ErrorValue || x.Warning != "" || x.CompletedAt.After(x.ObservedAt) {
 			continue
 		}

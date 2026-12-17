@@ -328,31 +328,32 @@ func (s *Store) IntegrityCheck(ctx context.Context) ([]string, error) {
 func shortID(s string) string { h := sha256.Sum256([]byte(s)); return fmt.Sprintf("%x", h[:16]) }
 
 type Record struct {
-	FleetID      string        `json:"fleet_id"`
-	TargetID     string        `json:"target_id"`
-	ClusterID    string        `json:"cluster_id"`
-	SystemID     string        `json:"system_id"`
-	PGVersion    string        `json:"pg_version"`
-	RepositoryID string        `json:"repository_id"`
-	BackupID     string        `json:"backup_id"`
-	BackupType   string        `json:"backup_type"`
-	Label        string        `json:"label"`
-	StartedAt    *time.Time    `json:"started_at,omitempty"`
-	CompletedAt  *time.Time    `json:"completed_at,omitempty"`
-	Duration     time.Duration `json:"duration_ns,omitempty"`
-	SizeBytes    int64         `json:"size_bytes,omitempty"`
-	ObservedAt   time.Time     `json:"observed_at"`
-	Provenance   string        `json:"provenance"`
-	Warning      string        `json:"quality_warning,omitempty"`
-	Source       string        `json:"source"`
-	SourceID     string        `json:"source_id"`
-	RawSHA256    string        `json:"raw_sha256"`
-	ErrorState   string        `json:"error_state"`
-	ErrorValue   *bool         `json:"error_value,omitempty"`
+	FleetID         string        `json:"fleet_id"`
+	TargetID        string        `json:"target_id"`
+	ClusterID       string        `json:"cluster_id"`
+	SystemID        string        `json:"system_id"`
+	PGVersion       string        `json:"pg_version"`
+	RepositoryID    string        `json:"repository_id"`
+	BackupID        string        `json:"backup_id"`
+	BackupType      string        `json:"backup_type"`
+	Label           string        `json:"label"`
+	StartedAt       *time.Time    `json:"started_at,omitempty"`
+	CompletedAt     *time.Time    `json:"completed_at,omitempty"`
+	Duration        time.Duration `json:"duration_ns,omitempty"`
+	SizeBytes       int64         `json:"size_bytes,omitempty"`
+	ObservedAt      time.Time     `json:"observed_at"`
+	Provenance      string        `json:"provenance"`
+	Warning         string        `json:"quality_warning,omitempty"`
+	CollectionState string        `json:"collection_state,omitempty"`
+	Source          string        `json:"source"`
+	SourceID        string        `json:"source_id"`
+	RawSHA256       string        `json:"raw_sha256"`
+	ErrorState      string        `json:"error_state"`
+	ErrorValue      *bool         `json:"error_value,omitempty"`
 }
 
 func (s *Store) List(ctx context.Context, fleet, cluster, repo string) ([]Record, error) {
-	q := `SELECT bo.fleet_id,bo.cluster_id,bo.system_id,bo.pg_version,bo.repository_id,bo.backup_id,bo.backup_type,b.label,bo.started_at,bo.completed_at,bo.duration_ns,bo.size_bytes,bo.observed_at,bo.provenance,bo.quality_warning,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,bo.error_state,bo.error_value FROM backup_observations bo JOIN backups b USING(fleet_id,cluster_id,system_id,pg_version,repository_id,backup_id) JOIN metadata_observations mo USING(observation_id) WHERE (?='' OR bo.fleet_id=?) AND (?='' OR bo.cluster_id=?) AND (?='' OR bo.repository_id=?) ORDER BY bo.observed_at,bo.backup_id`
+	q := `SELECT bo.fleet_id,bo.cluster_id,bo.system_id,bo.pg_version,bo.repository_id,bo.backup_id,bo.backup_type,b.label,bo.started_at,bo.completed_at,bo.duration_ns,bo.size_bytes,bo.observed_at,bo.provenance,bo.quality_warning,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,bo.error_state,bo.error_value,mo.collection_state FROM backup_observations bo JOIN backups b USING(fleet_id,cluster_id,system_id,pg_version,repository_id,backup_id) JOIN metadata_observations mo USING(observation_id) WHERE (?='' OR bo.fleet_id=?) AND (?='' OR bo.cluster_id=?) AND (?='' OR bo.repository_id=?) ORDER BY bo.observed_at,bo.backup_id`
 	rows, err := s.DB.QueryContext(ctx, q, fleet, fleet, cluster, cluster, repo, repo)
 	if err != nil {
 		return nil, err
@@ -364,7 +365,7 @@ func (s *Store) List(ctx context.Context, fleet, cluster, repo string) ([]Record
 		var start, stop sql.NullString
 		var dur, size, errorVal sql.NullInt64
 		var observed string
-		if err = rows.Scan(&x.FleetID, &x.ClusterID, &x.SystemID, &x.PGVersion, &x.RepositoryID, &x.BackupID, &x.BackupType, &x.Label, &start, &stop, &dur, &size, &observed, &x.Provenance, &x.Warning, &x.TargetID, &x.Source, &x.SourceID, &x.RawSHA256, &x.ErrorState, &errorVal); err != nil {
+		if err = rows.Scan(&x.FleetID, &x.ClusterID, &x.SystemID, &x.PGVersion, &x.RepositoryID, &x.BackupID, &x.BackupType, &x.Label, &start, &stop, &dur, &size, &observed, &x.Provenance, &x.Warning, &x.TargetID, &x.Source, &x.SourceID, &x.RawSHA256, &x.ErrorState, &errorVal, &x.CollectionState); err != nil {
 			return nil, err
 		}
 		if start.Valid {
@@ -390,6 +391,31 @@ func (s *Store) List(ctx context.Context, fleet, cluster, repo string) ([]Record
 		if errorVal.Valid {
 			v := errorVal.Int64 != 0
 			x.ErrorValue = &v
+		}
+		if x.ObservedAt, err = time.Parse(time.RFC3339Nano, observed); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	// Keep metadata-only observations visible. Without these sentinels, an
+	// empty newer inventory vanishes from List and older backup rows can
+	// incorrectly prove that an expired base is still present.
+	emptyQuery := `SELECT mo.fleet_id,t.cluster_id,t.configured_system_id,'',mo.repository_id,'','','',NULL,NULL,NULL,NULL,mo.observed_at,'',mo.collection_state,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,'',NULL,mo.collection_state FROM metadata_observations mo JOIN targets t USING(fleet_id,target_id) WHERE (?='' OR mo.fleet_id=?) AND (?='' OR t.cluster_id=?) AND (?='' OR mo.repository_id=?) AND NOT EXISTS (SELECT 1 FROM backup_observations bo WHERE bo.observation_id=mo.observation_id) ORDER BY mo.observed_at`
+	rows, err = s.DB.QueryContext(ctx, emptyQuery, fleet, fleet, cluster, cluster, repo, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x Record
+		var start, stop sql.NullString
+		var dur, size, errorVal sql.NullInt64
+		var observed string
+		if err = rows.Scan(&x.FleetID, &x.ClusterID, &x.SystemID, &x.PGVersion, &x.RepositoryID, &x.BackupID, &x.BackupType, &x.Label, &start, &stop, &dur, &size, &observed, &x.Provenance, &x.Warning, &x.TargetID, &x.Source, &x.SourceID, &x.RawSHA256, &x.ErrorState, &errorVal, &x.CollectionState); err != nil {
+			return nil, err
 		}
 		if x.ObservedAt, err = time.Parse(time.RFC3339Nano, observed); err != nil {
 			return nil, err

@@ -424,10 +424,16 @@ func benchmarkIntegratedScheduler(b *testing.B, clusters int) {
 	defer d.Close()
 	b.ReportAllocs()
 	b.ResetTimer()
+	b.ReportMetric(float64(len(d.Config.Targets)), "targets")
+	b.ReportMetric(float64(len(d.Records)), "history")
+	b.ReportMetric(24, "horizon_h")
+	b.ReportMetric(4, "strategies")
 	for i := 0; i < b.N; i++ {
-		if _, err := Calculate(context.Background(), d, 24*time.Hour); err != nil {
+		snapshot, err := Calculate(context.Background(), d, 24*time.Hour)
+		if err != nil {
 			b.Fatal(err)
 		}
+		b.ReportMetric(float64(len(snapshot.Scenario.Jobs)), "jobs")
 	}
 }
 
@@ -454,11 +460,11 @@ func TestSchedulerSummarySeparatesPlannedAndSimulatedOutcomes(t *testing.T) {
 		Name: "planned versus simulated", Plan: scheduler.Plan{Decisions: []scheduler.Decision{{JobID: "job-a", Scheduled: true}}},
 		Metrics:    scheduler.Metrics{Scheduled: 1, Unscheduled: 2, DeadlineViolations: 5, ResourceViolations: 3},
 		Simulation: simulation.Result{Executions: []simulation.Execution{{JobID: "job-a", Start: time.Now(), Finish: time.Now().Add(time.Minute)}}, Missed: 4, Validation: []simulation.Violation{{Code: "scheduler_resource_oversubscription"}, {Code: "external_resource_oversubscription"}}},
-		Simulated:  true, Jobs: []scheduler.Job{{ID: "job-a", Duration: time.Minute}},
+		Simulated:  true, Jobs: []scheduler.Job{{ID: "job-a", Type: scheduler.Differential, QualifyingBackupType: "full", PotentialEffectiveType: scheduler.Full, EstimateBackupType: scheduler.Full, Duration: time.Minute}},
 	}}}
 	m.Screen = "Scheduler"
 	view := m.View()
-	for _, want := range []string{"Planned scheduled jobs=1 · missed obligations=5 · unscheduled=2 · resource violations=3", "Simulated completed jobs=1 · missed obligations=4", "Simulated scheduler-induced violations=1 · external violations=1"} {
+	for _, want := range []string{"Planned scheduled jobs=1 · missed obligations=5 · unscheduled=2 · resource violations=3", "Simulated completed jobs=1 · missed obligations=4", "Simulated scheduler-induced violations=1 · external violations=1", "requested=diff qualifying=full potential-effective=full estimate-type=full"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("scheduler summary missing %q:\n%s", want, view)
 		}
@@ -473,13 +479,21 @@ func TestSchedulerSummarySeparatesPlannedAndSimulatedOutcomes(t *testing.T) {
 	}
 }
 
+func TestProjectedPolicyIntervalFindingsRemainUnresolvedInMetrics(t *testing.T) {
+	metrics := scheduler.Metrics{Scheduled: 1}
+	applyPolicyIntervalFindings(&metrics, []scheduler.Violation{{Code: "projected_policy_interval", JobID: "daily/02"}})
+	if metrics.Scheduled != 0 || metrics.Unscheduled != 1 || metrics.DeadlineViolations != 1 {
+		t.Fatalf("invalid projected recurrence disappeared from summary metrics: %+v", metrics)
+	}
+}
+
 func TestConfiguredFleetSchedulingUsesConfiguredPolicyAndHistory(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	capacity := 2
 	c := config.Config{SchemaVersion: 2, Fleet: config.Fleet{ID: "real-fleet"}, Hosts: []config.Host{{ID: "exec"}}, Clusters: []config.Cluster{{ID: "cluster", HostID: "exec"}}, Targets: []config.Target{{ID: "target", HostID: "exec", ClusterID: "cluster", SystemID: "sys", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "daily", Repositories: []config.Repository{{ID: "repo", Index: 1, ResourceGroups: []string{"storage"}}}}}, Policies: map[string]config.Policy{"daily": {FullMaxAge: "24h", FallbackDuration: "2h"}}, ResourceGroups: []config.ResourceGroup{{ID: "storage", Kind: "storage", Capacity: &capacity, PhysicalID: "san"}}}
 	completed := now.Add(-3 * time.Hour)
 	ok := false
-	d := &Dataset{Config: c, Now: now, Records: []history.Record{{FleetID: "real-fleet", TargetID: "target", ClusterID: "cluster", SystemID: "sys", PGVersion: "17", RepositoryID: "repo", BackupID: "backup-1", BackupType: "full", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now, ErrorValue: &ok, Source: "operator-json", SourceID: "obs-1"}}}
+	d := &Dataset{Config: c, Now: now, Records: []history.Record{{FleetID: "real-fleet", TargetID: "target", ClusterID: "cluster", SystemID: "sys", PGVersion: "17", RepositoryID: "repo", BackupID: "backup-1", BackupType: "full", CompletedAt: &completed, Duration: time.Hour, ObservedAt: now, ErrorValue: &ok, Source: "operator-json", SourceID: "obs-1", CollectionState: "VALUE"}}}
 	snap, err := Calculate(context.Background(), d, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)

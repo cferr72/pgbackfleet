@@ -34,6 +34,128 @@ func TestBuildUsesRepositoryScopedSuccessfulBackupDeadlines(t *testing.T) {
 	}
 }
 
+func TestBuildSeparatesFreshnessEvidenceFromRequestedDurationAndFallbackCost(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c := baseConfig()
+	c.Policies["daily"] = config.Policy{DiffMaxAge: "24h", FullSatisfiesDiff: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	full := successfulRecord("east", "full", now.Add(-2*time.Hour), now)
+	full.Duration = 120 * time.Minute
+	diff := successfulRecord("east", "diff", now.Add(-4*time.Hour), now)
+	diff.Duration = 20 * time.Minute
+	incr := successfulRecord("east", "incr", now.Add(-6*time.Hour), now)
+	incr.Duration = 5 * time.Minute
+	full.BackupID, diff.BackupID, incr.BackupID = "full", "diff", "incr"
+	s, issues, err := Build(c, []history.Record{full, diff, incr}, now, 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 0 || len(s.Jobs) == 0 {
+		t.Fatalf("fresh full base should permit a differential recommendation: jobs=%+v issues=%+v", s.Jobs, issues)
+	}
+	if got := s.Jobs[0].Duration; got != 20*time.Minute || s.Jobs[0].Type != scheduler.Differential || s.Jobs[0].PotentialEffectiveType != scheduler.Differential || s.Jobs[0].DependencyEvidence == "" {
+		t.Fatalf("freshness evidence was confused with the requested backup estimate: job=%+v", s.Jobs[0])
+	}
+	c.Policies["daily"] = config.Policy{IncrMaxAge: "24h", ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	s, issues, err = Build(c, []history.Record{full, diff, incr}, now, 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 0 || len(s.Jobs) == 0 || s.Jobs[0].Duration != 5*time.Minute || s.Jobs[0].PotentialEffectiveType != scheduler.Incremental {
+		t.Fatalf("incremental request did not use its own estimate with fresh base evidence: jobs=%+v issues=%+v", s.Jobs, issues)
+	}
+
+	// A newer snapshot without a full means the old full is historical evidence
+	// only; it may have expired. The request can become full, so reserve 120m.
+	c.Policies["daily"] = config.Policy{DiffMaxAge: "24h", FullSatisfiesDiff: true, ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	expiredFull := full
+	expiredFull.ObservedAt = now.Add(-48 * time.Hour)
+	expiredFull.CompletedAt = ptr(now.Add(-72 * time.Hour))
+	expiredFull.SourceID = "old-snapshot"
+	currentDiff := diff
+	currentDiff.ObservedAt = now
+	currentDiff.SourceID = "current-snapshot"
+	s, issues, err = Build(c, []history.Record{expiredFull, currentDiff}, now, 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 0 || len(s.Jobs) == 0 {
+		t.Fatalf("measured full fallback should be schedulable: jobs=%+v issues=%+v", s.Jobs, issues)
+	}
+	job := s.Jobs[0]
+	if job.Duration != 120*time.Minute || job.Type != scheduler.Differential || job.PotentialEffectiveType != scheduler.Full || job.DependencyEvidence != "" {
+		t.Fatalf("expired historical base did not produce conservative full cost: %+v", job)
+	}
+	emptyLatest := history.Record{FleetID: expiredFull.FleetID, TargetID: expiredFull.TargetID, ClusterID: expiredFull.ClusterID, SystemID: expiredFull.SystemID, RepositoryID: expiredFull.RepositoryID, ObservedAt: now, Source: "operator-json", SourceID: "empty-current-inventory", CollectionState: "VALUE"}
+	s, issues, err = Build(c, []history.Record{expiredFull, emptyLatest}, now, 48*time.Hour)
+	if err != nil || len(issues) == 0 || len(s.Jobs) != 0 || issues[0].State != "UNKNOWN" {
+		t.Fatalf("newer empty repository inventory did not invalidate historical base: jobs=%+v issues=%+v err=%v", s.Jobs, issues, err)
+	}
+	plan, err := scheduler.Schedule(s, scheduler.EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, decision := range plan.Decisions {
+		if decision.JobID == job.ID && decision.Scheduled && decision.Finish.Sub(decision.Start) != 120*time.Minute {
+			t.Fatalf("resource reservation did not use full duration: job=%+v decision=%+v", job, decision)
+		}
+	}
+
+	c.Policies["daily"] = config.Policy{IncrMaxAge: "24h", ObservationMaxAge: "24h", FallbackDuration: "1m"}
+	currentIncr := incr
+	currentIncr.ObservedAt = now
+	currentIncr.SourceID = "current-incremental-snapshot"
+	s, issues, err = Build(c, []history.Record{expiredFull, currentIncr}, now, 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 0 || len(s.Jobs) == 0 || s.Jobs[0].Duration != 120*time.Minute || s.Jobs[0].PotentialEffectiveType != scheduler.Full {
+		t.Fatalf("incremental request without a current base must reserve full cost: jobs=%+v issues=%+v", s.Jobs, issues)
+	}
+}
+
+func TestBuildKeepsOptionalRepositoryObligationsExplicitlyUnknown(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c := baseConfig()
+	c.Targets[0].Repositories = []config.Repository{{ID: "east", Index: 1, ResourceGroups: []string{"storage"}}, {ID: "west", Index: 2, ResourceGroups: []string{"storage"}}}
+	c.Policies["daily"] = config.Policy{FullMaxAge: "24h", RequiredRepositories: []string{"east"}, FallbackDuration: "1h"}
+	records := []history.Record{successfulRecord("east", "full", now.Add(-time.Hour), now), successfulRecord("west", "full", now.Add(-time.Hour), now)}
+	s, issues, err := Build(c, records, now, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Jobs) != 1 || s.Jobs[0].RepositoryID != "east" || len(issues) != 1 || issues[0].RepositoryID != "west" || issues[0].State != "UNKNOWN" {
+		t.Fatalf("optional repository obligation disappeared or became required: jobs=%+v issues=%+v", s.Jobs, issues)
+	}
+}
+
+func TestCurrentSnapshotFullRequiresFreshConsistentRepositoryGenerationEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c := baseConfig()
+	target, repo := c.Targets[0], c.Targets[0].Repositories[0]
+	policy := config.Policy{ObservationMaxAge: "24h"}
+	full := successfulRecord("east", "full", now.Add(-time.Hour), now)
+	tests := []struct {
+		name    string
+		records []history.Record
+		want    bool
+	}{
+		{"current base", []history.Record{full}, true},
+		{"different repository", []history.Record{func() history.Record { x := full; x.RepositoryID = "west"; return x }()}, false},
+		{"stale observation", []history.Record{func() history.Record { x := full; x.ObservedAt = now.Add(-48 * time.Hour); return x }()}, false},
+		{"ambiguous snapshot identity", []history.Record{full, func() history.Record { x := full; x.SourceID = "other"; return x }()}, false},
+		{"inconsistent metadata", []history.Record{func() history.Record { x := full; x.Warning = "missing dependency"; return x }()}, false},
+		{"generation conflict", []history.Record{full, func() history.Record { x := full; x.BackupID = "new-generation"; x.PGVersion = "18"; return x }()}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, ok := currentSnapshotFull(tt.records, target, repo, now, policy)
+			if ok != tt.want {
+				t.Fatalf("current dependency availability=%t want %t", ok, tt.want)
+			}
+		})
+	}
+}
+
 func TestBuildMarksMissingEvidenceAndDoesNotInventCapacity(t *testing.T) {
 	now := time.Now().UTC()
 	c := baseConfig()
@@ -158,7 +280,7 @@ func TestBuildRecursWeeklyDailyAndTwelveHourObligationsThroughHorizon(t *testing
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := baseConfig()
-			c.Policies["daily"] = config.Policy{FallbackDuration: "1h"}
+			c.Policies["daily"] = config.Policy{FallbackDuration: "1h", ObservationMaxAge: "48h"}
 			switch tt.typ {
 			case "full":
 				c.Policies["daily"] = config.Policy{FullMaxAge: tt.age, FallbackDuration: "1h"}
@@ -168,7 +290,13 @@ func TestBuildRecursWeeklyDailyAndTwelveHourObligationsThroughHorizon(t *testing
 				c.Policies["daily"] = config.Policy{IncrMaxAge: tt.age, FallbackDuration: "1h"}
 			}
 			r := successfulRecord("east", tt.typ, now.Add(-tt.completedAgo), now)
-			s, issues, err := Build(c, []history.Record{r}, now, tt.horizon)
+			records := []history.Record{r}
+			if tt.typ == "diff" || tt.typ == "incr" {
+				full := successfulRecord("east", "full", now.Add(-48*time.Hour), now)
+				full.BackupID = "base-full"
+				records = append(records, full)
+			}
+			s, issues, err := Build(c, records, now, tt.horizon)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,6 +311,9 @@ func TestBuildRecursWeeklyDailyAndTwelveHourObligationsThroughHorizon(t *testing
 			plan, err := scheduler.Schedule(s, scheduler.EDF)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if violations := scheduler.Validate(s, plan); len(violations) != 0 {
+				t.Fatalf("independent projected-policy validator rejected the plan: %+v", violations)
 			}
 			validateProjectedPolicyCoverage(t, s, plan, tt.want, mustDuration(t, tt.age))
 		})
@@ -215,9 +346,12 @@ func validateProjectedPolicyCoverage(t *testing.T, scenario scheduler.Scenario, 
 		}
 		if i > 0 {
 			prev := jobs[i-1]
-			if !job.Deadline.Equal(prev.Deadline.Add(interval)) || !job.AssumesPreviousSuccess || len(job.Dependencies) != 1 || job.Dependencies[0] != prev.ID || d.Start.Before(decisions[prev.ID].Finish) {
+			previous := decisions[prev.ID]
+			if !job.Deadline.Equal(prev.Deadline.Add(interval)) || !job.AssumesPreviousSuccess || len(job.Dependencies) != 1 || job.Dependencies[0] != prev.ID || d.Start.Before(previous.Finish) || d.Finish.Sub(previous.Finish) > interval {
 				t.Fatalf("recurring coverage projection invalid: previous=%+v current=%+v decision=%+v", prev, job, d)
 			}
+		} else if !job.PreviousCompletionAt.IsZero() && d.Finish.Sub(job.PreviousCompletionAt) > interval {
+			t.Fatalf("first projected completion exceeds historical completion interval: job=%+v decision=%+v", job, d)
 		}
 	}
 }
@@ -331,7 +465,7 @@ func baseConfig() config.Config {
 
 func successfulRecord(repo, typ string, completed, observed time.Time) history.Record {
 	ok := false
-	return history.Record{FleetID: "fleet", TargetID: "target", ClusterID: "cluster", SystemID: "12345", PGVersion: "17", RepositoryID: repo, BackupID: repo + "-" + typ + "-backup", BackupType: typ, CompletedAt: &completed, StartedAt: ptr(completed.Add(-time.Hour)), Duration: time.Hour, ObservedAt: observed, ErrorValue: &ok, Source: "operator-json", SourceID: "test-observation"}
+	return history.Record{FleetID: "fleet", TargetID: "target", ClusterID: "cluster", SystemID: "12345", PGVersion: "17", RepositoryID: repo, BackupID: repo + "-" + typ + "-backup", BackupType: typ, CompletedAt: &completed, StartedAt: ptr(completed.Add(-time.Hour)), Duration: time.Hour, ObservedAt: observed, ErrorValue: &ok, Source: "operator-json", SourceID: "test-observation", CollectionState: "VALUE"}
 }
 func ptr(t time.Time) *time.Time { return &t }
 

@@ -1,9 +1,10 @@
 package history
 
 import (
-	"fmt"
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -39,8 +40,8 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 		if r.ClusterID != cluster || r.RepositoryID != repo || r.SystemID == "" || r.PGVersion == "" || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
 			continue
 		}
-		major := 0
-		if _, err := fmt.Sscanf(r.PGVersion, "%d", &major); err != nil || major <= 0 {
+		major, ok := postgresMajor(r.PGVersion)
+		if !ok {
 			continue
 		}
 		if r.ObservedAt.After(generationObserved) {
@@ -50,19 +51,28 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 		}
 	}
 	latest := map[string]Record{}
+	conflicted := map[string]bool{}
 	for _, r := range records {
-		major := 0
-		_, majorErr := fmt.Sscanf(r.PGVersion, "%d", &major)
-		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || r.BackupID == "" || r.SystemID == "" || majorErr != nil || major != currentMajor || generationConflict || generationObserved.IsZero() || r.Duration <= 0 || r.CompletedAt == nil || r.CompletedAt.After(asOf) || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || r.BackupID == "" || r.SystemID == "" || generationConflict || generationObserved.IsZero() || r.Duration <= 0 || r.CompletedAt == nil || r.CompletedAt.After(asOf) || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+			continue
+		}
+		major, ok := postgresMajor(r.PGVersion)
+		if !ok || major != currentMajor {
 			continue
 		}
 		old, ok := latest[r.BackupID]
 		if !ok || r.ObservedAt.After(old.ObservedAt) {
 			latest[r.BackupID] = r
+			delete(conflicted, r.BackupID)
+		} else if r.ObservedAt.Equal(old.ObservedAt) && !sameDurationObservation(old, r) {
+			conflicted[r.BackupID] = true
 		}
 	}
 	xs := make([]Record, 0, len(latest))
-	for _, r := range latest {
+	for id, r := range latest {
+		if conflicted[id] {
+			continue
+		}
 		if r.ErrorValue == nil || *r.ErrorValue || r.Warning != "" || r.CompletedAt.After(r.ObservedAt) {
 			continue
 		}
@@ -146,6 +156,23 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 	}
 	return Estimate{Duration: d, PlanningDuration: planning, Method: method, Observations: len(xs), Freshness: fresh, Quality: quality, P75: q75, P90: q90}
 }
+
+func sameDurationObservation(a, b Record) bool {
+	if a.Duration != b.Duration || a.SizeBytes != b.SizeBytes || (a.CompletedAt == nil) != (b.CompletedAt == nil) {
+		return false
+	}
+	return a.CompletedAt == nil || a.CompletedAt.Equal(*b.CompletedAt)
+}
+
+func postgresMajor(version string) (int, bool) {
+	major := version
+	if head, _, found := strings.Cut(version, "."); found {
+		major = head
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(major))
+	return n, err == nil && n > 0
+}
+
 func durationQuantile(v []time.Duration, q float64) time.Duration {
 	if len(v) == 0 {
 		return 0

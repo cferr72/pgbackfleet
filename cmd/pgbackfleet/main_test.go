@@ -110,6 +110,9 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	if details["implemented_phase"] != float64(5) {
 		t.Fatalf("phase details: %v", details)
 	}
+	if details["module_go_version"] != "1.25.0" {
+		t.Fatalf("module Go minimum details: %v", details)
+	}
 }
 
 func TestHistoryImportEstimateAndCheckCLI(t *testing.T) {

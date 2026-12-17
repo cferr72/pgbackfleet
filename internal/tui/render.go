@@ -287,8 +287,14 @@ func renderScheduler(b *strings.Builder, m Model) {
 	requiredScheduled := 0
 	if len(m.Schedule.Results) > 0 {
 		result := m.Schedule.Results[min(m.Schedule.Selected, len(m.Schedule.Results)-1)]
+		invalidPolicyIntervals := map[string]bool{}
+		for _, finding := range result.Validation {
+			if finding.Code == "projected_policy_interval" {
+				invalidPolicyIntervals[finding.JobID] = true
+			}
+		}
 		for _, decision := range result.Plan.Decisions {
-			if j := jobByID(result.Jobs, decision.JobID); j.Required && decision.Scheduled {
+			if j := jobByID(result.Jobs, decision.JobID); j.Required && decision.Scheduled && !invalidPolicyIntervals[j.ID] {
 				requiredScheduled++
 			}
 		}
@@ -358,7 +364,7 @@ func renderScheduler(b *strings.Builder, m Model) {
 		}
 		fmt.Fprintf(b, "%-22s %-13s %-13s %-9s %-9s %-13s %-13s %s p=%d %v\n", d.JobID, planned, actual, delay, j.Duration.Round(time.Minute), complete, j.Deadline.Format("01-02 15:04"), d.Status, j.Priority, requirements(j.Requirements))
 		if i == m.JobCursor {
-			fmt.Fprintf(b, "  explanation: %s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
+			fmt.Fprintf(b, "  explanation: %s · requested=%s qualifying=%s potential-effective=%s estimate-type=%s dependencies=%s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.Type, j.QualifyingBackupType, j.PotentialEffectiveType, j.EstimateBackupType, j.DependencyEvidence, j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
 			if d.AssumesPreviousSuccess {
 				fmt.Fprintln(b, "  projected compliance assumes every earlier scheduled occurrence succeeds; future outcomes are unknown")
 			}
