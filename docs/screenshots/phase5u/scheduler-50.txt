@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Repositories 3    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                                                    
+SCHEDULER   horizon 24h · strategy EDF + simulated runtime admission   · focus 1/3                                      
+ADVISORY · synthetic simulation · horizon 24h · selected cluster cluster-001 · no execution                             
+required obligations=150 · successfully scheduled jobs=40 · unresolved required obligations=110                         
+Planned scheduled jobs=40 · missed obligations=110 · unscheduled=110 · resource violations=0                            
+Simulated completed jobs=40 · missed obligations=113                                                                    
+Simulated scheduler-induced violations=3 · external violations=0                                                        
+schedule request=1 input=f7bd8e909c1b generated=2026-12-16T15:30:00Z                                                    
+ Overlapping cron                       scheduled=150 unscheduled=0 deadline misses=0 resource violations=1769 peak=149 
+ Staggered cron                         scheduled=150 unscheduled=0 deadline misses=0 resource violations=1388 peak=19 v
+ Resource-aware EDF                     scheduled=40 unscheduled=110 deadline misses=110 resource violations=0 peak=3 va
+>EDF + simulated runtime admission      scheduled=40 unscheduled=110 deadline misses=110 resource violations=0 peak=3 va
+                                                                                                                        
+EDF + simulated runtime admission · schedule validator=110 findings · execution validator=3 findings · planned starts vs
+schedule validation missing_required_job job=c0001-repo01-incr resource=: required obligation is explicitly unscheduled 
+schedule validation missing_required_job job=c0001-repo02-full resource=: required obligation is explicitly unscheduled 
+schedule validation missing_required_job job=c0002-repo00-incr resource=: required obligation is explicitly unscheduled 
+schedule validation missing_required_job job=c0002-repo01-full resource=: required obligation is explicitly unscheduled 
+execution validation deadline_violation job=c0044-repo01-full resource=: actual completion exceeded policy deadline     
+execution validation deadline_violation job=c0033-repo02-incr resource=: actual completion exceeded policy deadline     
+execution validation deadline_violation job=c0001-repo00-diff resource=: actual completion exceeded policy deadline     
+JOB                    PLANNED       ACTUAL        DELAY     ESTIMATE  COMPLETE      DEADLINE      STATUS / RESOURCES   
+c0000-repo02-incr      12-16 15:35   12-16 15:35   0s        1h30m0s   12-16 17:05   12-17 03:30   SCHEDULED p=90 fleet:
+  explanation: all configured resource capacities available for estimated interval · requested=incr qualifying= potentia
+  timeline: P=AA·································· (planned P, simulated actual A)                                      
+c0000-repo01-diff      12-16 17:05   12-16 17:05   0s        1h30m0s   12-16 18:35   12-17 03:30   SCHEDULED p=90 fleet:
+c0000-repo00-full      12-16 18:35   12-16 18:35   0s        20m0s     12-16 19:05   12-17 03:30   SCHEDULED p=90 fleet:
+showing jobs 1–3 of 3                                                                                                   
+Tab selects strategy · h recalculates horizon · Ctrl-C cancels; 30d supported by synthetic scenario model               
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+F1 Fleet  F2 Backups  [F3 Scheduler]  F4 Resources  F5 History  F6 Policy  F7 PITR  F8 Diagnostics                      
+↑↓ PgUp/Dn Home/End Tab Enter / T theme ? q                                                                             
+READ ONLY · offline · resource values are scheduling tokens, not measured CPU, bandwidth or IOPS                        

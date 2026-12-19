@@ -1,0 +1,30 @@
+ pgBackFleet  v0.5.0-alpha.1   LIVE · READ ONLY                                                     
+Targets 2 · Clusters 2 · Repositories 3 · Instances 3    PASS 0  WARN 0  FAIL 0  ? 2  STALE 0       
+FLEET   group host · sort host ↑   · live refresh cancelled; retained observations are marked stale 
+ FLEET · GROUPED TARGET/REPOSITORY INSTANCES ───────────────────────────────────────────────────────
+HOST       CLUSTER        REPOSITORY  FULL     DIFF     CHAIN      STATE    FRESH                   
+· host: backup-server01                                                                             
+› backup-s cluster-a     repo-east  ?        ?        UNKNOWN [UNKNOWN] UNKNOWN                     
+  backup-s cluster-a     repo-west  ?        ?        UNKNOWN [UNKNOWN] UNKNOWN                     
+  backup-s cluster-b     repo-east- ?        ?        UNKNOWN [UNKNOWN] UNKNOWN                     
+› 3 instances · 2 targets · 2 clusters · 3 repositories · rows 1–3 of 3                             
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+[F1 Fleet]  F2 Backups  F3 Sched  F4 Res                                                            
+F5 Hist  F6 Policy  F7 PITR  F8 Diag                                                                
+↑↓ select Enter details / search s sort g group r refresh ^C cancel q Quit                          
+READ ONLY · live collection · retained observations may be STALE                                    

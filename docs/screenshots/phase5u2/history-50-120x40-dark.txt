@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
+HISTORY   · focus history table                                                                                         
+ BACKUP HISTORY ─────────────────────────────────────────────────── │ SELECTED HISTORY RECORD ───────────────────────── 
+TYPE  CLUSTER          REPOSITORY  COMPLETED          AGE    DURATI │ Backup: 20261211-142615F                          
+Scope: cluster-001 / repo-1 · SQLite synthetic=true · samples 9     │ Type: FULL                                        
+› [FULL] cluster-001     repo-1     12-11 14:26      5d 1h   20m    │ Target: target-cluster-001                        
+[INCR] cluster-001     repo-1     12-11 14:26      5d 1h   58m      │ Cluster: cluster-001                              
+[DIFF] cluster-001     repo-1     12-11 14:26      5d 1h   39m      │ Repository: repo-1                                
+[DIFF] cluster-001     repo-1     12-12 14:26      4d 1h   39m      │ Completed: 2026-12-11T14:26:27Z · age 5d 1h       
+[FULL] cluster-001     repo-1     12-12 14:26      4d 1h   20m      │ Duration: 20m · size 35.0 GiB                     
+[INCR] cluster-001     repo-1     12-12 14:26      4d 1h   58m      │ State: [PASS] · collection: VALUE                 
+[DIFF] cluster-001     repo-1     12-13 14:26      3d 1h   39m      │ Provenance: observed_metadata · source:           
+[FULL] cluster-001     repo-1     12-13 14:26      3d 1h   20m      │ synthetic-demo / target-cluster-001-snapshot-02   
+[INCR] cluster-001     repo-1     12-13 14:26      3d 1h   58m      │ Quality:                                          
+Rows 1–9 of 9                                                       │ estimate full: 20m · 3 samples · p90              
+                                                                    │ estimate diff: 39m · 3 samples · p90              
+                                                                    │ estimate incr: 58m · 3 samples · p90              
+                                                                    │ FULL duration (3 samples) ▁▁▁                     
+                                                                    │ FULL size (3 samples) █▅▁                         
+                                                                    │ DIFF duration (3 samples) ▁▁▁                     
+                                                                    │ DIFF size (3 samples) █▅▁                         
+                                                                    │ INCR duration (3 samples) ▁▁▁                     
+                                                                    │ INCR size (3 samples) █▅▁                         
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+                                                                    │                                                   
+F1 Fleet  F2 Backups  F3 Scheduler  F4 Resources  [F5 History]  F6 Policy  F7 PITR  F8 Diagnostics                      
+↑/↓ record · PgUp/Dn page · Home/End · a scope · f type · / search · Tab focus · ? help · T theme · q Quit              
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization                                  

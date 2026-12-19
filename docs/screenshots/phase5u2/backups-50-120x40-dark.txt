@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
+BACKUPS   · focus backup inventory                                                                                      
+ BACKUP INVENTORY ─────────────────────────────────────────────── │  SELECTED BACKUP ───────────────────────────────────
+Cluster cluster-001 · repository repo-1                           │ Label: 20261213-142615F_20261213-142630I            
+TYPE  LABEL                 COMPLETED          AGE    DURATION SI │ Type: INCR                                          
+› [INCR]     └─ 20261213-142615F_20261213-1 12-13 14:26        3d │ Repository: repo-1                                  
+[DIFF]   └─ 20261213-142615F_20261213-1 12-13 14:26        3d 1h  │ Completion: 2026-12-13T14:26:32Z · age 3d 1h        
+[FULL] 20261213-142615F            12-13 14:26        3d 1h   20m │ Duration: 58m · Database size: 31.0 GiB             
+Rows 1–3 of 3                                                     │ Repository size: 3.9 GiB                            
+                                                                  │ Backup status: [PASS] · chain: [CONSISTENT]         
+                                                                  │ Parent backup: 20261213-142615F_20261213-142627D    
+                                                                  │ References: 20261213-142615F,                       
+                                                                  │ 20261213-142615F_20261213-142627D                   
+                                                                  │ WAL: 000000010000000000000005 ..                    
+                                                                  │ 000000010000000000000006                            
+                                                                  │ Metadata consistency does not establish repository  
+                                                                  │ integrity or recoverability.                        
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+                                                                  │                                                     
+F1 Fleet  [F2 Backups]  F3 Scheduler  F4 Resources  F5 History  F6 Policy  F7 PITR  F8 Diagnostics                      
+↑/↓ backup · PgUp/Dn page · Home/End · Enter details · Esc Fleet · Tab focus · ? help · T theme · q Quit                
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization                                  

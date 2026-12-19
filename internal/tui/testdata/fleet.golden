@@ -1,12 +1,24 @@
-pgBackFleet 0.5.0-alpha.1 | OFFLINE
-Fleet  Backups  Scheduler  Resources  History  Policy  PITR  Diagnostics
-────────────────────────────────────────────────────────────────────────────────────────────────────
-SCREEN: Fleet  group:host sort:host
-HOST       CLUSTER       REPOSITORY FULL          DIFF          INCR          LATEST        CHAIN
-[host: db01]
->db01       cluster-001   repo-1                                                1h           UNKNOWN
-[host: db02]
- db02       cluster-002   repo-2                                                2h           CONSIST
-2 target/repository rows · 2 clusters · showing 1–2 · ↑/↓ select, Enter detail
-F1 Fleet F2 Backups F3 Scheduler F4 Resources F5 History F6 Policy F7 PITR F8 Diagnostics · ? Help ·
-READ ONLY · offline · capacities are scheduling assumptions, never measured bandwidth or IOPS
+ pgBackFleet  v0.5.0-alpha.1   OFFLINE
+Targets 2 · Clusters 2 · Repositories 2 · Instances 2    PASS 1  WARN 0  FAIL 1  ? 0  STALE 1
+FLEET   group host · sort host ↑   · focus fleet table
+ FLEET · GROUPED TARGET/REPOSITORY INSTANCES ───────────────────────────────────────────────────────
+HOST       CLUSTER        REPOSITORY  FULL     DIFF     CHAIN      STATE    FRESH
+· host: db01
+› db01     cluster-001   repo-1     ?        ?        UNKNOWN    [FAIL]   STALE 
+· host: db02
+  db02     cluster-002   repo-2     ?        ?        CONSISTENT [PASS]   fresh 
+› 2 instances · 2 targets · 2 clusters · 2 repositories · rows 1–2 of 2
+
+
+
+
+
+
+
+
+
+
+[F1 Fleet]  F2 Backups  F3 Sched  F4 Res
+F5 Hist  F6 Policy  F7 PITR  F8 Diag
+↑↓ select Enter details / search s sort g group q Quit
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization

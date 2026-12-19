@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
+DETAIL   · focus content                                                                                                
+Target target-cluster-001 · host db01 · site Synthetic site 1 · cluster cluster-001 · stanza main                       
+Repository repo-1 · PostgreSQL 19 · criticality critical                                                                
+Latest FULL 12-13 14:26 · DIFF 12-13 14:26 · INCR 12-13 14:26 · next DIFF overdue/unknown · P90 estimate 20m0s          
+Chain CONSISTENT · policy FAIL · observation STALE · quality normalized fields present                                  
+Press Esc to return; F2 opens this row's backup inventory.                                                              
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+[F1 Fleet]  F2 Backups  F3 Scheduler  F4 Resources  F5 History  F6 Policy  F7 PITR  F8 Diagnostics                      
+Tab focus · ? help · T theme · q Quit                                                                                   
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization                                  

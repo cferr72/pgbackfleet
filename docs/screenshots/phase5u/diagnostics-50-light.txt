@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+Targets 50 · Repositories 3    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                                                    
+DIAGNOSTICS   · focus 1/3                                                                                               
+Diagnostics: 274 · severity=all · sourced from metadata, chain, policy, history, scheduler and independent validators   
+ERROR   metadata               collection_failed                        collection or metadata normalization failed     
+ERROR   metadata               collection_failed                        collection or metadata normalization failed     
+ERROR   metadata               collection_failed                        collection or metadata normalization failed     
+ERROR   policy                 FAIL                     cluster-001     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-001     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-001     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-011     differential_age: diff backup overdue by 193h3m3
+ERROR   policy                 FAIL                     cluster-011     full_age: full backup overdue by 73h3m33s       
+ERROR   policy                 FAIL                     cluster-011     full_age: full backup overdue by 73h3m24s       
+ERROR   policy                 FAIL                     cluster-011     full_age: full backup overdue by 73h2m55s       
+ERROR   policy                 FAIL                     cluster-011     incremental_age: incr backup overdue by 217h3m28
+ERROR   policy                 FAIL                     cluster-011     latest_backup_age: latest qualifying backup is o
+ERROR   policy                 FAIL                     cluster-018     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-018     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-018     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-022     differential_age: diff backup overdue by 193h3m3
+ERROR   policy                 FAIL                     cluster-022     full_age: full backup overdue by 73h3m33s       
+ERROR   policy                 FAIL                     cluster-022     full_age: full backup overdue by 73h3m24s       
+ERROR   policy                 FAIL                     cluster-022     full_age: full backup overdue by 73h2m55s       
+ERROR   policy                 FAIL                     cluster-022     incremental_age: incr backup overdue by 217h3m28
+ERROR   policy                 FAIL                     cluster-022     latest_backup_age: latest qualifying backup is o
+ERROR   policy                 FAIL                     cluster-033     differential_age: diff backup overdue by 193h3m3
+ERROR   policy                 FAIL                     cluster-033     full_age: full backup overdue by 73h3m33s       
+ERROR   policy                 FAIL                     cluster-033     full_age: full backup overdue by 73h3m24s       
+ERROR   policy                 FAIL                     cluster-033     full_age: full backup overdue by 73h2m55s       
+ERROR   policy                 FAIL                     cluster-033     incremental_age: incr backup overdue by 217h3m28
+ERROR   policy                 FAIL                     cluster-033     latest_backup_age: latest qualifying backup is o
+ERROR   policy                 FAIL                     cluster-035     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-035     observation_age: observation is stale           
+ERROR   policy                 FAIL                     cluster-035     observation_age: observation is stale           
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+F1 Fleet  F2 Backups  F3 Scheduler  F4 Resources  F5 History  F6 Policy  F7 PITR  [F8 Diagnostics]                      
+↑↓ PgUp/Dn Home/End Tab Enter / T theme ? q                                                                             
+READ ONLY · offline · resource values are scheduling tokens, not measured CPU, bandwidth or IOPS                        

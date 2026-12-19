@@ -25,56 +25,73 @@ type FleetRow struct {
 	Assessments                                                                                []policy.Assessment
 }
 type Model struct {
-	Rows                          []FleetRow
-	Screen                        string
-	Cursor, Width, Height, Offset int
-	FleetOffset                   int
-	JobOffset, BackupOffset       int
-	Filter, Sort, Group           string
-	Help, Quit, Color             bool
-	Horizon                       string
-	Dataset                       *Dataset
-	Schedule                      *ScheduleSnapshot
-	Calculating                   bool
-	LiveEnabled                   bool
-	Refreshing                    bool
-	RefreshID                     uint64
-	RefreshTaskID                 uint64
-	RefreshCompleted              int
-	RefreshTotal                  int
-	RefreshError                  string
-	RefreshInterval               time.Duration
-	RefreshTimerID                uint64
-	RefreshFailures               int
-	LastRefreshAt, NextRefreshAt  time.Time
-	refreshEvents                 chan app.Progress
-	refreshContext                context.Context
-	CalcError                     string
-	Generation                    uint64
-	ResourceCursor                int
-	DiagnosticFilter              string
-	Diagnostics                   []Diagnostic
-	JobCursor                     int
-	BackupCursor                  int
-	HistoryAll                    bool
-	HistoryType                   string
-	HistoryFilter                 string
-	tasks                         *taskRegistry
+	Rows                                              []FleetRow
+	Screen                                            string
+	Cursor, Width, Height, Offset                     int
+	FleetOffset                                       int
+	JobOffset, BackupOffset                           int
+	Filter, Sort, Group                               string
+	Help, Quit, Color                                 bool
+	Theme                                             string
+	Focus                                             int
+	ScreenFocus                                       [8]int
+	Horizon                                           string
+	Dataset                                           *Dataset
+	Schedule                                          *ScheduleSnapshot
+	Calculating                                       bool
+	LiveEnabled                                       bool
+	Refreshing                                        bool
+	RefreshID                                         uint64
+	RefreshTaskID                                     uint64
+	RefreshCompleted                                  int
+	RefreshTotal                                      int
+	RefreshError                                      string
+	RefreshInterval                                   time.Duration
+	RefreshTimerID                                    uint64
+	RefreshFailures                                   int
+	LastRefreshAt, NextRefreshAt                      time.Time
+	refreshEvents                                     chan app.Progress
+	refreshContext                                    context.Context
+	CalcError                                         string
+	Generation                                        uint64
+	ResourceCursor, ResourceJobCursor, ResourceOffset int
+	HistoryCursor, HistoryOffset                      int
+	PolicyCursor, PITRCursor                          int
+	DiagnosticCursor, DiagnosticOffset                int
+	DiagnosticFilter, DiagnosticSearch                string
+	ScrollOffsets                                     [8]int
+	TimelineOffsets                                   [8]int
+	Diagnostics                                       []Diagnostic
+	JobCursor                                         int
+	BackupCursor                                      int
+	HistoryAll                                        bool
+	HistoryType                                       string
+	HistoryFilter                                     string
+	tasks                                             *taskRegistry
 }
 
 func New(rows []FleetRow) Model {
-	return Model{Rows: append([]FleetRow(nil), rows...), tasks: newTaskRegistry(), Screen: "Fleet", Width: 120, Height: 40, Sort: "host", Group: "host", Horizon: "24h", Color: os.Getenv("NO_COLOR") == ""}
+	return Model{Rows: append([]FleetRow(nil), rows...), tasks: newTaskRegistry(), Screen: "Fleet", Width: 120, Height: 40, Sort: "host", Group: "host", Horizon: "24h", Color: os.Getenv("NO_COLOR") == "", Theme: "dark", ScreenFocus: [8]int{0, 0, 0, 0, 0, 0, 0, 1}}
 }
 func (m Model) Visible() []FleetRow {
-	rows := make([]FleetRow, 0, len(m.Rows))
-	q := strings.ToLower(m.Filter)
-	for _, r := range m.Rows {
+	indexes := m.visibleRowIndexes()
+	rows := make([]FleetRow, 0, len(indexes))
+	for _, index := range indexes {
+		rows = append(rows, m.Rows[index])
+	}
+	return rows
+}
+
+func (m Model) visibleRowIndexes() []int {
+	indexes := make([]int, 0, len(m.Rows))
+	q := strings.ToLower(cleanFilter(m.Filter))
+	for i, r := range m.Rows {
 		if q == "" || strings.Contains(strings.ToLower(strings.Join([]string{r.Host, r.Site, r.Cluster, r.Stanza, r.Repository, r.Policy, r.Criticality, r.Chain, r.Freshness, r.DataQuality, r.Target.Policy}, " ")), q) {
-			rows = append(rows, r)
+			indexes = append(indexes, i)
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
+	sort.SliceStable(indexes, func(i, j int) bool {
+		a, b := m.Rows[indexes[i]], m.Rows[indexes[j]]
 		ga, gb := groupValue(a, m.Group), groupValue(b, m.Group)
 		if ga != gb {
 			return ga < gb
@@ -90,77 +107,47 @@ func (m Model) Visible() []FleetRow {
 			return a.Host < b.Host
 		}
 	})
-	return rows
+	return indexes
 }
+
 func (m *Model) UpdateKey(key string) {
-	if key == "j" || key == "down" || key == "k" || key == "up" {
-		delta := 1
-		if key == "k" || key == "up" {
-			delta = -1
-		}
-		switch m.Screen {
-		case "Scheduler":
-			rows := schedulerDecisions(*m)
-			m.JobCursor = max(0, min(max(0, len(rows)-1), m.JobCursor+delta))
-			limit := max(1, min(8, m.Height-20))
-			if m.JobCursor < m.JobOffset {
-				m.JobOffset = m.JobCursor
-			} else if m.JobCursor >= m.JobOffset+limit {
-				m.JobOffset = m.JobCursor - limit + 1
-			}
-			return
-		case "Resources":
-			count := 0
-			if scheduleIsCurrent(*m) {
-				count = len(m.Schedule.Scenario.Resources)
-			}
-			m.ResourceCursor = max(0, min(max(0, count-1), m.ResourceCursor+delta))
-			return
-		case "Backups":
-			backups := selectedBackups(*m)
-			m.BackupCursor = max(0, min(max(0, len(backups)-1), m.BackupCursor+delta))
-			limit := max(1, m.Height-14)
-			if m.BackupCursor < m.BackupOffset {
-				m.BackupOffset = m.BackupCursor
-			} else if m.BackupCursor >= m.BackupOffset+limit {
-				m.BackupOffset = m.BackupCursor - limit + 1
-			}
-			return
-		}
-		if m.Screen == "Fleet" || m.Screen == "Detail" || m.Screen == "Policy" || m.Screen == "PITR" || m.Screen == "Diagnostics" {
-			m.Cursor = max(0, min(max(0, len(m.Visible())-1), m.Cursor+delta))
-			m.keepFleetCursorVisible()
-			return
-		}
-	}
 	switch key {
 	case "q":
 		m.Quit = true
 	case "?":
 		m.Help = !m.Help
-	case "right":
-		m.Offset += 12
-	case "left":
-		if m.Offset > 0 {
-			m.Offset -= 12
-		}
 	case "1", "F1":
-		m.Screen = "Fleet"
+		m.switchScreen("Fleet")
 	case "2", "F2":
-		m.Screen = "Backups"
+		m.switchScreen("Backups")
 	case "3", "F3":
-		m.Screen = "Scheduler"
+		m.switchScreen("Scheduler")
 	case "4", "F4":
-		m.Screen = "Resources"
+		m.switchScreen("Resources")
 	case "5", "F5":
-		m.Screen = "History"
+		m.switchScreen("History")
 	case "6", "F6":
-		m.Screen = "Policy"
+		m.switchScreen("Policy")
 	case "7", "F7":
-		m.Screen = "PITR"
+		m.switchScreen("PITR")
 	case "8", "F8":
-		m.Screen = "Diagnostics"
+		m.switchScreen("Diagnostics")
+	case "tab":
+		m.cycleFocus(1)
+		return
+	case "shift+tab":
+		m.cycleFocus(-1)
+		return
+	case "up", "k", "down", "j", "pageup", "pagedown", "home", "end":
+		m.handleNavigationKey(key)
+		return
+	case "left", "right":
+		m.handleHorizontalKey(key)
+		return
 	case "s":
+		if m.Screen != "Fleet" || m.Focus != 0 {
+			return
+		}
 		switch m.Sort {
 		case "host":
 			m.Sort = "cluster"
@@ -173,6 +160,9 @@ func (m *Model) UpdateKey(key string) {
 		}
 		m.Cursor = 0
 	case "g":
+		if m.Screen != "Fleet" || m.Focus != 0 {
+			return
+		}
 		switch m.Group {
 		case "host":
 			m.Group = "site"
@@ -190,8 +180,14 @@ func (m *Model) UpdateKey(key string) {
 			m.Group = "host"
 		}
 	case "a":
+		if m.Screen != "History" {
+			return
+		}
 		m.HistoryAll = !m.HistoryAll
 	case "f":
+		if m.Screen != "History" {
+			return
+		}
 		switch m.HistoryType {
 		case "":
 			m.HistoryType = "full"
@@ -203,6 +199,9 @@ func (m *Model) UpdateKey(key string) {
 			m.HistoryType = ""
 		}
 	case "v":
+		if m.Screen != "Diagnostics" {
+			return
+		}
 		switch m.DiagnosticFilter {
 		case "":
 			m.DiagnosticFilter = "ERROR"
@@ -214,6 +213,9 @@ func (m *Model) UpdateKey(key string) {
 			m.DiagnosticFilter = ""
 		}
 	case "h":
+		if m.Screen != "Scheduler" && m.Screen != "Resources" {
+			return
+		}
 		switch m.Horizon {
 		case "24h":
 			m.Horizon = "7d"
@@ -222,14 +224,26 @@ func (m *Model) UpdateKey(key string) {
 		default:
 			m.Horizon = "24h"
 		}
-	}
-	rows := m.Visible()
-	if m.Cursor >= len(rows) {
-		m.Cursor = max(0, len(rows)-1)
+	case "T", "shift+t":
+		switch m.Theme {
+		case "dark":
+			m.Theme = "light"
+		case "light":
+			m.Theme = "mono"
+		default:
+			m.Theme = "dark"
+		}
 	}
 }
+
+func (m *Model) moveSelection(delta int) {
+	m.setActiveCursor(m.activeCursor() + delta)
+}
+func (m *Model) moveSelectionTo(index int) {
+	m.setActiveCursor(index)
+}
 func (m *Model) keepFleetCursorVisible() {
-	limit := max(1, (m.Height-12)/2)
+	limit := max(1, calculateLayout(m.Width, m.Height).ViewportRows-2)
 	if m.Cursor < m.FleetOffset {
 		m.FleetOffset = m.Cursor
 	} else if m.Cursor >= m.FleetOffset+limit {

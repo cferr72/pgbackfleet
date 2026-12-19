@@ -86,6 +86,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.Width = v.Width
 		m.Height = v.Height
+		m.keepFleetCursorVisible()
 	case scheduleResultMsg:
 		if v.id != m.Generation {
 			return m, nil
@@ -106,19 +107,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Diagnostics = append(m.Diagnostics, collectDiagnostics(nil, m.Schedule)...)
 	case tea.KeyMsg:
 		key := v.String()
-		filter := &m.Filter
-		if m.Screen == "History" {
-			filter = &m.HistoryFilter
-		}
+		filter := m.currentFilter()
 		if strings.HasPrefix(*filter, "\x00") {
 			if key == "enter" {
 				*filter = (*filter)[1:]
-				if m.Screen != "History" {
-					m.Cursor = min(m.Cursor, max(0, len(m.Visible())-1))
-					m.FleetOffset = 0
+				switch m.Screen {
+				case "Fleet", "History":
+					m.Focus = 0
+				case "Diagnostics":
+					m.Focus = 1
 				}
+				m.ScreenFocus[screenIndex(m.Screen)] = m.Focus
+				m.setActiveCursor(m.activeCursor())
+				m.keepActiveCursorVisible()
 			} else if key == "esc" {
 				*filter = ""
+				switch m.Screen {
+				case "Fleet", "History":
+					m.Focus = 0
+				case "Diagnostics":
+					m.Focus = 1
+				}
+				m.ScreenFocus[screenIndex(m.Screen)] = m.Focus
 			} else if key == "backspace" || key == "ctrl+h" {
 				if len(*filter) > 1 {
 					*filter = (*filter)[:len(*filter)-1]
@@ -129,15 +139,75 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if key == "/" {
+			if m.Screen == "Fleet" || m.Screen == "History" {
+				m.Focus = 1
+			} else if m.Screen == "Diagnostics" {
+				m.Focus = 3
+			} else {
+				return m, nil
+			}
+			m.ScreenFocus[screenIndex(m.Screen)] = m.Focus
 			*filter = "\x00"
 			return m, nil
 		}
-		if key == "enter" && m.Screen == "Fleet" && len(m.Visible()) > 0 {
-			m.Screen = "Detail"
+		if key == "enter" {
+			switch m.Screen {
+			case "Fleet":
+				if len(m.Visible()) == 0 {
+					return m, nil
+				}
+				if m.Focus == 1 {
+					m.Focus = 0
+					m.ScreenFocus[screenIndex(m.Screen)] = m.Focus
+					return m, nil
+				}
+				m.Screen = "Detail"
+			case "Backups":
+				if m.Focus == 0 {
+					m.Focus = 1
+				}
+			case "History":
+				if m.Focus == 0 {
+					m.Focus = 2
+				}
+			case "Diagnostics":
+				if m.Focus == 1 {
+					m.Focus = 2
+				} else if m.Focus == 0 {
+					m.Focus = 1
+				}
+			case "Policy", "PITR":
+				if m.Focus == 0 {
+					m.Focus = 1
+				}
+			case "Scheduler":
+				if m.Focus == 1 {
+					m.Focus = 2
+				}
+			case "Resources":
+				if m.Focus == 0 {
+					m.Focus = 2
+				} else if m.Focus == 2 && m.Schedule != nil {
+					m.openResourceJobs()
+				}
+			}
+			m.ScreenFocus[screenIndex(m.Screen)] = m.Focus
 			return m, nil
 		}
 		if key == "esc" && m.Screen == "Detail" {
-			m.Screen = "Fleet"
+			m.switchScreen("Fleet")
+			return m, nil
+		}
+		if key == "esc" && m.Screen == "Fleet" && m.Focus == 2 {
+			m.Focus = 0
+			m.ScreenFocus[screenIndex(m.Screen)] = m.Focus
+			return m, nil
+		}
+		if key == "esc" && m.Screen != "Fleet" {
+			if m.Screen == "Scheduler" || m.Screen == "Resources" {
+				m.cancelSchedule()
+			}
+			m.switchScreen("Fleet")
 			return m, nil
 		}
 		if key == "ctrl+c" && m.Refreshing {
@@ -148,14 +218,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "ctrl+c" && m.Calculating {
 			m.cancelSchedule()
 			m.CalcError = "calculation cancelled"
-			return m, nil
-		}
-		if key == "tab" && (m.Screen == "Scheduler" || m.Screen == "Resources") && m.Schedule != nil {
-			m.Schedule.Selected = (m.Schedule.Selected + 1) % len(m.Schedule.Results)
-			return m, nil
-		}
-		if key == "enter" && m.Screen == "Resources" && m.Schedule != nil {
-			m.openResourceJobs()
 			return m, nil
 		}
 		oldScreen, oldHorizon := m.Screen, m.Horizon

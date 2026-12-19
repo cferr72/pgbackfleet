@@ -1,0 +1,40 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3
+RESOURCES   horizon 24h · strategy EDF + simulated runtime admission   · focus resource list
+ RESOURCE PLAN · ADVISORY ──────────────────────────────────────────────────────────────────────────────────────────────
+Planned scheduled jobs=40 · missed obligations=110 · unscheduled=110 · resource violations=0
+Simulated completed jobs=40 · missed obligations=113
+Simulated scheduler-induced violations=3 · external violations=0
+External reservations=1 · failed or incomplete attempts=0
+Unresolved projected policy intervals=0
+ RESOURCE CAPACITY · CONFIGURED TOKENS ───────────── │  SELECTED RESOURCE ──────────────────────────────────────────────
+  RESOURCE                     CAP     PLAN      SIM │ Resource: fleet
+› fleet                          8        3        3 │ Kind: fleet · source: configured scheduling capacity
+  exec-db01                      1        1        1 │ Capacity: 8 tokens · status: [PASS]
+  exec-db02                      1        1        1 │ Planned peak: 3/8 ███████░░░░░░░░░░░░░
+  exec-db03                      1        0        0 │ Simulated peak: 3 tokens
+  exec-db04                      1        1        1 │ Timeline origin: 12-16 15:30 · R external
+  exec-db05                      1        1        1 │ Time offset +0h·········+6h·········+12h········
+  exec-db06                      1        1        1 │ Planned P   PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  exec-db07                      1        1        1 │ Simulated A AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  exec-db08                      1        1        1 │ External reservations:
+  exec-db09                      1        1        1 │ Related jobs:
+  exec-db10                      1        1        1 │   c0000-repo00-full · FULL · cluster-001 / repo-1
+  exec-db11                      1        1        1 │   c0000-repo01-diff · DIFF · cluster-001 / repo-2
+  exec-db12                      1        1        1 │   c0000-repo02-incr · INCR · cluster-001 / repo-3
+  exec-db13                      1        1        1 │   c0001-repo00-diff · DIFF · cluster-002 / repo-1
+  exec-db14                      1        1        1 │   c0001-repo01-incr · INCR · cluster-002 / repo-2
+  exec-db15                      1        1        1 │   c0001-repo02-full · FULL · cluster-002 / repo-3
+  exec-db16                      1        0        0 │   c0002-repo00-incr · INCR · cluster-003 / repo-1
+  exec-db17                      1        1        1 │   c0002-repo01-full · FULL · cluster-003 / repo-2
+  exec-db18                      1        1        1 │   c0002-repo02-diff · DIFF · cluster-003 / repo-3
+  exec-db19                      1        1        1 │   c0003-repo00-full · FULL · cluster-004 / repo-1
+  exec-db20                      1        1        1 │   c0003-repo01-diff · DIFF · cluster-004 / repo-2
+  cluster-001                    1        1        1 │   c0003-repo02-incr · INCR · cluster-004 / repo-3
+  db01                           1        1        1 │   c0004-repo00-diff · DIFF · cluster-005 / repo-1
+  cluster-002                    1        1        1 │   c0004-repo01-incr · INCR · cluster-005 / repo-2
+Resources 1–24 of 97                                 │ Related jobs 1–14 of 150
+Configured tokens · no measured utilization          │ Configured tokens · no measured utilization.
+F1 Fleet  F2 Backups  F3 Scheduler  [F4 Resources]  F5 History  F6 Policy  F7 PITR  F8 Diagnostics
+↑/↓ resource · ←/→ timeline · Enter related jobs · Tab strategy · Tab focus · ? help · T theme · q Quit
+READ ONLY · capacity values are configured scheduling tokens, not measured utilization

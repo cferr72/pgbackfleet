@@ -1,0 +1,24 @@
+ pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                       
+Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAI
+FLEET   group host · sort host ↑   · focus fleet table                          
+ FLEET · GROUPED TARGET/REPOSITORY INSTANCES ───────────────────────────────────
+HOST       CLUSTER        REPOSITORY  FULL     DIFF     CHAIN      STATE    FRES
+· host: db01                                                                    
+› db01     cluster-001   repo-1     3d 1h    3d 1h    CONSISTENT [FAIL] STALE   
+  db01     cluster-001   repo-2     3d 1h    ?        CONSISTENT [FAIL] STALE   
+  db01     cluster-001   repo-3     3d 1h    ?        CONSISTENT [FAIL] STALE   
+  db01     cluster-021   repo-1     1h 4m    1h 4m    CONSISTENT [PASS] 0s      
+  db01     cluster-021   repo-2     1h 4m    ?        CONSISTENT [UNKNOWN] 0s   
+  db01     cluster-021   repo-3     1h 3m    ?        CONSISTENT [UNKNOWN] 0s   
+  db01     cluster-041   repo-1     1h 4m    1h 4m    CONSISTENT [PASS] 0s      
+  db01     cluster-041   repo-2     1h 4m    ?        CONSISTENT [UNKNOWN] 0s   
+  db01     cluster-041   repo-3     1h 3m    ?        CONSISTENT [UNKNOWN] 0s   
+· host: db02                                                                    
+  db02     cluster-002   repo-1     1h 4m    1h 4m    CONSISTENT [PASS] 0s      
+  db02     cluster-002   repo-2     1h 4m    ?        CONSISTENT [UNKNOWN] 0s   
+  db02     cluster-002   repo-3     1h 3m    ?        CONSISTENT [UNKNOWN] 0s   
+› 150 instances · 50 targets · 50 clusters · 3 repositories · rows 1–12 of 150  
+[F1 Fleet]  F2 Backups  F3 Sched  F4 Res                                        
+F5 Hist  F6 Policy  F7 PITR  F8 Diag                                            
+↑↓ select Enter details / search s sort g group q Quit                          
+READ ONLY · capacity values are configured scheduling tokens, not measured utili
