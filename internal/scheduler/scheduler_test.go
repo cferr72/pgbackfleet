@@ -187,7 +187,12 @@ func TestRepeatedPlansAreDeterministicAcrossStrategies(t *testing.T) {
 			t.Fatalf("%s second plan: %v", algorithm, err)
 		}
 		if !reflect.DeepEqual(first, second) {
-			t.Fatalf("%s produced different repeated plans", algorithm)
+			for i := range first.Decisions {
+				if !reflect.DeepEqual(first.Decisions[i], second.Decisions[i]) {
+					t.Fatalf("%s produced different repeated plans at decision %s: first=%+v second=%+v", algorithm, first.Decisions[i].JobID, first.Decisions[i], second.Decisions[i])
+				}
+			}
+			t.Fatalf("%s produced different repeated plans: first=%+v second=%+v", algorithm, first.Validation, second.Validation)
 		}
 	}
 }

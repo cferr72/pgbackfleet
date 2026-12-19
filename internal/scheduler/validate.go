@@ -176,7 +176,10 @@ func Validate(s Scenario, p Plan) []Violation {
 		}
 		sort.Slice(points, func(i, j int) bool {
 			if points[i].t.Equal(points[j].t) {
-				return points[i].delta < points[j].delta
+				if points[i].delta != points[j].delta {
+					return points[i].delta < points[j].delta
+				}
+				return points[i].job < points[j].job
 			}
 			return points[i].t.Before(points[j].t)
 		})
