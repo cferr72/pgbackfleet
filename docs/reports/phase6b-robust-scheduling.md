@@ -48,8 +48,10 @@ and long tails. Each cell below pools those classes. Policy findings, uncovered
 fleet-hours (shown as seconds), maximum age, and deadline misses are median
 counts/durations per seed. Runtime and cumulative allocations are reported as
 median/P90/worst where available. `resource events` are realized static-plan
-conflicts after duration perturbation; nominal estimated plans had zero hard
-resource/dependency violations in the seed campaign.
+conflicts after duration perturbation. The assertion-enabled rerun passed
+nominal resource/dependency checks at 10, 50, and 250 targets, then was
+terminated before 1,000. The preserved complete 1,000-target campaign
+predates that assertion, so the 1,000-target nominal gate remains unverified.
 
 | Targets | Strategy | Policy findings P50 | Uncovered seconds P50 | Maximum age P50 seconds | Deadline misses P50/P90/P95/worst | Unscheduled P50/P90/worst | Static resource events P50 | Planning ms P50/P90/worst | Allocated bytes P90 |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
