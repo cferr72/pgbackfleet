@@ -1,14 +1,15 @@
 # Alpha evaluation scope
 
-This document defines the provisional boundary for the alpha evaluation release `v0.5.0-alpha.2`. This document records the evaluation limits and does not authorize publishing this release.
+This document defines the provisional boundary for the alpha evaluation candidate `v0.5.0-alpha.3`. It records the evaluation limits and does not authorize publishing this candidate.
 
 ## Evaluation envelope
 
 - **Platform:** Linux amd64. Other operating systems and CPU architectures are untested.
 - **Fleet size:** up to 50 configured targets as a provisional evaluation ceiling. This is not production certification, an availability promise, or an SLO.
 - **Supported use:** explicit read-only metadata collection, evidence display, policy assessment, local history ingestion, and advisory scheduling.
-- **Scheduling:** advisory only. Recommendations depend on configured resource capacities, observed backup history, estimated durations and assumptions that earlier projected jobs succeed. Independent validation can leave projected intervals unresolved.
-- **Cadence limitation:** resource-aware schedule placement does not yet spread recurring jobs reliably across their required intervals. In the controlled 50-target scenario, 196 jobs were scheduled and independent validation reported 49 projected policy interval violations because the work clustered too early. These findings remain unresolved and are not projected policy compliance.
+- **Scheduling:** advisory only. Recommendations depend on configured resource capacities, observed backup history, estimated durations and assumptions that earlier projected jobs succeed. Independent validation can leave projected intervals unresolved. EDF remains the compatibility default; flexible-target is the recommended experimental opt-in compromise for the tested synthetic calibration only.
+- **Interactive admission:** runtime-admission simulation in the interactive TUI is currently available only for EDF. Flexible-target admission results are from a separate experimental benchmark and are not an interactive runtime-admission capability.
+- **Cadence and uncertainty:** policy-aware profiles reduce projected findings in selected synthetic scenarios but can trade coverage against deadline misses, unscheduled obligations, resource conflicts, and churn. Duration reserves and calibration are experimental and do not guarantee completion.
 - **Operations excluded:** pgBackFleet does not execute backups, restores, expiry, stanza changes, PostgreSQL configuration changes, or remediation. It provides no verified point-in-time recovery (PITR) guarantee. Archive metadata does not establish WAL continuity, repository integrity, or recoverability.
 - **Authentication:** system OpenSSH with reviewed host keys and explicitly configured targets. The lab uses disposable local SSH endpoints only.
 
@@ -27,7 +28,7 @@ Every other pair is untested. These rows record tested combinations; they do not
 
 ## Known limitations
 
-- The 50-target ceiling was measured with controlled mock transport. The 250/1,000-target transport and ingestion campaign is deferred; existing 250-cluster synthetic scheduler evidence remains separate.
+- The 50-target ceiling was measured with controlled mock transport. The 250/1,000-target transport and ingestion campaign is deferred; larger Phase 6 scheduler results are synthetic and do not expand the configured-target scope.
 - A successful `pgbackrest info --output=json` response does not verify stored backup contents, WAL continuity, restore behavior or PITR.
 - Missing, stale, conflicting or generation-incomplete evidence remains UNKNOWN. A differential or incremental request may become a full. The planner reserves full duration and resources only when the original policy allows that effective type and measured full duration evidence exists; otherwise it withholds the recommendation.
 - The independent scheduler validator rejects projected coverage when any required interval is uncovered, including the tail through the planning horizon. A projected job is not observed policy evidence.
@@ -37,6 +38,6 @@ Every other pair is untested. These rows record tested combinations; they do not
 
 ## Publication checklist
 
-The owner has confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. This first release is experimental and is not production-certified. The unresolved cadence findings and lack of verified PITR recoverability are material limitations.
+For alpha.1, the owner confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. Alpha.3 remains an unpublished candidate; this scope document does not authorize its publication. The alpha remains experimental and is not production-certified. Advisory scheduling and the lack of verified PITR recoverability remain material limitations.
 
 The Phase 5D technical gate requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref confidentiality scan, a reproducible Linux amd64 build, and review of this scope. The final publication checklist and evidence are in [the Phase 5D closure report](reports/phase5d-release-closure.md). Release packaging instructions are in [release build](release-build.md).

@@ -19,7 +19,7 @@ import (
 	"pgbackfleet/internal/policy"
 )
 
-const version = "0.5.0-alpha.2"
+const version = "0.5.0-alpha.3"
 const compatibilityVersion = "0.1.0-phase1"
 
 func main() {
@@ -42,7 +42,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 			return 0
 		}
 		if len(args) > 1 && args[1] == "--details" {
-			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":5,\"module_go_version\":\"1.25.6\"}\n", version, compatibilityVersion)
+			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":6,\"module_go_version\":\"1.25.6\"}\n", version, compatibilityVersion)
 			return 0
 		}
 		fmt.Fprintln(stdout, version)

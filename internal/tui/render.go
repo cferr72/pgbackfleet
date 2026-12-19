@@ -41,7 +41,7 @@ func renderModel(m Model) string {
 	if m.LiveEnabled {
 		mode = "LIVE · READ ONLY"
 	}
-	head := []string{" pgBackFleet  v0.5.0-alpha.2   " + mode, fleetSummary(m)}
+	head := []string{" pgBackFleet  v0.5.0-alpha.3   " + mode, fleetSummary(m)}
 	context := strings.ToUpper(m.Screen)
 	if m.Screen == "Fleet" {
 		context += "   group " + m.Group + " · sort " + m.Sort + " ↑"
