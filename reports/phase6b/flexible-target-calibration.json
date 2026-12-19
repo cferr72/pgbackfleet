@@ -1,6 +1,6 @@
 {
   "status": "complete",
-  "commit": "9e5444e5983ae9db992a5f94f64a59dcf157eea5",
+  "commit": "372e8f04e9705892f1cde02e02caf9765d555c70",
   "toolchain": "go version go1.27.5 linux/amd64",
   "command": [
     "go",

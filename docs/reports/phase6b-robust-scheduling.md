@@ -106,7 +106,7 @@ were left unscheduled). A zero-violation result does not mean every obligation
 was scheduled or prove that remaining obligations are mathematically
 infeasible. Their decision status and proof reasons remain available in the
 plan. The checkpoint artifact records each seed and the exact tested source
-commit `9e5444e5983ae9db992a5f94f64a59dcf157eea5`:
+commit `372e8f04e9705892f1cde02e02caf9765d555c70`:
 `reports/phase6b/cohorts/nominal-1000.json`; the per-strategy output is in the
 adjacent `.log`.
 

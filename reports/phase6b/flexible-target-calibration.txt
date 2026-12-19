@@ -11,6 +11,6 @@
     phase6b_benchmark_test.go:413: target_calibration cohort=holdout seeds=24 targets=50 fraction=90 findings_p50_p90_worst=[64 98 110] uncovered_seconds_p50_p90_worst=[1297980 1994789 2938815] max_age_seconds_p50_p90_worst=[323340 345180 345420] deadline_misses_p50_p90_worst=[11 14 16] unscheduled_p50_p90_worst=[21 40 46] resource_conflicts_p50_p90_worst=[2 27 43] churn_p50_p90_worst=[165 179 182]
     phase6b_benchmark_test.go:413: target_calibration cohort=holdout seeds=24 targets=50 fraction=95 findings_p50_p90_worst=[68 99 110] uncovered_seconds_p50_p90_worst=[1307640 1997789 2942250] max_age_seconds_p50_p90_worst=[323340 345180 345420] deadline_misses_p50_p90_worst=[11 18 35] unscheduled_p50_p90_worst=[21 40 46] resource_conflicts_p50_p90_worst=[2 26 36] churn_p50_p90_worst=[167 180 185]
     phase6b_benchmark_test.go:413: target_calibration cohort=holdout seeds=24 targets=50 fraction=100 findings_p50_p90_worst=[98 118 124] uncovered_seconds_p50_p90_worst=[1324200 2027227 3173325] max_age_seconds_p50_p90_worst=[323340 345180 345420] deadline_misses_p50_p90_worst=[91 164 186] unscheduled_p50_p90_worst=[21 40 52] resource_conflicts_p50_p90_worst=[2 21 33] churn_p50_p90_worst=[168 181 186]
---- PASS: TestPhase6BFlexibleTargetCalibration (1.60s)
+--- PASS: TestPhase6BFlexibleTargetCalibration (2.77s)
 PASS
-ok  	pgbackfleet/internal/scheduler	1.599s
+ok  	pgbackfleet/internal/scheduler	2.771s
