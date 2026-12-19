@@ -1,6 +1,9 @@
 package scheduler
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // calendar is a deterministic treap keyed by interval start and job identity.
 // maxEnd prunes intervals that cannot overlap a candidate window.
@@ -14,6 +17,34 @@ type calendarNode struct {
 
 func (c *calendar) insert(v allocation) {
 	c.root = insertCalendar(c.root, &calendarNode{value: v, priority: calendarPriority(v), maxEnd: v.end})
+}
+func (c *calendar) remove(v allocation) { c.root = deleteCalendar(c.root, v) }
+func deleteCalendar(root *calendarNode, value allocation) *calendarNode {
+	if root == nil {
+		return nil
+	}
+	if calendarLess(value, root.value) {
+		root.left = deleteCalendar(root.left, value)
+	} else if calendarLess(root.value, value) {
+		root.right = deleteCalendar(root.right, value)
+	} else {
+		return mergeCalendar(root.left, root.right)
+	}
+	return refreshCalendar(root)
+}
+func mergeCalendar(left, right *calendarNode) *calendarNode {
+	if left == nil {
+		return right
+	}
+	if right == nil {
+		return left
+	}
+	if left.priority < right.priority {
+		left.right = mergeCalendar(left.right, right)
+		return refreshCalendar(left)
+	}
+	right.left = mergeCalendar(left, right.left)
+	return refreshCalendar(right)
 }
 func insertCalendar(root, n *calendarNode) *calendarNode {
 	if root == nil {
@@ -81,6 +112,31 @@ func calendarPriority(v allocation) uint64 {
 }
 func (c *calendar) overlapping(start, end time.Time, dst []allocation) []allocation {
 	return overlapsCalendar(c.root, start, end, dst)
+}
+func (c *calendar) overlappingContext(ctx context.Context, start, end time.Time, dst []allocation) ([]allocation, error) {
+	return overlapsCalendarContext(ctx, c.root, start, end, dst)
+}
+func overlapsCalendarContext(ctx context.Context, n *calendarNode, start, end time.Time, dst []allocation) ([]allocation, error) {
+	if n == nil {
+		return dst, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return dst, err
+	}
+	var err error
+	if n.left != nil && n.left.maxEnd.After(start) {
+		dst, err = overlapsCalendarContext(ctx, n.left, start, end, dst)
+		if err != nil {
+			return dst, err
+		}
+	}
+	if n.value.start.Before(end) && n.value.end.After(start) {
+		dst = append(dst, n.value)
+	}
+	if n.value.start.Before(end) && n.right != nil && n.right.maxEnd.After(start) {
+		dst, err = overlapsCalendarContext(ctx, n.right, start, end, dst)
+	}
+	return dst, err
 }
 func overlapsCalendar(n *calendarNode, start, end time.Time, dst []allocation) []allocation {
 	if n == nil {

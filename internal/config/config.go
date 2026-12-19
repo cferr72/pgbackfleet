@@ -330,7 +330,7 @@ func (c Config) Validate() error {
 				}
 			}
 		}
-		if p.Estimator != "" && p.Estimator != "last_successful" && p.Estimator != "rolling_median" && p.Estimator != "p75" && p.Estimator != "p90" && p.Estimator != "ewma" && p.Estimator != "size_adjusted" {
+		if p.Estimator != "" && p.Estimator != "last_successful" && p.Estimator != "rolling_median" && p.Estimator != "p75" && p.Estimator != "p80" && p.Estimator != "p90" && p.Estimator != "p95" && p.Estimator != "adaptive" && p.Estimator != "ewma" && p.Estimator != "size_adjusted" {
 			return fmt.Errorf("policy %q has unsupported estimator %q", name, p.Estimator)
 		}
 		if p.TimeZone != "" {

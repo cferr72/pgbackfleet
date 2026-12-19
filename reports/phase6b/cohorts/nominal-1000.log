@@ -1,0 +1,50 @@
+=== RUN   TestPhase6BNominalAcceptance
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261220 strategy=edf jobs=3000 scheduled=2919 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261220 strategy=cadence-edf jobs=3000 scheduled=2919 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261220 strategy=buffered-cadence-edf jobs=3000 scheduled=2886 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261220 strategy=dependency-backward jobs=3000 scheduled=2919 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261220 strategy=flexible-target jobs=3000 scheduled=2919 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261220 strategy=local-repair jobs=3000 scheduled=2919 independent_hard_violations=0
+--- PASS: TestPhase6BNominalAcceptance (32.98s)
+PASS
+ok  	pgbackfleet/internal/scheduler	32.982s
+=== RUN   TestPhase6BNominalAcceptance
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261226 strategy=edf jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261226 strategy=cadence-edf jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261226 strategy=buffered-cadence-edf jobs=3000 scheduled=2925 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261226 strategy=dependency-backward jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261226 strategy=flexible-target jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261226 strategy=local-repair jobs=3000 scheduled=2934 independent_hard_violations=0
+--- PASS: TestPhase6BNominalAcceptance (33.11s)
+PASS
+ok  	pgbackfleet/internal/scheduler	33.116s
+=== RUN   TestPhase6BNominalAcceptance
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261232 strategy=edf jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261232 strategy=cadence-edf jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261232 strategy=buffered-cadence-edf jobs=3000 scheduled=2865 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261232 strategy=dependency-backward jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261232 strategy=flexible-target jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261232 strategy=local-repair jobs=3000 scheduled=2907 independent_hard_violations=0
+--- PASS: TestPhase6BNominalAcceptance (32.25s)
+PASS
+ok  	pgbackfleet/internal/scheduler	32.255s
+=== RUN   TestPhase6BNominalAcceptance
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261238 strategy=edf jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261238 strategy=cadence-edf jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261238 strategy=buffered-cadence-edf jobs=3000 scheduled=2901 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261238 strategy=dependency-backward jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261238 strategy=flexible-target jobs=3000 scheduled=2934 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261238 strategy=local-repair jobs=3000 scheduled=2934 independent_hard_violations=0
+--- PASS: TestPhase6BNominalAcceptance (33.07s)
+PASS
+ok  	pgbackfleet/internal/scheduler	33.071s
+=== RUN   TestPhase6BNominalAcceptance
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261244 strategy=edf jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261244 strategy=cadence-edf jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261244 strategy=buffered-cadence-edf jobs=3000 scheduled=2874 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261244 strategy=dependency-backward jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261244 strategy=flexible-target jobs=3000 scheduled=2907 independent_hard_violations=0
+    phase6b_benchmark_test.go:136: nominal_acceptance targets=1000 seed=20261244 strategy=local-repair jobs=3000 scheduled=2907 independent_hard_violations=0
+--- PASS: TestPhase6BNominalAcceptance (31.78s)
+PASS
+ok  	pgbackfleet/internal/scheduler	31.783s

@@ -1,6 +1,6 @@
 # Independent DBA evaluation guide
 
-1. Build locally with Go 1.25.x or newer and start `./run-demo.sh`; note terminal type and size.
+1. Build locally with Go 1.25.6 or newer and start `./run-demo.sh`; note terminal type and size.
 2. Inspect the 50-cluster Fleet screen, search for a cluster, cycle sort/grouping, open detail, and inspect PITR's four explicit unknown statements.
 3. Start `./run-demo.sh --clusters 250`; observe startup, filtering and rendering without connecting infrastructure.
 4. Review the limitations in `security-and-limitations.md`, scheduler ADR, and history provenance docs.

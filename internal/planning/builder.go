@@ -95,12 +95,12 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 					issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "potential effective backup type does not satisfy the original policy; recommendation withheld"})
 					continue
 				}
-				duration, method, evidence, quality, err := estimateDuration(records, target, repo, effectiveType, now, policy)
+				estimate, err := estimateDuration(records, target, repo, effectiveType, now, policy)
 				if err != nil {
 					issues = append(issues, Issue{"UNSCHEDULED", target.ID, repo.ID, requirement.Type, err.Error()})
 					continue
 				}
-				if effectiveType == "full" && evidence == 0 {
+				if effectiveType == "full" && estimate.Observations == 0 {
 					issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "pgBackRest may execute a full backup, but no measured full duration is available; recommendation withheld"})
 					continue
 				}
@@ -119,7 +119,7 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 				}
 				blackouts := blackoutsFor(c.Blackouts)
 				jobType := requirement.Type
-				job := scheduler.Job{ID: target.ID + "/" + repo.ID + "/" + requirement.Type, FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(jobType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(effectiveType), PotentialEffectiveType: scheduler.BackupType(effectiveType), DependencyEvidence: dependencyEvidence, PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: deadline, Duration: duration, EstimateMethod: method, EstimateEvidence: evidence, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackouts}
+				job := scheduler.Job{ID: target.ID + "/" + repo.ID + "/" + requirement.Type, FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(jobType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(effectiveType), PotentialEffectiveType: scheduler.BackupType(effectiveType), DependencyEvidence: dependencyEvidence, PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: deadline, Duration: estimate.Duration, ReservedDuration: estimate.ReservedDuration, CompletionSafetyMargin: estimate.SafetyMargin, HistoricalConfidence: estimate.Confidence, EstimateMethod: string(estimate.Method), EstimateEvidence: estimate.Observations, EstimateQuality: estimate.Quality, Requirements: requirements, Windows: windows, Blackouts: blackouts}
 				if schedule, found := existingSchedule(c, target.ID, repo.ID, jobType); found {
 					scheduleLoc := loc
 					if schedule.TimeZone != "" {
@@ -164,12 +164,12 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 				issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "potential effective backup type does not satisfy the original policy; recommendation withheld"})
 				continue
 			}
-			duration, method, samples, quality, err := estimateDuration(records, target, repo, effectiveType, now, policy)
+			estimate, err := estimateDuration(records, target, repo, effectiveType, now, policy)
 			if err != nil {
 				issues = append(issues, Issue{"UNSCHEDULED", target.ID, repo.ID, requirement.Type, err.Error()})
 				continue
 			}
-			if effectiveType == "full" && samples == 0 {
+			if effectiveType == "full" && estimate.Observations == 0 {
 				issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, "pgBackRest may execute a full backup, but no measured full duration is available; recommendation withheld"})
 				continue
 			}
@@ -185,7 +185,7 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 			if err != nil {
 				return s, issues, err
 			}
-			job := scheduler.Job{ID: target.ID + "/latest", FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(completion.backupType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(effectiveType), PotentialEffectiveType: scheduler.BackupType(effectiveType), DependencyEvidence: dependencyEvidence, PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: completion.completed.Add(maxAge).UTC(), Duration: duration, EstimateMethod: method, EstimateEvidence: samples, EstimateQuality: quality, Requirements: requirements, Windows: windows, Blackouts: blackoutsFor(c.Blackouts)}
+			job := scheduler.Job{ID: target.ID + "/latest", FleetID: c.Fleet.ID, SiteID: siteFor(c, target.HostID), ClusterID: target.ClusterID, ExecutionHostID: target.HostID, PostgresHostID: postgresHost(c, target.ClusterID), PostgreSQLMajor: completion.pgMajor, Stanza: target.Stanza, RepositoryID: repo.ID, Type: scheduler.BackupType(completion.backupType), QualifyingBackupType: completion.backupType, EstimateBackupType: scheduler.BackupType(effectiveType), PotentialEffectiveType: scheduler.BackupType(effectiveType), DependencyEvidence: dependencyEvidence, PolicyID: target.Policy, Required: true, Priority: priority(policy.Criticality), Release: completion.completed.UTC(), PreviousCompletionAt: completion.completed.UTC(), MaxCompletionInterval: maxAge, Deadline: completion.completed.Add(maxAge).UTC(), Duration: estimate.Duration, ReservedDuration: estimate.ReservedDuration, CompletionSafetyMargin: estimate.SafetyMargin, HistoricalConfidence: estimate.Confidence, EstimateMethod: string(estimate.Method), EstimateEvidence: estimate.Observations, EstimateQuality: estimate.Quality, Requirements: requirements, Windows: windows, Blackouts: blackoutsFor(c.Blackouts)}
 			if schedule, found := existingSchedule(c, target.ID, repo.ID, effectiveType); found {
 				scheduleLoc := loc
 				if schedule.TimeZone != "" {
@@ -485,7 +485,7 @@ func currentGenerationMajor(rs []history.Record, t config.Target, r config.Repos
 	}
 	return major, major > 0 && !conflict
 }
-func estimateDuration(rs []history.Record, t config.Target, r config.Repository, typ string, now time.Time, p config.Policy) (time.Duration, string, int, string, error) {
+func estimateDuration(rs []history.Record, t config.Target, r config.Repository, typ string, now time.Time, p config.Policy) (history.Estimate, error) {
 	var method history.Method
 	switch p.Estimator {
 	case "last_successful":
@@ -494,6 +494,12 @@ func estimateDuration(rs []history.Record, t config.Target, r config.Repository,
 		method = history.RollingMedian
 	case "p75":
 		method = history.P75
+	case "p80":
+		method = history.P80
+	case "p95":
+		method = history.P95
+	case "adaptive":
+		method = history.Adaptive
 	case "ewma":
 		method = history.EWMA
 	case "size_adjusted":
@@ -508,7 +514,7 @@ func estimateDuration(rs []history.Record, t config.Target, r config.Repository,
 	valid := make([]history.Record, 0, len(rs))
 	currentMajor, generationKnown := currentGenerationMajor(rs, t, r, now)
 	if !generationKnown {
-		return 0, "", 0, "", fmt.Errorf("no unambiguous current PostgreSQL generation evidence")
+		return history.Estimate{}, fmt.Errorf("no unambiguous current PostgreSQL generation evidence")
 	}
 	latestByID := map[string]history.Record{}
 	conflicted := map[string]bool{}
@@ -539,12 +545,12 @@ func estimateDuration(rs []history.Record, t config.Target, r config.Repository,
 	}
 	est := history.EstimateFromRecords(valid, t.ClusterID, r.ID, typ, now, method, fallback, 0)
 	if est.Observations == 0 && fallback <= 0 {
-		return 0, "", 0, "", fmt.Errorf("no successful duration evidence and no configured fallback")
+		return history.Estimate{}, fmt.Errorf("no successful duration evidence and no configured fallback")
 	}
 	if est.Duration <= 0 {
-		return 0, "", 0, "", fmt.Errorf("duration estimate is unavailable")
+		return history.Estimate{}, fmt.Errorf("duration estimate is unavailable")
 	}
-	return est.PlanningDuration, string(est.Method), est.Observations, est.Quality, nil
+	return est, nil
 }
 func requirementsFor(c config.Config, t config.Target, r config.Repository, groups map[string]config.ResourceGroup) ([]scheduler.Requirement, error) {
 	ids := map[string]bool{}

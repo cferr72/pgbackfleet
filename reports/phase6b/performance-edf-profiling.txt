@@ -1,0 +1,38 @@
+EDF 1,000-target CPU profile comparison
+=======================================
+
+Environment: Go 1.27.5, linux/amd64, Intel Core i7-1185G7. Workload:
+BenchmarkPhase6BRecurringDependencyScale, EDF only, 1 benchmark iteration.
+Profile capture used Go CPU and memory profiles for the 1,000-target subtest;
+profiles were inspected with `go tool pprof -top` and removed after recording
+these summaries.
+
+CPU profile before the event-sweep change (21.45s sampled):
+- engine.conflict: 99.3% cumulative CPU.
+- slices.pdqsortCmpFunc: 68.3% cumulative CPU.
+- event-sort partition: 46.7% cumulative CPU.
+- calendar overlap traversal: 14.7% cumulative CPU.
+
+CPU profile after the event-sweep change (19.22s sampled):
+- engine.conflict: 98.5% cumulative CPU.
+- overlapsCalendarContext: 21.8% cumulative CPU.
+- heapPopEnd: 40.6% cumulative CPU.
+- heapPushEnd: 9.4% cumulative CPU.
+- event sorting is absent from the hot path.
+
+The result attributes EDF cost to repeated capacity conflict checks and
+calendar overlap enumeration, with per-query sorting previously consuming a
+large share. A deterministic min-heap sweep over end events removes that sort.
+A randomized equivalence test compares 1,000 conflict queries with the prior
+sorted-event reference.
+
+Matched one-iteration wall times on the same host (before / after):
+- 50 targets: 18.15ms / 13.34ms; allocations 2.22MB / 2.37MB.
+- 250 targets: 1.425s / 1.008s; allocations 12.12MB / 12.89MB.
+- 1,000 targets: 33.70s / 21.09s; allocations 52.53MB / 55.61MB.
+
+These matched timings are single-run measurements and vary substantially from
+the prior campaign medians. They support the profile-guided diagnosis, not a
+stable performance guarantee. Flexible-target's approximately 0.15s at 1,000
+targets follows a different backward placement/search path; it does not show
+that EDF's conflict-check cost was caused by search direction alone.

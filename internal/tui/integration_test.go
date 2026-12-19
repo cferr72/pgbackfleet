@@ -177,14 +177,23 @@ func TestHorizonSelectionRecalculatesDomainSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if short.Horizon == long.Horizon || short.Results[2].Plan.HorizonEnd.Equal(long.Results[2].Plan.HorizonEnd) {
+	if short.Horizon == long.Horizon || short.Results[3].Plan.HorizonEnd.Equal(long.Results[3].Plan.HorizonEnd) {
 		t.Fatal("horizon did not recalculate scheduler plan")
 	}
 	if err := short.Scenario.Validate(); err != nil {
 		t.Fatalf("integrated scheduler scenario invalid: %v", err)
 	}
-	if len(short.Results) != 4 || len(short.Results[3].Simulation.Executions) == 0 {
+	if len(short.Results) != 11 || !short.Results[3].Simulated || len(short.Results[3].Simulation.Executions) == 0 {
 		t.Fatal("scheduler strategies or simulated executions missing")
+	}
+	wantAlgorithms := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.CadenceEDF, scheduler.BufferedCadenceEDF, scheduler.DependencyBackward, scheduler.FlexibleTarget, scheduler.LocalRepair, scheduler.LeastSlack, scheduler.Weighted}
+	for i, algorithm := range wantAlgorithms {
+		if short.Results[i].Algorithm != algorithm {
+			t.Fatalf("strategy %d is %s, want %s", i, short.Results[i].Algorithm, algorithm)
+		}
+	}
+	if !short.Results[7].Experimental || !strings.Contains(short.Results[7].Description, "80%") {
+		t.Fatalf("flexible-target profile is not described as an experimental opt-in: %+v", short.Results[7])
 	}
 	m.Schedule = &long
 	m.Horizon = "7d"
@@ -460,22 +469,33 @@ func benchmarkHistoryQuery(b *testing.B, clusters int) {
 func TestSchedulerSummarySeparatesPlannedAndSimulatedOutcomes(t *testing.T) {
 	m := Model{Screen: "Scheduler", Width: 120, Height: 40, Horizon: "24h", Generation: 1, Dataset: &Dataset{Now: time.Now()}}
 	m.Schedule = &ScheduleSnapshot{Horizon: 24 * time.Hour, Generation: 1, InputFingerprint: inputFingerprint(m.Dataset), GeneratedAt: time.Now(), Scenario: scheduler.Scenario{GeneratedAt: time.Now(), Horizon: 24 * time.Hour, Resources: []scheduler.Resource{{ID: "r", Capacity: 1}}}, Results: []StrategyResult{{
-		Name: "planned versus simulated", Plan: scheduler.Plan{Decisions: []scheduler.Decision{{JobID: "job-a", Scheduled: true}}},
+		Name: "Flexible target · experimental · recommended opt-in", Algorithm: scheduler.FlexibleTarget, Experimental: true, Description: "80% policy interval target",
+		Plan: scheduler.Plan{Decisions: []scheduler.Decision{{JobID: "job-a", Scheduled: true}}},
+		Validation: []scheduler.Violation{{Code: "projected_policy_interval"}, {Code: "deadline_violation"}, {Code: "missing_required_job"}, {Code: "resource_capacity"}, {Code: "external_reservation_conflict"}},
 		Metrics:    scheduler.Metrics{Scheduled: 1, Unscheduled: 2, DeadlineViolations: 5, ResourceViolations: 3},
 		Simulation: simulation.Result{Events: []simulation.Event{{JobID: "job-a", Kind: "completed"}}, Executions: []simulation.Execution{{JobID: "job-a", Start: time.Now(), Finish: time.Now().Add(time.Minute)}}, Missed: 4, Validation: []simulation.Violation{{Code: "scheduler_resource_oversubscription"}, {Code: "external_resource_oversubscription"}}},
 		Simulated:  true, Jobs: []scheduler.Job{{ID: "job-a", Type: scheduler.Differential, QualifyingBackupType: "full", PotentialEffectiveType: scheduler.Full, EstimateBackupType: scheduler.Full, Duration: time.Minute}},
 	}}}
 	m.Screen = "Scheduler"
 	view := m.View()
-	for _, want := range []string{"Planned scheduled jobs=1 · missed obligations=5 · unscheduled=2 · resource violations=3", "Simulated completed jobs=1 · missed obligations=4", "Simulated scheduler-induced violations=1 · external violations=1", "requested=diff qualifying=full potential-effective=full estimate-type=full"} {
+	for _, want := range []string{"Planned scheduled jobs=1 · projected policy findings=1", "Planned deadline misses=1 · unscheduled obligations=1 · resource conflicts=2", "Simulated completed jobs=1 · simulated missed obligations=4", "Simulated scheduler conflicts=1 · external/outage conflicts=1", "requested=diff qualifying=full potential-effective=full estimate-type=full"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("scheduler summary missing %q:\n%s", want, view)
+		}
+	}
+	for _, screen := range []string{"Scheduler", "Resources", "Policy", "Diagnostics"} {
+		m.Screen = screen
+		view := m.View()
+		for _, want := range []string{"Flexible target", "EXPERIMENTAL opt-in", "Duration estimation=", "Projected policy findings=", "Runtime admission is simulated only"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("%s screen omitted strategy evidence %q:\n%s", screen, want, view)
+			}
 		}
 	}
 	m.Schedule.Results[0].Simulated = false
 	m.Screen = "Resources"
 	view = m.View()
-	for _, want := range []string{"Simulated completed jobs=N/A · missed obligations=N/A", "Simulated scheduler-induced violations=N/A · external violations=N/A"} {
+	for _, want := range []string{"Simulated completed jobs=N/A · missed obligations=N/A", "Simulated scheduler conflicts=N/A · external/outage conflicts=N/A"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("resources summary missing %q:\n%s", want, view)
 		}

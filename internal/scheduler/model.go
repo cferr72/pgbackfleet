@@ -23,12 +23,17 @@ const (
 type Algorithm string
 
 const (
-	Cron          Algorithm = "cron"
-	StaggeredCron Algorithm = "staggered-cron"
-	FIFO          Algorithm = "fifo"
-	EDF           Algorithm = "edf"
-	LeastSlack    Algorithm = "least-slack"
-	Weighted      Algorithm = "weighted"
+	Cron               Algorithm = "cron"
+	StaggeredCron      Algorithm = "staggered-cron"
+	FIFO               Algorithm = "fifo"
+	EDF                Algorithm = "edf"
+	CadenceEDF         Algorithm = "cadence-edf"
+	BufferedCadenceEDF Algorithm = "buffered-cadence-edf"
+	DependencyBackward Algorithm = "dependency-backward"
+	FlexibleTarget     Algorithm = "flexible-target"
+	LocalRepair        Algorithm = "local-repair"
+	LeastSlack         Algorithm = "least-slack"
+	Weighted           Algorithm = "weighted"
 )
 
 type Resource struct {
@@ -100,6 +105,9 @@ type Job struct {
 	Release                time.Time     `json:"release"`
 	Deadline               time.Time     `json:"deadline"`
 	Duration               time.Duration `json:"duration_ns"`
+	ReservedDuration       time.Duration `json:"reserved_duration_ns,omitempty"`
+	CompletionSafetyMargin time.Duration `json:"completion_safety_margin_ns,omitempty"`
+	HistoricalConfidence   float64       `json:"historical_confidence,omitempty"`
 	EstimateMethod         string        `json:"estimate_method,omitempty"`
 	EstimateEvidence       int           `json:"estimate_evidence,omitempty"`
 	EstimateQuality        string        `json:"estimate_quality,omitempty"`
@@ -139,6 +147,9 @@ type Decision struct {
 	Release                time.Time     `json:"release,omitempty"`
 	Deadline               time.Time     `json:"deadline,omitempty"`
 	EstimatedDuration      time.Duration `json:"estimated_duration_ns,omitempty"`
+	ReservedDuration       time.Duration `json:"reserved_duration_ns,omitempty"`
+	CompletionSafetyMargin time.Duration `json:"completion_safety_margin_ns,omitempty"`
+	HistoricalConfidence   float64       `json:"historical_confidence,omitempty"`
 	EstimateMethod         string        `json:"estimate_method,omitempty"`
 	EstimateEvidence       int           `json:"estimate_evidence,omitempty"`
 	EstimateQuality        string        `json:"estimate_quality,omitempty"`
@@ -199,6 +210,9 @@ func (s Scenario) Validate() error {
 		validCatchUp := j.CatchUp && !j.Deadline.After(s.GeneratedAt) && !j.Release.Before(s.GeneratedAt)
 		if j.Release.IsZero() || j.Deadline.IsZero() || j.Duration <= 0 || (!j.Deadline.After(j.Release) && !validCatchUp) {
 			return fmt.Errorf("job %q has invalid timestamps or duration", j.ID)
+		}
+		if j.ReservedDuration < 0 || j.CompletionSafetyMargin < 0 || (j.ReservedDuration > 0 && j.ReservedDuration < j.Duration) || j.HistoricalConfidence < 0 || j.HistoricalConfidence > 1 {
+			return fmt.Errorf("job %q has invalid duration reserve, safety margin or historical confidence", j.ID)
 		}
 		if j.Release.Location() != time.UTC || j.Deadline.Location() != time.UTC {
 			return fmt.Errorf("job %q timestamps must be UTC", j.ID)

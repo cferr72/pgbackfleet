@@ -65,7 +65,7 @@ func canUseLanePlanner(s Scenario, a Algorithm) bool {
 		return false
 	}
 	for _, j := range s.Jobs {
-		if len(j.Dependencies) > 0 || len(j.Windows) > 0 || len(j.Blackouts) > 0 || !j.Deadline.After(s.GeneratedAt) {
+		if len(j.Dependencies) > 0 || len(j.Windows) > 0 || len(j.Blackouts) > 0 || !j.Deadline.After(s.GeneratedAt) || j.MaxCompletionInterval > 0 || j.ReservedDuration > 0 || j.CompletionSafetyMargin > 0 {
 			return false
 		}
 	}
@@ -113,7 +113,8 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 				return Plan{}, err
 			}
 		}
-		d := Decision{JobID: j.ID, ObligationID: j.ObligationID, Occurrence: j.Occurrence, AssumesPreviousSuccess: j.AssumesPreviousSuccess, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
+		reserved := reservationDuration(j)
+		d := Decision{JobID: j.ID, ObligationID: j.ObligationID, Occurrence: j.Occurrence, AssumesPreviousSuccess: j.AssumesPreviousSuccess, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, ReservedDuration: reserved, CompletionSafetyMargin: j.CompletionSafetyMargin, HistoricalConfidence: j.HistoricalConfidence, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
 		start := j.Release.UTC()
 		if start.Before(s.GeneratedAt) {
 			start = s.GeneratedAt
@@ -134,8 +135,12 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 			}
 			heaps[q.ResourceID] = h
 		}
-		finish := start.Add(j.Duration)
-		if !finish.After(j.Deadline) && !finish.After(end) {
+		finish := start.Add(reserved)
+		placementDeadline := j.Deadline
+		if !placementDeadline.After(s.GeneratedAt) {
+			placementDeadline = end
+		}
+		if !finish.After(placementDeadline) && !finish.After(end) {
 			for id, xs := range selected {
 				h := heaps[id]
 				for _, x := range xs {
@@ -150,6 +155,10 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 			d.Slack = j.Deadline.Sub(finish)
 			d.Status = "SCHEDULED"
 			d.Reasons = append(d.Reasons, "earliest available concurrency tokens across all required resources")
+			if finish.After(j.Deadline) {
+				d.Status = "OVERDUE"
+				d.Reasons = append(d.Reasons, "safe catch-up placement; original missed deadline retained")
+			}
 			if ids := sortedIDs(blocked); len(ids) > 0 {
 				d.Reasons = append(d.Reasons, "resource capacity delayed placement: "+strings.Join(ids, ", "))
 			}
@@ -166,12 +175,14 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 			if ids := sortedIDs(blocked); len(ids) > 0 {
 				d.Reasons = append(d.Reasons, "blocking resource capacities: "+strings.Join(ids, ", "))
 			}
-			if j.Deadline.Before(s.GeneratedAt) {
+			if !j.Deadline.After(s.GeneratedAt) {
 				d.Status = "OVERDUE_UNSCHEDULED"
 			}
-			if j.Release.Add(j.Duration).After(j.Deadline) {
+			if j.Deadline.After(s.GeneratedAt) && j.Release.Add(j.Duration).After(j.Deadline) && reserved == j.Duration {
 				d.Status = "INFEASIBLE"
-				d.Reasons = append(d.Reasons, "proven: earliest possible start plus duration exceeds deadline")
+				d.Reasons = append(d.Reasons, "proven: earliest possible start plus minimum expected execution duration exceeds deadline")
+			} else if j.Deadline.After(s.GeneratedAt) && reserved > j.Deadline.Sub(maxTime(j.Release, s.GeneratedAt)) {
+				d.Reasons = append(d.Reasons, "reserved completion exceeds deadline because of the configured safety margin; mathematical infeasibility is unproven")
 			}
 			if !j.Required {
 				d.Status = "OPTIONAL_UNSCHEDULED"

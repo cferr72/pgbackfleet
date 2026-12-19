@@ -1,0 +1,33 @@
+{
+  "status": "complete",
+  "commit": "372e8f04e9705892f1cde02e02caf9765d555c70",
+  "toolchain": "go version go1.27.5 linux/amd64",
+  "command": [
+    "go",
+    "test",
+    "./internal/scheduler",
+    "-run",
+    "^TestPhase6BFlexibleTargetCalibration$",
+    "-count=1",
+    "-v"
+  ],
+  "cohorts": {
+    "calibration": {
+      "seeds_start": 20300100,
+      "count": 24
+    },
+    "holdout": {
+      "seeds_start": 20310100,
+      "count": 24
+    }
+  },
+  "fractions_percent": [
+    60,
+    70,
+    80,
+    90,
+    95,
+    100
+  ],
+  "output": "flexible-target-calibration.txt"
+}

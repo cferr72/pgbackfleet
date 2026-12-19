@@ -1,0 +1,9 @@
+goos: linux
+goarch: amd64
+pkg: pgbackfleet/internal/scheduler
+cpu: 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+BenchmarkPhase6BRecurringDependencyScale/50_targets/edf-8         	       1	  13343237 ns/op	 2372208 B/op	    6539 allocs/op
+BenchmarkPhase6BRecurringDependencyScale/250_targets/edf-8        	       1	1007569158 ns/op	12885688 B/op	   61330 allocs/op
+BenchmarkPhase6BRecurringDependencyScale/1000_targets/edf-8       	       1	21093167321 ns/op	55610000 B/op	  285585 allocs/op
+PASS
+ok  	pgbackfleet/internal/scheduler	22.142s
