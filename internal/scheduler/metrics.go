@@ -59,7 +59,10 @@ func Measure(s Scenario, p Plan, actual map[string]time.Duration) Metrics {
 			continue
 		}
 		m.Scheduled++
-		dur := j.Duration
+		dur := d.ReservedDuration
+		if dur <= 0 {
+			dur = reservationDuration(j)
+		}
 		if x, ok := actual[j.ID]; ok {
 			dur = x
 		}

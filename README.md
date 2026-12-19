@@ -13,11 +13,11 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 
 ## Installation
 
-Requires Go 1.25 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.2` release provides a Linux amd64 binary archive and source archive; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.25.6 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.2` release provides a Linux amd64 binary archive and source archive; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
-Requirements: Go 1.25 or newer. For live remote collection, the system OpenSSH client and pre-provisioned host keys are required.
+Requirements: Go 1.25.6 or newer. For live remote collection, the system OpenSSH client and pre-provisioned host keys are required.
 
 ```sh
 go test ./...
@@ -43,7 +43,7 @@ History database creation/migrations happen only when `--ingest-history --histor
 
 See the [real fleet example](docs/examples/real-fleet.example.yaml), [configuration reference](docs/configuration-reference.md), [policy semantics](docs/policy-semantics.md), [architecture](docs/architecture.md), and [known limitations](docs/known-limitations.md). Scheduling uses configured capacities, explicit physical resource identities, repository-scoped successful backup timestamps and observed duration history. Missing evidence or capacity is reported as `UNKNOWN` or `UNSCHEDULED`; no capacity or deadline is silently invented.
 
-The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution. Scheduling cadence placement remains unresolved: in the controlled 50-target scenario, the planner produced 196 jobs, while independent validation found 49 projected policy interval violations because recurring work was clustered too early. These findings remain unresolved; the plan must not be read as projected policy compliance. See [known limitations](docs/known-limitations.md) and [alpha release notes](CHANGELOG.md).
+The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution. The 196-job reconstruction retains the 49 EDF cadence findings and reaches zero projected findings with opt-in cadence-edf, but cadence-edf is sensitive to duration overruns. Phase 6B evaluates buffered and flexible target-time profiles; neither provides a completion guarantee, and no strategy is made the default. See [known limitations](docs/known-limitations.md), the [Phase 6B design](design/phase6b-robust-policy-scheduling.md), and the [benchmark results](docs/reports/phase6b-robust-scheduling.md).
 
 Planning reports distinguish observed compliance, projected coverage assuming prior scheduled jobs succeed, and unknown future outcomes. Scheduled jobs never become observed evidence until a later collection records them. See [the terminal demo](docs/demo-guide.md) and [the demo transcript](docs/examples/phase3-demo-terminal.txt).
 

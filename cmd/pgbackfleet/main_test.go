@@ -24,6 +24,20 @@ func commandFiles(t *testing.T) (*os.File, *os.File) {
 	}
 	return out, err
 }
+
+func TestScheduleCLIDisplaysExactDeadlinePlannerStatus(t *testing.T) {
+	out, _ := commandFiles(t)
+	deadline := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	renderDecision(out, scheduler.Decision{JobID: "exact", Status: "SCHEDULED", Scheduled: true, Start: deadline.Add(-time.Hour), Finish: deadline, Deadline: deadline})
+	out.Seek(0, 0)
+	text, err := os.ReadFile(out.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "Status: SCHEDULED") || strings.Contains(string(text), "OVERDUE") {
+		t.Fatalf("CLI changed the planner's exact-deadline status: %s", text)
+	}
+}
 func TestVersionAndFixtureStatusJSON(t *testing.T) {
 	out, err := commandFiles(t)
 	if code := run([]string{"version"}, out, err); code != 0 {
@@ -173,7 +187,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	if details["implemented_phase"] != float64(5) {
 		t.Fatalf("phase details: %v", details)
 	}
-	if details["module_go_version"] != "1.25.0" {
+	if details["module_go_version"] != "1.25.6" {
 		t.Fatalf("module Go minimum details: %v", details)
 	}
 }
@@ -209,6 +223,24 @@ func TestHistoryImportEstimateAndCheckCLI(t *testing.T) {
 	}
 	if estimate["evidence_quality"] == "none" {
 		t.Fatalf("imported data not used: %v", estimate)
+	}
+	for _, method := range []string{"p80", "p90", "p95", "adaptive"} {
+		out, err = commandFiles(t)
+		args := []string{"estimate", "--database", db, "--fleet", "lab-fleet", "--cluster", "cluster01", "--repository", "repo-east", "--type", "full", "--method", method, "--json"}
+		if code := run(args, out, err); code != 0 {
+			t.Fatalf("estimate method %s: %s", method, readFile(t, err.Name()))
+		}
+		out.Seek(0, 0)
+		var result map[string]any
+		if e := json.NewDecoder(out).Decode(&result); e != nil {
+			t.Fatal(e)
+		}
+		if result["method"] != method && !(method == "adaptive" && result["method"] == "conservative_fallback") {
+			t.Fatalf("estimate method %s was not applied: %v", method, result)
+		}
+		if result["reserved_duration_ns"] == nil || result["duration_ns"] == nil {
+			t.Fatalf("estimate method %s omitted expected/reserved duration fields: %v", method, result)
+		}
 	}
 	out, err = commandFiles(t)
 	if code := run([]string{"history", "check", "--database", db}, out, err); code != 0 {
@@ -289,7 +321,7 @@ func TestScheduleCompareIsAdvisoryAndMachineReadable(t *testing.T) {
 	if e := json.NewDecoder(out).Decode(&result); e != nil {
 		t.Fatal(e)
 	}
-	if result.Scenario != "small" || len(result.Results) != 7 {
+	if result.Scenario != "small" || len(result.Results) != len(allAlgorithms()) {
 		t.Fatalf("unexpected compare output: %+v", result)
 	}
 	for _, plan := range result.Results {

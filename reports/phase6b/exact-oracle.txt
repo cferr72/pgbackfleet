@@ -1,0 +1,25 @@
+=== RUN   TestExactOracleFindsZeroViolationPlacementMissedByEDF
+    oracle_test.go:192: 30-minute finite-grid oracle: minimum projected policy findings=0; EDF findings=1
+--- PASS: TestExactOracleFindsZeroViolationPlacementMissedByEDF (0.00s)
+=== RUN   TestExactOracleCrossChecksBottleneckWindowsAndReservations
+=== RUN   TestExactOracleCrossChecksBottleneckWindowsAndReservations/shared_bottleneck
+=== RUN   TestExactOracleCrossChecksBottleneckWindowsAndReservations/window_blackout
+=== RUN   TestExactOracleCrossChecksBottleneckWindowsAndReservations/external_reservation
+--- PASS: TestExactOracleCrossChecksBottleneckWindowsAndReservations (0.00s)
+    --- PASS: TestExactOracleCrossChecksBottleneckWindowsAndReservations/shared_bottleneck (0.00s)
+    --- PASS: TestExactOracleCrossChecksBottleneckWindowsAndReservations/window_blackout (0.00s)
+    --- PASS: TestExactOracleCrossChecksBottleneckWindowsAndReservations/external_reservation (0.00s)
+=== RUN   TestExactOracleFindsGlobalSolutionMissedByGreedyLatestPlacement
+--- PASS: TestExactOracleFindsGlobalSolutionMissedByGreedyLatestPlacement (0.00s)
+=== RUN   TestExactOracleRetainsImpossibleCatchUpFinding
+--- PASS: TestExactOracleRetainsImpossibleCatchUpFinding (0.00s)
+=== RUN   TestPolicyHeuristicOptimalityGapsOnFiniteGrid
+    oracle_test.go:331: finite-grid heuristic gap strategy=edf findings=1 optimum=0 gap=1
+    oracle_test.go:331: finite-grid heuristic gap strategy=cadence-edf findings=0 optimum=0 gap=0
+    oracle_test.go:331: finite-grid heuristic gap strategy=buffered-cadence-edf findings=0 optimum=0 gap=0
+    oracle_test.go:331: finite-grid heuristic gap strategy=dependency-backward findings=0 optimum=0 gap=0
+    oracle_test.go:331: finite-grid heuristic gap strategy=flexible-target findings=0 optimum=0 gap=0
+    oracle_test.go:331: finite-grid heuristic gap strategy=local-repair findings=0 optimum=0 gap=0
+--- PASS: TestPolicyHeuristicOptimalityGapsOnFiniteGrid (0.00s)
+PASS
+ok  	pgbackfleet/internal/scheduler	0.008s

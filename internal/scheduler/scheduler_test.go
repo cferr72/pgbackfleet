@@ -142,7 +142,7 @@ func TestDependentOnProvenInfeasibleJobRemainsExplicitlyUnresolved(t *testing.T)
 	}
 }
 
-func TestCadenceTargetDoesNotMislabelGreedyDependencyFailureAsInfeasible(t *testing.T) {
+func TestCadenceTargetLeavesDownstreamTimeAndDoesNotClaimInfeasibility(t *testing.T) {
 	s := fixture()
 	s.Jobs[0].ID = "parent"
 	s.Jobs[0].ObligationID = "daily"
@@ -161,10 +161,10 @@ func TestCadenceTargetDoesNotMislabelGreedyDependencyFailureAsInfeasible(t *test
 	for _, decision := range p.Decisions {
 		by[decision.JobID] = decision
 	}
-	if !by["parent"].Scheduled || by["child"].Scheduled {
-		t.Fatalf("scenario should expose the cadence heuristic's late parent placement: %+v", p.Decisions)
+	if !by["parent"].Scheduled || !by["child"].Scheduled || by["parent"].Finish.After(by["child"].Start) {
+		t.Fatalf("cadence placement did not leave downstream execution time: %+v", p.Decisions)
 	}
-	if by["child"].Status != "HEURISTIC_UNSCHEDULED" || !strings.Contains(strings.Join(by["child"].Reasons, ";"), "global feasibility is unresolved") {
+	if by["child"].Status == "INFEASIBLE" {
 		t.Fatalf("child was incorrectly reported as proven infeasible: %+v", by["child"])
 	}
 }
@@ -375,6 +375,248 @@ func TestOverdueCatchUpDelayRemainsAProjectedPolicyViolation(t *testing.T) {
 		}
 	}
 	t.Fatalf("delayed overdue catch-up disappeared from projected-policy findings: decisions=%+v violations=%+v", p.Decisions, violations)
+}
+
+func TestExactDeadlineFinishIsOnTimeAcrossPlannerValidatorAndMetrics(t *testing.T) {
+	s := fixture()
+	s.Horizon = time.Hour
+	j := s.Jobs[0]
+	j.Release = testBase
+	j.Duration = time.Hour
+	j.Deadline = testBase.Add(time.Hour)
+	s.Jobs = []Job{j}
+	p, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := p.Decisions[0]
+	if d.Status != "SCHEDULED" || !d.Finish.Equal(d.Deadline) {
+		t.Fatalf("exact-deadline completion classified incorrectly: %+v", d)
+	}
+	if got := Validate(s, p); hasCode(got, "deadline_violation") {
+		t.Fatalf("validator rejected exact-deadline completion: %+v", got)
+	}
+	if got := Measure(s, p, nil); got.DeadlineViolations != 0 {
+		t.Fatalf("metrics counted exact-deadline completion as late: %+v", got)
+	}
+}
+
+func TestReservedDurationControlsResourcesAndDependencyRelease(t *testing.T) {
+	s := fixture()
+	s.Horizon = 5 * time.Hour
+	parent := s.Jobs[0]
+	parent.ID = "reserved-parent"
+	parent.Duration = time.Hour
+	parent.ReservedDuration = 90 * time.Minute
+	parent.Deadline = testBase.Add(2 * time.Hour)
+	child := parent
+	child.ID = "reserved-child"
+	child.Dependencies = []string{parent.ID}
+	child.ReservedDuration = 0
+	child.CompletionSafetyMargin = 0
+	child.Deadline = testBase.Add(4 * time.Hour)
+	s.Jobs = []Job{parent, child}
+	p, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions := map[string]Decision{}
+	for _, d := range p.Decisions {
+		decisions[d.JobID] = d
+	}
+	if !decisions[parent.ID].Finish.Equal(decisions[parent.ID].Start.Add(90 * time.Minute)) {
+		t.Fatalf("reserved duration not applied: %+v", decisions[parent.ID])
+	}
+	if !decisions[child.ID].Start.Equal(decisions[parent.ID].Finish) {
+		t.Fatalf("dependency did not use reserved completion: %+v", decisions)
+	}
+	if decisions[parent.ID].EstimatedDuration != time.Hour || decisions[parent.ID].ReservedDuration != 90*time.Minute {
+		t.Fatalf("estimate and reservation were conflated: %+v", decisions[parent.ID])
+	}
+}
+
+func TestConfiguredFixedSafetyMarginsAreReservedWithoutChangingExpectedDuration(t *testing.T) {
+	for _, percent := range []int{0, 10, 25, 50} {
+		t.Run(fmt.Sprintf("margin_%d_percent", percent), func(t *testing.T) {
+			s := fixture()
+			s.Jobs = s.Jobs[:1]
+			s.Horizon = 8 * time.Hour
+			s.Jobs[0].Duration = time.Hour
+			s.Jobs[0].CompletionSafetyMargin = time.Duration(percent) * time.Minute * 60 / 100
+			s.Jobs[0].ReservedDuration = s.Jobs[0].Duration + s.Jobs[0].CompletionSafetyMargin
+			s.Jobs[0].Deadline = testBase.Add(4 * time.Hour)
+			plan, err := Schedule(s, BufferedCadenceEDF)
+			if err != nil {
+				t.Fatal(err)
+			}
+			decision := plan.Decisions[0]
+			want := time.Hour + s.Jobs[0].CompletionSafetyMargin
+			if decision.EstimatedDuration != time.Hour || decision.ReservedDuration != want || decision.Finish.Sub(decision.Start) != want {
+				t.Fatalf("expected estimate/reserve separation for %d%%: %+v", percent, decision)
+			}
+		})
+	}
+}
+
+func TestLocalRepairMovesWholePolicyChainLaterDeterministically(t *testing.T) {
+	s := fixture()
+	s.Horizon = 16 * time.Hour
+	first := s.Jobs[0]
+	first.ID, first.ObligationID, first.Occurrence = "repair/1", "repair", 1
+	first.PreviousCompletionAt = testBase
+	first.MaxCompletionInterval = 8 * time.Hour
+	first.Deadline = testBase.Add(8 * time.Hour)
+	second := first
+	second.ID, second.Occurrence = "repair/2", 2
+	second.PreviousCompletionAt = time.Time{}
+	second.Dependencies = []string{first.ID}
+	second.Deadline = testBase.Add(16 * time.Hour)
+	s.Jobs = []Job{first, second}
+	baseline, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := Schedule(s, LocalRepair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Schedule(s, LocalRepair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("local repair produced nondeterministic output")
+	}
+	baseByID, repairedByID := map[string]Decision{}, map[string]Decision{}
+	for _, d := range baseline.Decisions {
+		baseByID[d.JobID] = d
+	}
+	for _, d := range a.Decisions {
+		repairedByID[d.JobID] = d
+	}
+	if !repairedByID[first.ID].Finish.After(baseByID[first.ID].Finish) || !repairedByID[second.ID].Finish.After(baseByID[second.ID].Finish) {
+		t.Fatalf("local repair did not move the policy chain later: baseline=%+v repaired=%+v", baseline.Decisions, a.Decisions)
+	}
+	if got := Validate(s, a); len(got) != 0 {
+		t.Fatalf("local repair broke hard constraints or policy coverage: %+v", got)
+	}
+}
+
+func TestBackwardCadenceLeavesDownstreamDependencyTime(t *testing.T) {
+	s := fixture()
+	s.Horizon = 8 * time.Hour
+	first := s.Jobs[0]
+	first.ID, first.ObligationID, first.Occurrence = "chain/1", "chain", 1
+	first.PreviousCompletionAt = testBase
+	first.MaxCompletionInterval = 8 * time.Hour
+	first.Deadline = testBase.Add(8 * time.Hour)
+	first.Duration = time.Hour
+	second := first
+	second.ID, second.Occurrence = "chain/2", 2
+	second.PreviousCompletionAt = time.Time{}
+	second.Dependencies = []string{first.ID}
+	second.Deadline = testBase.Add(8 * time.Hour)
+	s.Jobs = []Job{first, second}
+	p, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := map[string]Decision{}
+	for _, x := range p.Decisions {
+		d[x.JobID] = x
+	}
+	if !d[first.ID].Scheduled || !d[second.ID].Scheduled || d[first.ID].Finish.After(d[second.ID].Start) {
+		t.Fatalf("downstream job did not retain its required execution time: %+v", p.Decisions)
+	}
+	if d[second.ID].Finish.After(second.Deadline) {
+		t.Fatalf("downstream deadline was missed: %+v", p.Decisions)
+	}
+}
+
+func TestBackwardPlacementRespectsHorizonBoundary(t *testing.T) {
+	s := fixture()
+	s.Horizon = time.Hour
+	j := s.Jobs[0]
+	j.Release = testBase
+	j.Deadline = testBase.Add(8 * time.Hour)
+	j.Duration = time.Hour
+	s.Jobs = []Job{j}
+	p, err := Schedule(s, DependencyBackward)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Decisions[0].Scheduled || !p.Decisions[0].Finish.Equal(horizonEnd(s)) {
+		t.Fatalf("exact horizon-boundary placement should be feasible: %+v", p.Decisions[0])
+	}
+	j.Duration++
+	s.Jobs[0] = j
+	p, err = Schedule(s, DependencyBackward)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Decisions[0].Scheduled || hasCode(Validate(s, p), "horizon_violation") {
+		t.Fatalf("backward placement crossed the planning horizon: %+v %+v", p.Decisions[0], p.Validation)
+	}
+}
+
+func TestGreedyDependencyBlockIsNotProvenInfeasible(t *testing.T) {
+	s := fixture()
+	s.Horizon = 4 * time.Hour
+	parent := s.Jobs[0]
+	parent.ID = "parent"
+	parent.Release = testBase
+	parent.Deadline = testBase.Add(4 * time.Hour)
+	parent.Duration = time.Hour
+	child := parent
+	child.ID = "child"
+	child.Dependencies = []string{parent.ID}
+	child.Release = testBase
+	child.Deadline = testBase.Add(time.Hour)
+	child.Duration = time.Hour
+	s.Jobs = []Job{parent, child}
+	p, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range p.Decisions {
+		if d.JobID == child.ID && d.Status == "INFEASIBLE" {
+			t.Fatalf("heuristic predecessor placement was reported as a proof: %+v", d)
+		}
+	}
+}
+
+func TestOverdueCatchUpPlacementPreservesFuturePolicyWindow(t *testing.T) {
+	s := fixture()
+	s.Horizon = 48 * time.Hour
+	first := s.Jobs[0]
+	first.ID, first.ObligationID, first.Occurrence = "daily/catchup", "daily", 1
+	first.CatchUp = true
+	first.PreviousCompletionAt = testBase.Add(-48 * time.Hour)
+	first.MaxCompletionInterval = 24 * time.Hour
+	first.Release = testBase
+	first.Deadline = testBase.Add(-24 * time.Hour)
+	first.Duration = time.Hour
+	second := first
+	second.ID, second.Occurrence = "daily/next", 2
+	second.CatchUp = false
+	second.PreviousCompletionAt = time.Time{}
+	second.Dependencies = []string{first.ID}
+	second.Deadline = testBase.Add(24 * time.Hour)
+	s.Jobs = []Job{first, second}
+	p, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions := map[string]Decision{}
+	for _, d := range p.Decisions {
+		decisions[d.JobID] = d
+	}
+	if !decisions[first.ID].Scheduled || !decisions[second.ID].Scheduled || decisions[second.ID].Finish.After(second.Deadline) {
+		t.Fatalf("catch-up recovery unnecessarily blocked future coverage: %+v", p.Decisions)
+	}
+	if !strings.Contains(strings.Join(decisions[first.ID].Reasons, ";"), "safe catch-up placement") {
+		t.Fatalf("catch-up recommendation does not explain its recovery placement: %+v", decisions[first.ID])
+	}
 }
 
 func TestProjectedPolicyCoverageIncludesHorizonBoundary(t *testing.T) {

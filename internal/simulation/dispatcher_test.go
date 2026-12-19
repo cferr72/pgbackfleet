@@ -51,6 +51,70 @@ func TestActualRuntimeRetainsAtomicResources(t *testing.T) {
 		t.Fatalf("validator: %+v", r.Validation)
 	}
 }
+
+func TestCompletionExactlyAtDeadlineIsOnTimeInRuntimeSimulation(t *testing.T) {
+	s := dispatchFixture()
+	s.Jobs = s.Jobs[:1]
+	s.Horizon = time.Hour
+	s.Jobs[0].Duration = time.Hour
+	s.Jobs[0].Deadline = s.GeneratedAt.Add(time.Hour)
+	p, err := scheduler.Schedule(s, scheduler.EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Dispatch(s, p, Options{Actual: map[string]time.Duration{"a": time.Hour}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Missed != 0 || len(result.Executions) != 1 || !result.Executions[0].Finish.Equal(s.Jobs[0].Deadline) {
+		t.Fatalf("exact-deadline completion was not admitted as on time: %+v", result)
+	}
+	for _, violation := range result.Validation {
+		if violation.Code == "deadline_violation" {
+			t.Fatalf("runtime validator rejected exact-deadline completion: %+v", violation)
+		}
+	}
+}
+
+func TestRuntimeAdmissionPreventsOverrunConflictsWithoutHidingDeadlineImpact(t *testing.T) {
+	s := dispatchFixture()
+	p, err := scheduler.Schedule(s, scheduler.EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := map[string]time.Duration{"a": 3 * time.Hour, "b": 3 * time.Hour}
+	static := scheduler.Plan{Algorithm: p.Algorithm, GeneratedAt: p.GeneratedAt, HorizonEnd: p.HorizonEnd}
+	for _, d := range p.Decisions {
+		if d.Scheduled {
+			d.Finish = d.Start.Add(actual[d.JobID])
+		}
+		static.Decisions = append(static.Decisions, d)
+	}
+	staticMetrics := scheduler.Measure(s, static, actual)
+	if staticMetrics.ResourceViolations == 0 {
+		t.Fatal("static schedule should expose the overrun resource overlap")
+	}
+	runtime, err := Dispatch(s, p, Options{Actual: actual})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.Missed != 0 {
+		t.Fatalf("admission unexpectedly discarded jobs: %+v", runtime)
+	}
+	if len(runtime.Validation) != 0 {
+		t.Fatalf("runtime admission allowed resource overcommit: %+v", runtime.Validation)
+	}
+	var priorFinish time.Time
+	for _, execution := range runtime.Executions {
+		if execution.Start.Before(priorFinish) {
+			t.Fatalf("runtime admission overlapped execution: %+v", runtime.Executions)
+		}
+		priorFinish = execution.Finish
+	}
+	if priorFinish.After(s.Jobs[0].Deadline) {
+		t.Fatalf("runtime delay impact was not reflected in completion: %+v", runtime.Executions)
+	}
+}
 func TestFailureRetryAfterTermination(t *testing.T) {
 	s := dispatchFixture()
 	s.Jobs = s.Jobs[:1]

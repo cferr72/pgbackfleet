@@ -15,6 +15,34 @@ type calendarNode struct {
 func (c *calendar) insert(v allocation) {
 	c.root = insertCalendar(c.root, &calendarNode{value: v, priority: calendarPriority(v), maxEnd: v.end})
 }
+func (c *calendar) remove(v allocation) { c.root = deleteCalendar(c.root, v) }
+func deleteCalendar(root *calendarNode, value allocation) *calendarNode {
+	if root == nil {
+		return nil
+	}
+	if calendarLess(value, root.value) {
+		root.left = deleteCalendar(root.left, value)
+	} else if calendarLess(root.value, value) {
+		root.right = deleteCalendar(root.right, value)
+	} else {
+		return mergeCalendar(root.left, root.right)
+	}
+	return refreshCalendar(root)
+}
+func mergeCalendar(left, right *calendarNode) *calendarNode {
+	if left == nil {
+		return right
+	}
+	if right == nil {
+		return left
+	}
+	if left.priority < right.priority {
+		left.right = mergeCalendar(left.right, right)
+		return refreshCalendar(left)
+	}
+	right.left = mergeCalendar(left, right.left)
+	return refreshCalendar(right)
+}
 func insertCalendar(root, n *calendarNode) *calendarNode {
 	if root == nil {
 		return n

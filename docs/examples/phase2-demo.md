@@ -1,6 +1,6 @@
 # Phase 2 DBA demonstration
 
-Run from the repository root with Go 1.25 or newer. Every workload is synthetic. All commands print advisory output and do not run jobs or inspect host configuration.
+Run from the repository root with Go 1.25.6 or newer. Every workload is synthetic. All commands print advisory output and do not run jobs or inspect host configuration.
 
 ```sh
 go run ./cmd/pgbackfleet schedule compare --scenario medium --horizon 7d --seed 20261216

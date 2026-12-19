@@ -495,7 +495,10 @@ func buildScenario(clusters int, horizon time.Duration, records []history.Record
 			est = history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), now, history.P90, 90*time.Minute, j.DatabaseSizeBytes)
 			estimates[key] = est
 		}
-		j.Duration = est.PlanningDuration
+		j.Duration = est.Duration
+		j.ReservedDuration = est.ReservedDuration
+		j.CompletionSafetyMargin = est.SafetyMargin
+		j.HistoricalConfidence = est.Confidence
 		j.EstimateMethod = string(est.Method)
 		j.EstimateEvidence = est.Observations
 		j.EstimateQuality = est.Quality

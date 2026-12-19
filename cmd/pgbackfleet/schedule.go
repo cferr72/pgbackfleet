@@ -31,6 +31,19 @@ type simulationRow struct {
 	TotalSeeds             int                 `json:"total_seeds"`
 }
 
+func allAlgorithms() []scheduler.Algorithm {
+	return []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.CadenceEDF, scheduler.BufferedCadenceEDF, scheduler.DependencyBackward, scheduler.FlexibleTarget, scheduler.LocalRepair, scheduler.LeastSlack, scheduler.Weighted}
+}
+
+func containsAlgorithm(algorithms []scheduler.Algorithm, target scheduler.Algorithm) bool {
+	for _, algorithm := range algorithms {
+		if algorithm == target {
+			return true
+		}
+	}
+	return false
+}
+
 func runSimulation(args []string, stdout, stderr *os.File) int {
 	fs := flag.NewFlagSet("simulate", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -40,7 +53,7 @@ func runSimulation(args []string, stdout, stderr *os.File) int {
 	seeds := fs.Int("seeds", 30, "number of deterministic workload seeds")
 	errors := fs.Int("error-percent", 25, "symmetric duration estimate error (0, 25, 50, or 100)")
 	shared := fs.Int("shared-slowdown-percent", 0, "chance of a correlated storage/network slowdown per shared group")
-	algorithm := fs.String("algorithm", "all", "all or one: cron|staggered-cron|fifo|edf|cadence-edf|least-slack|weighted")
+	algorithm := fs.String("algorithm", "all", "all or one: cron|staggered-cron|fifo|edf|cadence-edf|buffered-cadence-edf|dependency-backward|flexible-target|local-repair|least-slack|weighted")
 	format := fs.String("format", "json", "json or text")
 	jsonFlag := fs.Bool("json", false, "emit machine-readable JSON")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -58,7 +71,7 @@ func runSimulation(args []string, stdout, stderr *os.File) int {
 		fmt.Fprintln(stderr, e)
 		return 1
 	}
-	algs := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.CadenceEDF, scheduler.LeastSlack, scheduler.Weighted}
+	algs := allAlgorithms()
 	if *algorithm != "all" {
 		algs = []scheduler.Algorithm{scheduler.Algorithm(*algorithm)}
 	}
@@ -173,7 +186,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	fs.SetOutput(stderr)
 	name := fs.String("scenario", "medium", "synthetic scenario name or scenario JSON file")
 	configPath := fs.String("config", "", "explicit configured fleet YAML; bypasses synthetic scenario construction")
-	algRaw := fs.String("algorithm", "edf", "cron|staggered-cron|fifo|edf|cadence-edf|least-slack|weighted")
+	algRaw := fs.String("algorithm", "edf", "cron|staggered-cron|fifo|edf|cadence-edf|buffered-cadence-edf|dependency-backward|flexible-target|local-repair|least-slack|weighted")
 	horizonRaw := fs.String("horizon", "24h", "24h, 7d, or 30d")
 	seed := fs.Int64("seed", 20261216, "deterministic synthetic seed")
 	format := fs.String("format", "text", "text, json, or csv")
@@ -183,7 +196,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	planPath := fs.String("plan", "", "schedule validate: optional plan JSON file")
 	historyDB := fs.String("history", "", "optional SQLite evidence database for runtime estimates")
 	fleetID := fs.String("fleet", "", "fleet identity used to select historical records")
-	estimateMethod := fs.String("estimate-method", "p90", "historical estimate method: last_successful|rolling_median|p75|p90|ewma|size_adjusted")
+	estimateMethod := fs.String("estimate-method", "p90", "historical estimate method: last_successful|rolling_median|p75|p80|p90|p95|adaptive|ewma|size_adjusted")
 	fallback := fs.Duration("fallback", time.Hour, "fallback duration when no history qualifies")
 	if err := fs.Parse(args[2:]); err != nil {
 		return 1
@@ -224,7 +237,10 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 		for i := range scenario.Jobs {
 			j := &scenario.Jobs[i]
 			est := history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), at, history.Method(*estimateMethod), *fallback, j.DatabaseSizeBytes)
-			j.Duration = est.PlanningDuration
+			j.Duration = est.Duration
+			j.ReservedDuration = est.ReservedDuration
+			j.CompletionSafetyMargin = est.SafetyMargin
+			j.HistoricalConfidence = est.Confidence
 			j.EstimateMethod = string(est.Method)
 			j.EstimateEvidence = est.Observations
 			j.EstimateQuality = est.Quality
@@ -335,12 +351,12 @@ func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorith
 	}
 	algorithms := []scheduler.Algorithm{scheduler.Algorithm(algorithm)}
 	if action == "compare" {
-		algorithms = []scheduler.Algorithm{scheduler.EDF, scheduler.CadenceEDF, scheduler.FIFO, scheduler.LeastSlack}
+		algorithms = []scheduler.Algorithm{scheduler.EDF, scheduler.CadenceEDF, scheduler.BufferedCadenceEDF, scheduler.DependencyBackward, scheduler.FlexibleTarget, scheduler.LocalRepair, scheduler.FIFO, scheduler.LeastSlack}
 	}
 	results := []configuredRecommendation{}
 	for _, alg := range algorithms {
-		if alg != scheduler.EDF && alg != scheduler.CadenceEDF && alg != scheduler.FIFO && alg != scheduler.LeastSlack {
-			fmt.Fprintln(errOut, "configured scheduling supports edf, cadence-edf, fifo, and least-slack")
+		if !containsAlgorithm(allAlgorithms(), alg) {
+			fmt.Fprintln(errOut, "configured scheduling algorithm is unsupported")
 			return 1
 		}
 		plan, e := scheduler.ScheduleContext(context.Background(), scenario, alg)
@@ -437,7 +453,7 @@ func emitValidation(s scheduler.Scenario, p scheduler.Plan, format string, out *
 	return 2
 }
 func compareCommand(s scheduler.Scenario, format, path string, out, stderr *os.File) int {
-	algs := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.CadenceEDF, scheduler.LeastSlack, scheduler.Weighted}
+	algs := allAlgorithms()
 	results := make([]comparison, 0, len(algs))
 	for _, a := range algs {
 		start := time.Now()
@@ -575,6 +591,9 @@ func renderDecision(w *os.File, d scheduler.Decision) {
 	}
 	if d.EstimatedDuration > 0 {
 		fmt.Fprintf(w, "Estimated duration: %s\n", d.EstimatedDuration)
+	}
+	if d.ReservedDuration > 0 {
+		fmt.Fprintf(w, "Reserved resource duration: %s (safety margin %s; historical confidence %.2f)\n", d.ReservedDuration, d.CompletionSafetyMargin, d.HistoricalConfidence)
 	}
 	if d.Scheduled {
 		fmt.Fprintf(w, "Recommended: %s\nEstimated finish: %s\nEstimated slack: %s\n", d.Start.UTC().Format(time.RFC3339), d.Finish.UTC().Format(time.RFC3339), d.Slack)

@@ -1385,7 +1385,7 @@ func renderSchedulerTimeline(m Model, r StrategyResult, decisions []scheduler.De
 		if start+i == m.JobCursor {
 			label = "› " + label
 		}
-		if job.Required && (!d.Scheduled || d.Finish.After(job.Deadline)) {
+		if job.Required && decisionMissesDeadline(d, job.Deadline) {
 			label += " !"
 		}
 		content = append(content, ansi.Truncate(sanitizeTerminal(label), width, ""))
@@ -1398,6 +1398,10 @@ func renderSchedulerTimeline(m Model, r StrategyResult, decisions []scheduler.De
 	}
 	content = append(content, "Jobs "+scrollIndicator(start+1, min(len(decisions), start+capacity), len(decisions))+" · all findings "+fmt.Sprint(len(schedulerFindingLines(m, r))))
 	return fillViewport(content, height, width)
+}
+
+func decisionMissesDeadline(d scheduler.Decision, deadline time.Time) bool {
+	return !d.Scheduled || d.Finish.After(deadline)
 }
 
 func schedulerTimeAxis(base time.Time, horizon time.Duration, width, offset int) string {
@@ -1649,7 +1653,7 @@ func renderScheduler(b *strings.Builder, m Model) {
 		}
 	}
 	dec := schedulerDecisions(m)
-	fmt.Fprintln(b, "JOB                    PLANNED       ACTUAL        DELAY     ESTIMATE  COMPLETE      DEADLINE      STATUS / RESOURCES")
+	fmt.Fprintln(b, "JOB                    PLANNED       ACTUAL        DELAY     EST/RES   COMPLETE      DEADLINE      STATUS / RESOURCES")
 	startAt := min(max(0, m.JobOffset), max(0, len(dec)-1))
 	endAt := min(len(dec), startAt+max(1, min(8, m.Height-20)))
 	for i := startAt; i < endAt; i++ {
@@ -1669,9 +1673,13 @@ func renderScheduler(b *strings.Builder, m Model) {
 		if d.Scheduled {
 			planned = d.Start.Format("01-02 15:04")
 		}
-		fmt.Fprintf(b, "%-22s %-13s %-13s %-9s %-9s %-13s %-13s %s p=%d %v\n", d.JobID, planned, actual, delay, j.Duration.Round(time.Minute), complete, j.Deadline.Format("01-02 15:04"), d.Status, j.Priority, requirements(j.Requirements))
+		duration := j.Duration.Round(time.Minute).String()
+		if d.ReservedDuration > j.Duration {
+			duration += "/" + d.ReservedDuration.Round(time.Minute).String()
+		}
+		fmt.Fprintf(b, "%-22s %-13s %-13s %-9s %-9s %-13s %-13s %s p=%d %v\n", d.JobID, planned, actual, delay, duration, complete, j.Deadline.Format("01-02 15:04"), d.Status, j.Priority, requirements(j.Requirements))
 		if i == m.JobCursor {
-			fmt.Fprintf(b, "  explanation: %s · requested=%s qualifying=%s potential-effective=%s estimate-type=%s dependencies=%s · estimate=%s samples=%d quality=%s\n", strings.Join(d.Reasons, "; "), j.Type, j.QualifyingBackupType, j.PotentialEffectiveType, j.EstimateBackupType, j.DependencyEvidence, j.EstimateMethod, j.EstimateEvidence, j.EstimateQuality)
+			fmt.Fprintf(b, "  explanation: %s · requested=%s qualifying=%s potential-effective=%s estimate-type=%s dependencies=%s · estimate=%s samples=%d confidence=%.2f safety-margin=%s quality=%s\n", strings.Join(d.Reasons, "; "), j.Type, j.QualifyingBackupType, j.PotentialEffectiveType, j.EstimateBackupType, j.DependencyEvidence, j.EstimateMethod, j.EstimateEvidence, d.HistoricalConfidence, d.CompletionSafetyMargin.Round(time.Minute), j.EstimateQuality)
 			if d.AssumesPreviousSuccess {
 				fmt.Fprintln(b, "  projected compliance assumes every earlier scheduled occurrence succeeds; future outcomes are unknown")
 			}

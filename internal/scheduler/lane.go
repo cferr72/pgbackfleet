@@ -65,7 +65,7 @@ func canUseLanePlanner(s Scenario, a Algorithm) bool {
 		return false
 	}
 	for _, j := range s.Jobs {
-		if len(j.Dependencies) > 0 || len(j.Windows) > 0 || len(j.Blackouts) > 0 || !j.Deadline.After(s.GeneratedAt) {
+		if len(j.Dependencies) > 0 || len(j.Windows) > 0 || len(j.Blackouts) > 0 || !j.Deadline.After(s.GeneratedAt) || j.MaxCompletionInterval > 0 || j.ReservedDuration > 0 || j.CompletionSafetyMargin > 0 {
 			return false
 		}
 	}
@@ -113,7 +113,8 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 				return Plan{}, err
 			}
 		}
-		d := Decision{JobID: j.ID, ObligationID: j.ObligationID, Occurrence: j.Occurrence, AssumesPreviousSuccess: j.AssumesPreviousSuccess, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
+		reserved := reservationDuration(j)
+		d := Decision{JobID: j.ID, ObligationID: j.ObligationID, Occurrence: j.Occurrence, AssumesPreviousSuccess: j.AssumesPreviousSuccess, OriginalStart: j.OriginalStart.UTC(), Release: j.Release.UTC(), Deadline: j.Deadline.UTC(), EstimatedDuration: j.Duration, ReservedDuration: reserved, CompletionSafetyMargin: j.CompletionSafetyMargin, HistoricalConfidence: j.HistoricalConfidence, EstimateMethod: j.EstimateMethod, EstimateEvidence: j.EstimateEvidence, EstimateQuality: j.EstimateQuality, Status: "UNSCHEDULED", Reasons: []string{}}
 		start := j.Release.UTC()
 		if start.Before(s.GeneratedAt) {
 			start = s.GeneratedAt
@@ -134,7 +135,7 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 			}
 			heaps[q.ResourceID] = h
 		}
-		finish := start.Add(j.Duration)
+		finish := start.Add(reserved)
 		if !finish.After(j.Deadline) && !finish.After(end) {
 			for id, xs := range selected {
 				h := heaps[id]
@@ -169,7 +170,7 @@ func scheduleLanesContext(ctx context.Context, s Scenario, a Algorithm) (Plan, e
 			if j.Deadline.Before(s.GeneratedAt) {
 				d.Status = "OVERDUE_UNSCHEDULED"
 			}
-			if j.Release.Add(j.Duration).After(j.Deadline) {
+			if j.Release.Add(reserved).After(j.Deadline) {
 				d.Status = "INFEASIBLE"
 				d.Reasons = append(d.Reasons, "proven: earliest possible start plus duration exceeds deadline")
 			}

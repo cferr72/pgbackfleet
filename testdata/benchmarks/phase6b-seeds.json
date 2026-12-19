@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "generator": "internal/scheduler/phase6b_benchmark_test.go:phase6BPolicyScenario",
+  "seed_start": 20261216,
+  "seed_count_per_target_count": 30,
+  "target_counts": [10, 50, 250, 1000],
+  "horizon": "72h",
+  "policy_interval": "24h",
+  "duration_classes_by_seed_mod_6": {
+    "0": "nominal",
+    "1": "uniform +/-10%",
+    "2": "uniform +/-25%",
+    "3": "uniform +/-50%",
+    "4": "systematic +25% underestimation",
+    "5": "repository-correlated 1.5x overruns with 5% 2.5x long tails"
+  },
+  "runtime_events": {
+    "failed_attempt_chance": "3% per job; one retry after 15m",
+    "unexpected_external_load": "seed divisible by 4; fleet token for 90m at 24h",
+    "repository_outage": "seed divisible by 5; first repository from 30h to 32h",
+    "rolling_replans": 12
+  },
+  "resources": "fleet capacity max(16, targets/4); shared execution hosts capacity 4, count min(max(5, targets/10), 100); shared repositories capacity 4, count min(max(3, targets/10), 100)",
+  "determinism": "Go math/rand Source(seed + targets*104729) for workload and Source(seed*7919 + 37) for perturbations"
+}

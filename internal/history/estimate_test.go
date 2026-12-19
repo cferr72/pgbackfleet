@@ -28,3 +28,36 @@ func TestEstimateFromRecordsRejectsSameTimestampDurationConflict(t *testing.T) {
 		t.Fatalf("conflicting same-time observations entered the estimate: %+v", est)
 	}
 }
+
+func TestPercentileAndAdaptiveEstimatesSeparateExpectedAndReservedDuration(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	noError := false
+	records := make([]Record, 20)
+	for i := range records {
+		completed := now.Add(-time.Duration(i+1) * time.Hour)
+		records[i] = Record{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: string(rune('a' + i)), SystemID: "sys", PGVersion: "17", Duration: time.Duration(i+1) * time.Minute, CompletedAt: &completed, ObservedAt: now.Add(-time.Duration(i) * time.Minute), ErrorValue: &noError}
+	}
+	p80 := EstimateFromRecords(records, "c", "r", "full", now, P80, time.Hour, 0)
+	p95 := EstimateFromRecords(records, "c", "r", "full", now, P95, time.Hour, 0)
+	if p80.Duration != 16*time.Minute || p95.Duration != 19*time.Minute {
+		t.Fatalf("wrong empirical percentile estimates: p80=%s p95=%s", p80.Duration, p95.Duration)
+	}
+	adaptive := EstimateFromRecords(records, "c", "r", "full", now, Adaptive, time.Hour, 0)
+	if adaptive.Duration != 18*time.Minute || adaptive.ReservedDuration <= adaptive.Duration || adaptive.SafetyMargin <= 0 {
+		t.Fatalf("adaptive reserve did not separate estimate and safety margin: %+v", adaptive)
+	}
+	if adaptive.Confidence <= 0 || adaptive.Confidence > 1 {
+		t.Fatalf("invalid historical confidence: %v", adaptive.Confidence)
+	}
+}
+
+func TestAdaptiveEstimateUsesConservativeFallbackWithInsufficientEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	completed := now.Add(-time.Hour)
+	noError := false
+	r := Record{ClusterID: "c", RepositoryID: "r", BackupType: "full", BackupID: "one", SystemID: "sys", PGVersion: "17", Duration: 3 * time.Hour, CompletedAt: &completed, ObservedAt: now, ErrorValue: &noError}
+	est := EstimateFromRecords([]Record{r}, "c", "r", "full", now, Adaptive, time.Hour, 0)
+	if est.Method != Fallback || est.Duration != 3*time.Hour || est.ReservedDuration != 3*time.Hour || est.Quality != "low" {
+		t.Fatalf("insufficient history did not choose a conservative fallback: %+v", est)
+	}
+}

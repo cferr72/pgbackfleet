@@ -17,6 +17,18 @@ import (
 	"pgbackfleet/internal/simulation"
 )
 
+func TestSchedulerOverviewTreatsExactDeadlineAsOnTime(t *testing.T) {
+	deadline := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	d := scheduler.Decision{Scheduled: true, Finish: deadline, Status: "SCHEDULED"}
+	if decisionMissesDeadline(d, deadline) {
+		t.Fatal("TUI marked an exact-deadline completion late")
+	}
+	d.Finish = deadline.Add(time.Nanosecond)
+	if !decisionMissesDeadline(d, deadline) {
+		t.Fatal("TUI did not mark a completion after the deadline late")
+	}
+}
+
 func TestFleetCanNavigateAndRenderAll750Rows(t *testing.T) {
 	m := New(DemoRows(750))
 	m.Color = false

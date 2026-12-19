@@ -20,6 +20,14 @@ for the model, aggregate-matched regression, evidence limits, and outstanding
 benchmark work. Neither projected coverage nor oracle success proves that a
 real backup ran successfully or that a restore is recoverable.
 
+Phase 6B keeps EDF and cadence-edf available and adds experimental buffered
+cadence-edf, dependency-backward placement, flexible-target placement, and a
+deterministic local repair pass. Duration estimates and reserved intervals are
+separate; percentile estimates are empirical and are not guarantees. Details
+and the objective hierarchy are in the [Phase 6B design](phase6b-robust-policy-scheduling.md);
+measured tradeoffs and the recommended opt-in operating profile are in the
+[Phase 6B results report](../docs/reports/phase6b-robust-scheduling.md).
+
 ### Synthetic experiment
 
 `experiments/scheduler/simulate.py` compares fixed slots, FIFO, EDF, least slack and weighted-priority ordering with deterministic seed 20261216. It emits 80 rows for 10/100/1,000/10,000 jobs and 0/25/50/100% symmetric runtime error. Four queue orderings use an earliest-fit capacity-lane heuristic; fixed slots deliberately ignore capacities. It includes resource-conflict accounting against actual duration, but does not model start windows, dependencies, external processes, CPU/IO thresholds or rescheduling. Weighted priority is not an aging algorithm. Results show runtime-estimate error can violate nominal reservations and do not justify a production policy. Heavy synthetic arrivals deliberately make many queues infeasible; high deadline misses are not a defect to optimize away by claiming feasibility.

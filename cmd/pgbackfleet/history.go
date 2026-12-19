@@ -228,7 +228,7 @@ func runEstimate(args []string, stdout, stderr *os.File) int {
 	cluster := fs.String("cluster", "", "cluster id")
 	repo := fs.String("repository", "", "physical repository id")
 	typ := fs.String("type", "full", "full|diff|incr")
-	method := fs.String("method", "p90", "last_successful|rolling_median|p75|p90|ewma|size_adjusted")
+	method := fs.String("method", "p90", "last_successful|rolling_median|p75|p80|p90|p95|adaptive|ewma|size_adjusted")
 	asof := fs.String("as-of", "", "RFC3339 cutoff; defaults to current UTC")
 	fallback := fs.Duration("fallback", time.Hour, "fallback when qualifying history is absent")
 	size := fs.Int64("target-size", 0, "target database size bytes for size adjustment")
@@ -264,7 +264,7 @@ func runEstimate(args []string, stdout, stderr *os.File) int {
 	if *jsonFlag {
 		_ = json.NewEncoder(stdout).Encode(est)
 	} else {
-		fmt.Fprintf(stdout, "Cluster: %s\nRepository: %s\nBackup type: %s\nHistorical observations: %d\nEstimate: %s\nPlanning estimate: %s\nMethod: %s\nEvidence quality: %s\n", *cluster, *repo, *typ, est.Observations, est.Duration.Round(time.Second), est.PlanningDuration.Round(time.Second), est.Method, est.Quality)
+		fmt.Fprintf(stdout, "Cluster: %s\nRepository: %s\nBackup type: %s\nHistorical observations: %d\nEstimate: %s\nResource reservation: %s\nSafety margin: %s\nHistorical confidence: %.2f\nEmpirical P80/P90/P95: %s/%s/%s\nMethod: %s\nEvidence quality: %s\n", *cluster, *repo, *typ, est.Observations, est.Duration.Round(time.Second), est.ReservedDuration.Round(time.Second), est.SafetyMargin.Round(time.Second), est.Confidence, est.P80.Round(time.Second), est.P90.Round(time.Second), est.P95.Round(time.Second), est.Method, est.Quality)
 		if est.FallbackReason != "" {
 			fmt.Fprintf(stdout, "Fallback: %s\n", est.FallbackReason)
 		}

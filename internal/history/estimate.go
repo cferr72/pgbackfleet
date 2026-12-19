@@ -14,7 +14,10 @@ const (
 	LastSuccessful Method = "last_successful"
 	RollingMedian  Method = "rolling_median"
 	P75            Method = "p75"
+	P80            Method = "p80"
 	P90            Method = "p90"
+	P95            Method = "p95"
+	Adaptive       Method = "adaptive"
 	EWMA           Method = "ewma"
 	SizeAdjusted   Method = "size_adjusted"
 	Fallback       Method = "conservative_fallback"
@@ -29,7 +32,12 @@ type Estimate struct {
 	Quality          string        `json:"evidence_quality"`
 	FallbackReason   string        `json:"fallback_reason,omitempty"`
 	P75              time.Duration `json:"p75_ns,omitempty"`
+	P80              time.Duration `json:"p80_ns,omitempty"`
 	P90              time.Duration `json:"p90_ns,omitempty"`
+	P95              time.Duration `json:"p95_ns,omitempty"`
+	Confidence       float64       `json:"confidence,omitempty"`
+	ReservedDuration time.Duration `json:"reserved_duration_ns,omitempty"`
+	SafetyMargin     time.Duration `json:"safety_margin_ns,omitempty"`
 }
 
 // EstimateFromRecords uses one latest observation per stable backup identity.
@@ -83,7 +91,7 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 		if fallback <= 0 {
 			fallback = time.Hour
 		}
-		return Estimate{Duration: fallback, PlanningDuration: fallback, Method: Fallback, Quality: "none", FallbackReason: "no qualifying observed completed backup durations"}
+		return Estimate{Duration: fallback, PlanningDuration: fallback, ReservedDuration: fallback, Method: Fallback, Quality: "none", FallbackReason: "no qualifying observed completed backup durations"}
 	}
 	vals := make([]time.Duration, len(xs))
 	last := time.Duration(0)
@@ -98,7 +106,7 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 	if fresh < 0 {
 		fresh = 0
 	}
-	q75, q90 := durationQuantile(vals, .75), durationQuantile(vals, .90)
+	q75, q80, q90, q95 := durationQuantile(vals, .75), durationQuantile(vals, .80), durationQuantile(vals, .90), durationQuantile(vals, .95)
 	var d time.Duration
 	switch method {
 	case LastSuccessful:
@@ -107,8 +115,25 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 		d = durationQuantile(vals, .5)
 	case P75:
 		d = q75
+	case P80:
+		d = q80
 	case P90:
 		d = q90
+	case P95:
+		d = q95
+	case Adaptive:
+		// Percentiles describe observed samples; they are not guarantees. With
+		// fewer than five observations, reserve the largest sample (or fallback)
+		// and expose low confidence instead of extrapolating a percentile.
+		if len(xs) < 5 {
+			method = Fallback
+			d = last
+			if fallback > d {
+				d = fallback
+			}
+		} else {
+			d = q90
+		}
 	case EWMA:
 		d = ewma(vals)
 	case SizeAdjusted:
@@ -141,11 +166,29 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 		}
 		d = fallback
 		method = Fallback
-		return Estimate{Duration: d, PlanningDuration: maxDuration(d, last), Method: method, Observations: len(xs), Freshness: fresh, Quality: "low", FallbackReason: reason, P75: q75, P90: q90}
+		reserve := maxDuration(d, last)
+		return Estimate{Duration: d, PlanningDuration: reserve, ReservedDuration: reserve, SafetyMargin: reserve - d, Confidence: 0, Method: method, Observations: len(xs), Freshness: fresh, Quality: "low", FallbackReason: reason, P75: q75, P80: q80, P90: q90, P95: q95}
 	}
 	planning := d
-	if len(xs) >= 5 && q90 > planning {
-		planning = q90
+	if method == Adaptive && len(xs) >= 5 {
+		// Add a sample-count and variability margin. It is a deterministic
+		// planning reserve, not a probabilistic completion guarantee.
+		mean := 0.0
+		for _, v := range vals {
+			mean += float64(v)
+		}
+		mean /= float64(len(vals))
+		variance := 0.0
+		for _, v := range vals {
+			delta := float64(v) - mean
+			variance += delta * delta
+		}
+		cv := 0.0
+		if mean > 0 {
+			cv = math.Sqrt(variance/float64(len(vals))) / mean
+		}
+		marginPct := 0.10 + math.Min(.40, cv*.5) + math.Min(.20, 2/float64(len(xs)))
+		planning = time.Duration(float64(d) * (1 + marginPct))
 	}
 	quality := "low"
 	if len(xs) >= 5 && fresh <= 90*24*time.Hour {
@@ -154,7 +197,12 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 	if len(xs) >= 12 && fresh <= 30*24*time.Hour {
 		quality = "high"
 	}
-	return Estimate{Duration: d, PlanningDuration: planning, Method: method, Observations: len(xs), Freshness: fresh, Quality: quality, P75: q75, P90: q90}
+	confidence := math.Min(1, float64(len(xs))/20)
+	if quality == "low" {
+		confidence *= .5
+	}
+	margin := planning - d
+	return Estimate{Duration: d, PlanningDuration: planning, ReservedDuration: planning, SafetyMargin: margin, Confidence: confidence, Method: method, Observations: len(xs), Freshness: fresh, Quality: quality, P75: q75, P80: q80, P90: q90, P95: q95}
 }
 
 func sameDurationObservation(a, b Record) bool {
