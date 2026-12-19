@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"container/heap"
 	"context"
 	"fmt"
 	"slices"
@@ -36,7 +37,7 @@ func ScheduleContext(ctx context.Context, input Scenario, alg Algorithm) (Plan, 
 	if err := s.Validate(); err != nil {
 		return Plan{}, err
 	}
-	if alg != Cron && alg != StaggeredCron && alg != FIFO && alg != EDF && alg != LeastSlack && alg != Weighted {
+	if alg != Cron && alg != StaggeredCron && alg != FIFO && alg != EDF && alg != CadenceEDF && alg != LeastSlack && alg != Weighted {
 		return Plan{}, fmt.Errorf("unknown algorithm %q", alg)
 	}
 	if canUseLanePlanner(s, alg) {
@@ -80,42 +81,63 @@ func orderedJobs(input []Job, alg Algorithm) []Job {
 		sort.SliceStable(out, func(i, j int) bool { return before(alg, out[i], out[j]) })
 		return out
 	}
-	remaining := map[string]Job{}
+	jobs := map[string]Job{}
+	indegree := map[string]int{}
+	children := map[string][]string{}
 	for _, j := range input {
-		remaining[j.ID] = j
+		jobs[j.ID] = j
+		indegree[j.ID] = len(j.Dependencies)
+		for _, dependency := range j.Dependencies {
+			children[dependency] = append(children[dependency], j.ID)
+		}
 	}
-	resolved := map[string]bool{}
+	ready := &jobHeap{algorithm: alg}
+	heap.Init(ready)
+	for _, job := range input {
+		if indegree[job.ID] == 0 {
+			heap.Push(ready, job)
+		}
+	}
 	out := make([]Job, 0, len(input))
-	for len(remaining) > 0 {
-		ready := make([]Job, 0)
-		for _, j := range remaining {
-			ok := true
-			for _, dep := range j.Dependencies {
-				if !resolved[dep] {
-					ok = false
-					break
-				}
-			}
-			if ok {
-				ready = append(ready, j)
-			}
-		}
-		sort.Slice(ready, func(i, j int) bool { return before(alg, ready[i], ready[j]) })
-		if len(ready) == 0 {
-			break
-		}
-		j := ready[0]
+	for ready.Len() > 0 {
+		j := heap.Pop(ready).(Job)
 		out = append(out, j)
-		resolved[j.ID] = true
-		delete(remaining, j.ID)
+		for _, child := range children[j.ID] {
+			indegree[child]--
+			if indegree[child] == 0 {
+				heap.Push(ready, jobs[child])
+			}
+		}
 	}
 	return out
+}
+
+type jobHeap struct {
+	algorithm Algorithm
+	jobs      []Job
+}
+
+func (h jobHeap) Len() int { return len(h.jobs) }
+func (h jobHeap) Less(i, j int) bool {
+	return before(h.algorithm, h.jobs[i], h.jobs[j])
+}
+func (h jobHeap) Swap(i, j int)   { h.jobs[i], h.jobs[j] = h.jobs[j], h.jobs[i] }
+func (h *jobHeap) Push(value any) { h.jobs = append(h.jobs, value.(Job)) }
+func (h *jobHeap) Pop() any {
+	last := len(h.jobs) - 1
+	job := h.jobs[last]
+	h.jobs = h.jobs[:last]
+	return job
 }
 func before(a Algorithm, x, y Job) bool {
 	switch a {
 	case FIFO:
 		return lessTimeID(x.Release, x.ID, y.Release, y.ID)
 	case EDF:
+		if !x.Deadline.Equal(y.Deadline) {
+			return x.Deadline.Before(y.Deadline)
+		}
+	case CadenceEDF:
 		if !x.Deadline.Equal(y.Deadline) {
 			return x.Deadline.Before(y.Deadline)
 		}
@@ -176,15 +198,41 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 	for _, dep := range j.Dependencies {
 		dd, ok := e.decisions[dep]
 		if !ok || !dd.Scheduled {
-			d.Reasons = append(d.Reasons, "dependency "+dep+" is not scheduled")
+			d.Status = "DEPENDENCY_BLOCKED"
+			d.Reasons = append(d.Reasons, "dependency "+dep+" is not scheduled; dependent feasibility is unresolved")
+			if ok && dd.Status == "INFEASIBLE" {
+				d.Reasons = append(d.Reasons, "dependency "+dep+" is proven infeasible by its earliest-release bound")
+			}
 			e.decisions[j.ID] = d
 			return
 		}
 		if dd.Finish.After(j.Release) {
 			j.Release = dd.Finish
+			d.Release = dd.Finish.UTC()
+			d.Reasons = append(d.Reasons, "dependency "+dep+" sets earliest legal start at "+dd.Finish.UTC().Format(time.RFC3339))
 		}
 	}
 	start := j.Release.UTC()
+	cadenceShifted := false
+	cadenceShiftReason := ""
+	if alg == CadenceEDF && j.MaxCompletionInterval > 0 && j.Occurrence > 0 {
+		// Place as late as possible before the policy boundary. This leaves a
+		// flexible window for resource conflicts, windows, and blackouts.
+		targetStart := j.Deadline.Add(-j.Duration).UTC()
+		if targetStart.After(start) {
+			if conflict, resource, _ := e.conflict(targetStart, targetStart.Add(j.Duration), j.Requirements); conflict {
+				cadenceShiftReason = "resource capacity reached: " + resource
+			} else if !withinWindow(targetStart, targetStart.Add(j.Duration), j.Windows) {
+				cadenceShiftReason = "target falls outside configured backup windows"
+			} else if overlapsBlackout(targetStart, targetStart.Add(j.Duration), j.Blackouts) {
+				cadenceShiftReason = "target overlaps a configured blackout"
+			}
+			if candidate, ok := e.latestCadenceStart(j, start, targetStart); ok {
+				start = candidate
+				cadenceShifted = !candidate.Equal(targetStart)
+			}
+		}
+	}
 	if alg == Cron || alg == StaggeredCron {
 		if !j.OriginalStart.IsZero() {
 			start = j.OriginalStart.UTC()
@@ -241,6 +289,15 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 			d.Slack = j.Deadline.Sub(d.Finish)
 			d.Status = "SCHEDULED"
 			d.Reasons = append(d.Reasons, "all configured resource capacities available for estimated interval")
+			if alg == CadenceEDF && j.MaxCompletionInterval > 0 && j.Occurrence > 0 {
+				if cadenceShifted {
+					d.Reasons = append(d.Reasons, "cadence target shifted earlier because "+cadenceShiftReason)
+				} else if d.Finish.Equal(j.Deadline) {
+					d.Reasons = append(d.Reasons, "cadence target: placed to complete at the policy interval deadline")
+				} else {
+					d.Reasons = append(d.Reasons, "cadence target unresolved: earliest feasible placement does not reach the policy interval deadline")
+				}
+			}
 			if !j.Deadline.After(e.scenario.GeneratedAt) {
 				d.Reasons = append(d.Reasons, "earliest safe catch-up recommendation; original missed deadline retained")
 			}
@@ -263,9 +320,12 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 	if j.Deadline.Before(e.scenario.GeneratedAt) {
 		d.Status = "OVERDUE_UNSCHEDULED"
 		d.Reasons = append(d.Reasons, "policy completion deadline passed before planning horizon")
-	} else if j.Release.Add(j.Duration).After(j.Deadline) && j.Deadline.After(e.scenario.GeneratedAt) {
+	} else if len(j.Dependencies) == 0 && j.Release.Add(j.Duration).After(j.Deadline) && j.Deadline.After(e.scenario.GeneratedAt) {
 		d.Status = "INFEASIBLE"
 		d.Reasons = append(d.Reasons, "proven: earliest possible start plus duration exceeds deadline")
+	} else if len(j.Dependencies) > 0 && j.Release.Add(j.Duration).After(j.Deadline) && j.Deadline.After(e.scenario.GeneratedAt) {
+		d.Status = "HEURISTIC_UNSCHEDULED"
+		d.Reasons = append(d.Reasons, "dependency-ready release plus duration exceeds deadline under current predecessor placement; global feasibility is unresolved")
 	}
 	if j.Duration > e.scenario.Horizon {
 		d.Status = "INFEASIBLE"
@@ -276,6 +336,56 @@ func (e *engine) place(j Job, index int, alg Algorithm) {
 	}
 	e.decisions[j.ID] = d
 }
+
+// latestCadenceStart returns the latest feasible start no later than the
+// requested cadence target. Resource calendar endpoints form the finite set of
+// points at which feasibility can change for a non-preemptive interval.
+func (e *engine) latestCadenceStart(j Job, earliest, target time.Time) (time.Time, bool) {
+	end := target.Add(j.Duration)
+	if withinWindow(target, end, j.Windows) && !overlapsBlackout(target, end, j.Blackouts) {
+		if conflict, _, _ := e.conflict(target, end, j.Requirements); !conflict {
+			return target, true
+		}
+	}
+	candidates := map[int64]time.Time{earliest.UnixNano(): earliest, target.UnixNano(): target}
+	add := func(t time.Time) {
+		if !t.Before(earliest) && !t.After(target) {
+			candidates[t.UnixNano()] = t
+		}
+	}
+	for _, requirement := range j.Requirements {
+		if cal := e.calendars[requirement.ResourceID]; cal != nil {
+			for _, allocation := range cal.overlapping(earliest, end, nil) {
+				add(allocation.start.Add(-j.Duration))
+				add(allocation.end)
+			}
+		}
+	}
+	for _, window := range j.Windows {
+		add(window.Start.UTC())
+		add(window.End.UTC().Add(-j.Duration))
+	}
+	for _, blackout := range j.Blackouts {
+		add(blackout.Start.UTC().Add(-j.Duration))
+		add(blackout.End.UTC())
+	}
+	ordered := make([]time.Time, 0, len(candidates))
+	for _, candidate := range candidates {
+		ordered = append(ordered, candidate)
+	}
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].After(ordered[j]) })
+	for _, candidate := range ordered {
+		finish := candidate.Add(j.Duration)
+		if !withinWindow(candidate, finish, j.Windows) || overlapsBlackout(candidate, finish, j.Blackouts) {
+			continue
+		}
+		if conflict, _, _ := e.conflict(candidate, finish, j.Requirements); !conflict {
+			return candidate, true
+		}
+	}
+	return time.Time{}, false
+}
+
 func appendUnique(a []string, v string) []string {
 	for _, x := range a {
 		if x == v {

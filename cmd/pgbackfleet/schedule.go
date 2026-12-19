@@ -40,7 +40,7 @@ func runSimulation(args []string, stdout, stderr *os.File) int {
 	seeds := fs.Int("seeds", 30, "number of deterministic workload seeds")
 	errors := fs.Int("error-percent", 25, "symmetric duration estimate error (0, 25, 50, or 100)")
 	shared := fs.Int("shared-slowdown-percent", 0, "chance of a correlated storage/network slowdown per shared group")
-	algorithm := fs.String("algorithm", "all", "all or one: cron|staggered-cron|fifo|edf|least-slack|weighted")
+	algorithm := fs.String("algorithm", "all", "all or one: cron|staggered-cron|fifo|edf|cadence-edf|least-slack|weighted")
 	format := fs.String("format", "json", "json or text")
 	jsonFlag := fs.Bool("json", false, "emit machine-readable JSON")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -58,7 +58,7 @@ func runSimulation(args []string, stdout, stderr *os.File) int {
 		fmt.Fprintln(stderr, e)
 		return 1
 	}
-	algs := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.LeastSlack, scheduler.Weighted}
+	algs := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.CadenceEDF, scheduler.LeastSlack, scheduler.Weighted}
 	if *algorithm != "all" {
 		algs = []scheduler.Algorithm{scheduler.Algorithm(*algorithm)}
 	}
@@ -173,7 +173,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	fs.SetOutput(stderr)
 	name := fs.String("scenario", "medium", "synthetic scenario name or scenario JSON file")
 	configPath := fs.String("config", "", "explicit configured fleet YAML; bypasses synthetic scenario construction")
-	algRaw := fs.String("algorithm", "edf", "cron|staggered-cron|fifo|edf|least-slack|weighted")
+	algRaw := fs.String("algorithm", "edf", "cron|staggered-cron|fifo|edf|cadence-edf|least-slack|weighted")
 	horizonRaw := fs.String("horizon", "24h", "24h, 7d, or 30d")
 	seed := fs.Int64("seed", 20261216, "deterministic synthetic seed")
 	format := fs.String("format", "text", "text, json, or csv")
@@ -335,12 +335,12 @@ func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorith
 	}
 	algorithms := []scheduler.Algorithm{scheduler.Algorithm(algorithm)}
 	if action == "compare" {
-		algorithms = []scheduler.Algorithm{scheduler.EDF, scheduler.FIFO, scheduler.LeastSlack}
+		algorithms = []scheduler.Algorithm{scheduler.EDF, scheduler.CadenceEDF, scheduler.FIFO, scheduler.LeastSlack}
 	}
 	results := []configuredRecommendation{}
 	for _, alg := range algorithms {
-		if alg != scheduler.EDF && alg != scheduler.FIFO && alg != scheduler.LeastSlack {
-			fmt.Fprintln(errOut, "configured scheduling supports edf, fifo, and least-slack")
+		if alg != scheduler.EDF && alg != scheduler.CadenceEDF && alg != scheduler.FIFO && alg != scheduler.LeastSlack {
+			fmt.Fprintln(errOut, "configured scheduling supports edf, cadence-edf, fifo, and least-slack")
 			return 1
 		}
 		plan, e := scheduler.ScheduleContext(context.Background(), scenario, alg)
@@ -437,7 +437,7 @@ func emitValidation(s scheduler.Scenario, p scheduler.Plan, format string, out *
 	return 2
 }
 func compareCommand(s scheduler.Scenario, format, path string, out, stderr *os.File) int {
-	algs := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.LeastSlack, scheduler.Weighted}
+	algs := []scheduler.Algorithm{scheduler.Cron, scheduler.StaggeredCron, scheduler.FIFO, scheduler.EDF, scheduler.CadenceEDF, scheduler.LeastSlack, scheduler.Weighted}
 	results := make([]comparison, 0, len(algs))
 	for _, a := range algs {
 		start := time.Now()

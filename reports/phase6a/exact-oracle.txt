@@ -1,0 +1,5 @@
+=== RUN   TestExactOracleFindsZeroViolationPlacementMissedByEDF
+    oracle_test.go:86: 30-minute exact oracle: minimum projected policy findings=0; EDF findings=1
+--- PASS: TestExactOracleFindsZeroViolationPlacementMissedByEDF (0.00s)
+PASS
+ok  	pgbackfleet/internal/scheduler	0.002s

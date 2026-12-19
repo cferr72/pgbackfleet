@@ -1,0 +1,6 @@
+=== RUN   TestCadenceEDFRepairsDocumented196Job49FindingShape
+    scheduler_test.go:236: alpha.2-shaped EDF baseline: jobs=196 scheduled=196 policy_interval_findings=49 total_uncovered=3430h0m0s maximum_age=94h0m0s deadline_violations=0 capacity_violations=0
+    scheduler_test.go:249: cadence-edf result: jobs=196 scheduled=196 policy_interval_findings=0 total_uncovered=0s maximum_age=24h0m0s deadline_violations=0 capacity_violations=0
+--- PASS: TestCadenceEDFRepairsDocumented196Job49FindingShape (0.01s)
+PASS
+ok  	pgbackfleet/internal/scheduler	0.012s

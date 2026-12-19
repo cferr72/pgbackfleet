@@ -1,0 +1,14 @@
+goos: linux
+goarch: amd64
+pkg: pgbackfleet/internal/scheduler
+cpu: 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+BenchmarkPhase6ASyntheticSchedulerScale/10_targets/edf-8         	       1	   1581404 ns/op	 1336616 B/op	    5929 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/10_targets/cadence_edf-8 	       1	   1291037 ns/op	 1336616 B/op	    5929 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/50_targets/edf-8         	       1	  38746330 ns/op	32676520 B/op	  152150 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/50_targets/cadence_edf-8 	       1	  37322810 ns/op	32665752 B/op	  152136 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/250_targets/edf-8        	       1	  21022998 ns/op	20844088 B/op	   47363 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/250_targets/cadence_edf-8         	       1	  20586968 ns/op	20844088 B/op	   47363 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/1000_targets/edf-8                	       1	 106872081 ns/op	90258488 B/op	  182114 allocs/op
+BenchmarkPhase6ASyntheticSchedulerScale/1000_targets/cadence_edf-8        	       1	  97167932 ns/op	90258504 B/op	  182115 allocs/op
+PASS
+ok  	pgbackfleet/internal/scheduler	0.366s
