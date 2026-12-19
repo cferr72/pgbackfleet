@@ -1,0 +1,8 @@
+Synthetic stress: 1000 clusters, 10000 jobs, 30 seeds starting at 20261216, runtime estimate error ±25%, shared slowdown chance 0%
+cron              median misses=  0.0 p90=  0.0 worst=0 median schedule=114.467398ms resource-violating seeds=30/30
+staggered-cron    median misses=  0.0 p90=  0.0 worst=0 median schedule=112.28355ms resource-violating seeds=30/30
+fifo              median misses=294.0 p90=305.0 worst=321 median schedule=131.424435ms resource-violating seeds=30/30
+edf               median misses=  0.0 p90=  0.0 worst=2 median schedule=131.671329ms resource-violating seeds=30/30
+cadence-edf       median misses=  0.0 p90=  0.0 worst=2 median schedule=129.700303ms resource-violating seeds=30/30
+least-slack       median misses=  0.0 p90=  0.0 worst=0 median schedule=142.900022ms resource-violating seeds=30/30
+weighted          median misses=  0.0 p90=  0.0 worst=0 median schedule=138.494646ms resource-violating seeds=30/30

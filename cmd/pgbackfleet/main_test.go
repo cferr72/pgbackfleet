@@ -289,7 +289,7 @@ func TestScheduleCompareIsAdvisoryAndMachineReadable(t *testing.T) {
 	if e := json.NewDecoder(out).Decode(&result); e != nil {
 		t.Fatal(e)
 	}
-	if result.Scenario != "small" || len(result.Results) != 6 {
+	if result.Scenario != "small" || len(result.Results) != 7 {
 		t.Fatalf("unexpected compare output: %+v", result)
 	}
 	for _, plan := range result.Results {

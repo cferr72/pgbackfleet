@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -113,6 +114,59 @@ func TestDependencyScheduledBeforeEarlierDeadlineDependent(t *testing.T) {
 	if !by["parent"].Scheduled || !by["child"].Scheduled || by["child"].Start.Before(by["parent"].Finish) {
 		t.Fatalf("dependency ordering: %+v", p.Decisions)
 	}
+	if !by["child"].Release.Equal(by["parent"].Finish) || !strings.Contains(strings.Join(by["child"].Reasons, ";"), "dependency parent sets earliest legal start") {
+		t.Fatalf("dependency release explanation missing: %+v", by["child"])
+	}
+}
+
+func TestDependentOnProvenInfeasibleJobRemainsExplicitlyUnresolved(t *testing.T) {
+	s := fixture()
+	s.Jobs[0].ID = "parent"
+	s.Jobs[0].Deadline = testBase.Add(30 * time.Minute)
+	s.Jobs[0].Duration = time.Hour
+	s.Jobs[1].ID = "child"
+	s.Jobs[1].Dependencies = []string{"parent"}
+	p, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Decision{}
+	for _, decision := range p.Decisions {
+		by[decision.JobID] = decision
+	}
+	if by["parent"].Status != "INFEASIBLE" {
+		t.Fatalf("parent should carry the proven release bound: %+v", by["parent"])
+	}
+	if by["child"].Status != "DEPENDENCY_BLOCKED" || !strings.Contains(strings.Join(by["child"].Reasons, ";"), "dependent feasibility is unresolved") {
+		t.Fatalf("dependent job should remain unresolved: %+v", by["child"])
+	}
+}
+
+func TestCadenceTargetDoesNotMislabelGreedyDependencyFailureAsInfeasible(t *testing.T) {
+	s := fixture()
+	s.Jobs[0].ID = "parent"
+	s.Jobs[0].ObligationID = "daily"
+	s.Jobs[0].Occurrence = 1
+	s.Jobs[0].PreviousCompletionAt = testBase
+	s.Jobs[0].MaxCompletionInterval = 6 * time.Hour
+	s.Jobs[0].Deadline = testBase.Add(6 * time.Hour)
+	s.Jobs[1].ID = "child"
+	s.Jobs[1].Dependencies = []string{"parent"}
+	s.Jobs[1].Deadline = testBase.Add(6*time.Hour + 30*time.Minute)
+	p, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Decision{}
+	for _, decision := range p.Decisions {
+		by[decision.JobID] = decision
+	}
+	if !by["parent"].Scheduled || by["child"].Scheduled {
+		t.Fatalf("scenario should expose the cadence heuristic's late parent placement: %+v", p.Decisions)
+	}
+	if by["child"].Status != "HEURISTIC_UNSCHEDULED" || !strings.Contains(strings.Join(by["child"].Reasons, ";"), "global feasibility is unresolved") {
+		t.Fatalf("child was incorrectly reported as proven infeasible: %+v", by["child"])
+	}
 }
 func TestDeterministicAndAllJobsAccounted(t *testing.T) {
 	s := fixture()
@@ -129,6 +183,128 @@ func TestDeterministicAndAllJobsAccounted(t *testing.T) {
 	}
 	if len(a.Decisions) != len(s.Jobs) {
 		t.Fatal("required jobs omitted")
+	}
+}
+
+func TestCadenceEDFSpreadsRecurringCompletionsAcrossPolicyIntervals(t *testing.T) {
+	s := fixture()
+	s.Horizon = 24 * time.Hour
+	s.Jobs = []Job{}
+	previous := testBase.Add(-time.Hour)
+	for occurrence := 1; occurrence <= 3; occurrence++ {
+		id := fmt.Sprintf("daily/%02d", occurrence)
+		j := Job{ID: id, ObligationID: "daily", Occurrence: occurrence, PreviousCompletionAt: previous,
+			MaxCompletionInterval: 8 * time.Hour, ClusterID: "c1", ExecutionHostID: "host", Stanza: "main",
+			RepositoryID: "repo", Type: Incremental, Required: true, Release: testBase,
+			Deadline: previous.Add(8 * time.Hour), Duration: time.Hour,
+			Requirements: []Requirement{{"fleet", 1}, {"repo", 1}, {"host", 1}}}
+		if occurrence > 1 {
+			j.PreviousCompletionAt = time.Time{}
+			j.Dependencies = []string{fmt.Sprintf("daily/%02d", occurrence-1)}
+		}
+		s.Jobs = append(s.Jobs, j)
+		previous = j.Deadline
+	}
+	baseline, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countCode(Validate(s, baseline), "projected_policy_interval"); got == 0 {
+		t.Fatal("earliest-fit EDF should reproduce the horizon coverage gap")
+	}
+	plan, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countCode(Validate(s, plan), "projected_policy_interval"); got != 0 {
+		t.Fatalf("cadence EDF has projected interval findings: %+v", plan.Validation)
+	}
+	for _, decision := range plan.Decisions {
+		if !decision.Finish.Equal(decision.Deadline) {
+			t.Fatalf("job %s did not meet its cadence target: %+v", decision.JobID, decision)
+		}
+	}
+}
+
+func TestCadenceEDFPlacesBeforeExternalReservationAndExplainsShift(t *testing.T) {
+	s := fixture()
+	s.Jobs = s.Jobs[:1]
+	s.Horizon = 4 * time.Hour
+	j := &s.Jobs[0]
+	j.ObligationID, j.Occurrence = "daily", 1
+	j.PreviousCompletionAt = testBase
+	j.MaxCompletionInterval = 4 * time.Hour
+	j.Release = testBase
+	j.Deadline = testBase.Add(4 * time.Hour)
+	j.Duration = time.Hour
+	s.Reservations = []Reservation{{ID: "maintenance", Start: testBase.Add(2 * time.Hour), End: testBase.Add(4 * time.Hour), Requirements: []Requirement{{"repo", 1}}}}
+	plan, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision := plan.Decisions[0]
+	if !decision.Scheduled || decision.Finish.After(s.Reservations[0].Start) {
+		t.Fatalf("cadence placement did not move before the reservation: %+v", decision)
+	}
+	if !strings.Contains(strings.Join(decision.Reasons, ";"), "resource capacity reached: repo") {
+		t.Fatalf("placement did not explain the limiting resource: %+v", decision.Reasons)
+	}
+	if got := Validate(s, plan); len(got) != 0 {
+		t.Fatalf("validator rejected shifted cadence placement: %+v", got)
+	}
+}
+
+func TestCadenceEDFRepairsDocumented196Job49FindingShape(t *testing.T) {
+	s := Scenario{Name: "phase6a-49-policy-obligations", GeneratedAt: testBase, Horizon: 96 * time.Hour,
+		Resources: []Resource{{ID: "fleet", Kind: "fleet", Capacity: 49}}}
+	// One execution host and repository per obligation isolate cadence effects.
+	for obligation := 0; obligation < 49; obligation++ {
+		host, repo := fmt.Sprintf("host-%02d", obligation), fmt.Sprintf("repo-%02d", obligation)
+		s.Resources = append(s.Resources, Resource{ID: host, Kind: "execution_host", Capacity: 1}, Resource{ID: repo, Kind: "repository", Capacity: 1})
+		previous := testBase.Add(-23 * time.Hour)
+		for occurrence := 1; occurrence <= 4; occurrence++ {
+			id := fmt.Sprintf("target-%02d/daily/%02d", obligation, occurrence)
+			j := Job{ID: id, ObligationID: fmt.Sprintf("target-%02d/daily", obligation), Occurrence: occurrence,
+				PreviousCompletionAt: previous, MaxCompletionInterval: 24 * time.Hour, ClusterID: fmt.Sprintf("cluster-%02d", obligation),
+				ExecutionHostID: host, Stanza: "main", RepositoryID: repo, Type: Incremental, Required: true,
+				Release: testBase, Deadline: previous.Add(24 * time.Hour), Duration: 30 * time.Minute,
+				Requirements: []Requirement{{"fleet", 1}, {host, 1}, {repo, 1}}}
+			if occurrence > 1 {
+				j.PreviousCompletionAt = time.Time{}
+				j.Dependencies = []string{fmt.Sprintf("target-%02d/daily/%02d", obligation, occurrence-1)}
+			}
+			s.Jobs = append(s.Jobs, j)
+			previous = j.Deadline
+		}
+	}
+	if len(s.Jobs) != 196 {
+		t.Fatalf("fixture has %d jobs, want 196", len(s.Jobs))
+	}
+	baseline, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baselineMetrics := Measure(s, baseline, nil)
+	baselineUncovered, baselineAge := phase6APolicyGaps(s, baseline)
+	t.Logf("alpha.2-shaped EDF baseline: jobs=%d scheduled=%d policy_interval_findings=%d total_uncovered=%s maximum_age=%s deadline_violations=%d capacity_violations=%d", len(s.Jobs), baselineMetrics.Scheduled, countCode(Validate(s, baseline), "projected_policy_interval"), baselineUncovered, baselineAge, baselineMetrics.DeadlineViolations, baselineMetrics.ResourceViolations)
+	if baselineMetrics.Scheduled != 196 || baselineMetrics.DeadlineViolations != 0 || baselineMetrics.ResourceViolations != 0 {
+		t.Fatalf("baseline aggregate differs from reported scenario: %+v", baselineMetrics)
+	}
+	if got := countCode(Validate(s, baseline), "projected_policy_interval"); got != 49 {
+		t.Fatalf("baseline produced %d cadence findings, want 49", got)
+	}
+	plan, err := Schedule(s, CadenceEDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metrics := Measure(s, plan, nil)
+	uncovered, maxAge := phase6APolicyGaps(s, plan)
+	t.Logf("cadence-edf result: jobs=%d scheduled=%d policy_interval_findings=%d total_uncovered=%s maximum_age=%s deadline_violations=%d capacity_violations=%d", len(s.Jobs), metrics.Scheduled, countCode(Validate(s, plan), "projected_policy_interval"), uncovered, maxAge, metrics.DeadlineViolations, metrics.ResourceViolations)
+	if metrics.Scheduled != 196 || metrics.DeadlineViolations != 0 || metrics.ResourceViolations != 0 {
+		t.Fatalf("cadence plan violates baseline hard metrics: %+v", metrics)
+	}
+	if got := countCode(Validate(s, plan), "projected_policy_interval"); got != 0 {
+		t.Fatalf("cadence plan has %d projected interval findings", got)
 	}
 }
 func TestPolicyUsesSuccessfulCompletionAndExplicitSubstitution(t *testing.T) {
@@ -256,6 +432,16 @@ func hasCode(v []Violation, c string) bool {
 		}
 	}
 	return false
+}
+
+func countCode(v []Violation, c string) int {
+	n := 0
+	for _, x := range v {
+		if x.Code == c {
+			n++
+		}
+	}
+	return n
 }
 func FuzzEstimateDuration(f *testing.F) {
 	f.Add(int64(60), int64(10))

@@ -27,6 +27,7 @@ const (
 	StaggeredCron Algorithm = "staggered-cron"
 	FIFO          Algorithm = "fifo"
 	EDF           Algorithm = "edf"
+	CadenceEDF    Algorithm = "cadence-edf"
 	LeastSlack    Algorithm = "least-slack"
 	Weighted      Algorithm = "weighted"
 )
