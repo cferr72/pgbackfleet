@@ -1,10 +1,12 @@
 # Phase 6B: robust policy scheduling results
 
 Status: experimental research; retain the existing `edf` default and alpha.2
-compatibility. This report evaluates the Phase 6B draft PR using synthetic
+compatibility. This report evaluates Phase 6A–6C work using synthetic
 workloads. Flexible-target is the recommended experimental opt-in compromise
-within the tested calibration scope. Nothing here certifies production policy
-compliance or backup recoverability.
+within the tested calibration scope. The product evaluation remains limited to
+50 configured targets on Linux amd64; larger counts below are synthetic
+scheduler experiments and do not extend the configured-target evaluation scope.
+Nothing here certifies production policy compliance or backup recoverability.
 
 ## Correctness remediation
 
@@ -134,7 +136,11 @@ resource conflicts, and schedule churn in
 
 On holdout P50, 80% had 62 findings, 1,269,570 uncovered seconds, 323,340s
 maximum age, 11 deadline misses, 21 unscheduled obligations, 2 static
-conflicts, and churn 164. At 70%, holdout P50 was 69 / 1,304,875s /
+conflicts, and churn 164. The 90% profile had 64 median findings, so 80% had
+two fewer median findings. Tail results differ: at P90, 80% had 101 findings
+versus 98 for 90%; worst case was 109 versus 110. Thus 80% led on the finding
+median, while 90% had the lower P90 and 80% retained a one-finding advantage
+at the worst observed seed. At 70%, holdout P50 was 69 / 1,304,875s /
 323,340s / 11 / 21 / 8 / 161. At 90%, it was 64 / 1,297,980s /
 323,340s / 11 / 21 / 2 / 165. At 95%, it was 68 / 1,307,640s /
 323,340s / 11 / 21 / 2 / 167. At 60%, it was 72 / 1,392,425s /
@@ -143,9 +149,10 @@ conflicts, and churn 164. At 70%, holdout P50 was 69 / 1,304,875s /
 seconds / maximum age / misses / unscheduled / resource conflicts / churn.
 
 The 80% setting was competitive across the holdout measures, including lowest
-P50 uncovered duration and conflicts, while 70% had slightly lower churn and
-90% slightly fewer findings. It therefore remains a reasonable general-purpose
-experimental default for this workload, not a universal optimum. The scheduler
+P50 uncovered duration and conflicts; 70% had slightly lower median churn.
+The differing median and tail finding counts above do not establish a universal
+winner. The 80% setting remains a reasonable experimental opt-in default for
+this workload, not a universal optimum. The scheduler
 keeps it internal rather than adding a user-facing fraction setting. Flexible
 target reduced uncovered duration in this study without necessarily reducing
 policy finding counts or maximum backup age. Calibration and holdout are
@@ -228,7 +235,11 @@ infeasibility. Detailed per-strategy finite-grid gaps are logged by
 There is no dominant strategy. Keep EDF as the compatibility default; offer
 flexible-target as the recommended experimental opt-in based on the separate
 calibration and holdout evidence, with no claim of universal optimality.
-For configured advisory plans, the opt-in CLI profile is
+Interactive runtime admission simulation is currently available only for EDF.
+The flexible-target admission results above come from a separate experimental
+benchmark and do not imply that the interactive TUI can run admission
+simulation for flexible-target or other policies. For configured advisory
+plans, the opt-in CLI profile is
 `pgbackfleet schedule --config <fleet.yaml> --algorithm flexible-target`
 with a history database and `--estimate-method adaptive` when enough recent
 samples exist. Set `--fallback` to an operator-reviewed duration for the
@@ -271,6 +282,15 @@ No continuous-time exact oracle, arbitrary dependency graph optimizer,
 production calibration, or restore/PITR verification is included. Unavoidable
 lower-bound infeasibility is reported separately from heuristic-unresolved
 work; the reports do not hide either class.
+
+The final PR comparison uses nominal acceptance source commit
+`372e8f04e9705892f1cde02e02caf9765d555c70` and approved final review baseline
+`6d788339a6d7a642e1b082500671976b2636ac54`. The only changes after the nominal
+source commit are this report and refreshed evidence artifacts; no scheduler,
+validator, or acceptance implementation changed, so the checkpointed
+1,000-target gate remains valid without a rerun. The successful checkpoint
+artifact identifies the source commit and all 30 strategy/seed hard-check
+results. The final review validation includes 19 Python/PTy tests.
 
 The declared minimum is Go 1.25.6 after Go 1.25.0–1.25.5 were affected by
 standard-library advisory GO-2026-4341 in `net/url`. Go 1.25.6 contains the
