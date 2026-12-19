@@ -73,6 +73,91 @@ func TestConcurrentLiveRefreshRetainsFailedTargetAndReportsProgress(t *testing.T
 	}
 }
 
+func TestLiveStreamingIngestPreservesRawInputAndReportsIngestFailure(t *testing.T) {
+	fixture, err := os.ReadFile("../../testdata/fixtures/default.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	fixturePath, ssh := filepath.Join(dir, "fixture.json"), filepath.Join(dir, "ssh")
+	if err = os.WriteFile(fixturePath, fixture, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(ssh, []byte("#!/bin/sh\ncat \""+fixturePath+"\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "h", Transport: "ssh", Address: "host.invalid", User: "collector"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "t", HostID: "h", ClusterID: "c", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "repo", Index: 1}}}}}
+	called := false
+	report, err := Build(c, Options{Live: true, SSHBinary: ssh, OnCollected: func(target config.Target, repo config.Repository, raw []byte, observed time.Time) error {
+		called = true
+		if target.ID != "t" || repo.ID != "repo" || len(raw) != len(fixture) || observed.IsZero() {
+			t.Errorf("streamed ingest input changed: target=%s repo=%s bytes=%d observed=%s", target.ID, repo.ID, len(raw), observed)
+		}
+		return os.ErrPermission
+	}}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called || len(report.Targets) != 1 || len(report.Targets[0].Observations) == 0 {
+		t.Fatalf("successful response evidence lost during streamed ingest: called=%v report=%+v", called, report)
+	}
+	if len(report.CollectionErrors) != 1 || report.CollectionErrors[0].Message != "history ingestion failed" || report.State != "UNKNOWN" {
+		t.Fatalf("ingestion failure was not reported as UNKNOWN: %+v", report)
+	}
+}
+
+func TestLiveMalformedMetadataRetainsPreviousEvidenceAsStale(t *testing.T) {
+	dir := t.TempDir()
+	ssh := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(ssh, []byte("#!/bin/sh\nprintf '{malformed'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "h", Transport: "ssh", Address: "host.invalid", User: "collector"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "t", HostID: "h", ClusterID: "c", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "repo", Index: 1}}}}}
+	previous := metadata.Observation{TargetID: "t", RepositoryID: "repo", ObservedAt: time.Now().Add(-time.Hour)}
+	report, err := Build(c, Options{Live: true, SSHBinary: ssh, PreviousObservations: map[string][]metadata.Observation{"t/repo": {previous}}}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.State != "UNKNOWN" || len(report.CollectionErrors) != 1 || len(report.Targets[0].Observations) != 1 || len(report.Targets[0].StaleRepositories) != 1 {
+		t.Fatalf("malformed response did not preserve stale UNKNOWN evidence: %+v", report)
+	}
+}
+
+func TestLiveCollectionCancellationReturnsWithinOneSecond(t *testing.T) {
+	dir := t.TempDir()
+	ssh := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(ssh, []byte("#!/bin/sh\nsleep 30\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	c := config.Config{Fleet: config.Fleet{ID: "f"}, Hosts: []config.Host{{ID: "h", Transport: "ssh", Address: "host.invalid", User: "collector"}}, Policies: map[string]config.Policy{"p": {}}, Targets: []config.Target{{ID: "t", HostID: "h", ClusterID: "c", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "p", Repositories: []config.Repository{{ID: "repo", Index: 1}}}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan struct {
+		report Report
+		err    error
+	}, 1)
+	go func() {
+		report, err := BuildContext(ctx, c, Options{Live: true, SSHBinary: ssh}, time.Now().UTC())
+		result <- struct {
+			report Report
+			err    error
+		}{report, err}
+	}()
+	time.Sleep(100 * time.Millisecond)
+	started := time.Now()
+	cancel()
+	select {
+	case completed := <-result:
+		if completed.err != nil || !completed.report.Cancelled {
+			t.Fatalf("cancelled collection result=%+v err=%v", completed.report, completed.err)
+		}
+		if elapsed := time.Since(started); elapsed >= time.Second {
+			t.Fatalf("cancellation response took %s", elapsed)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("collection did not respond to cancellation within one second")
+	}
+}
+
 func TestLiveDispatcherLetsIndependentHostsProgressPastOneBusyHost(t *testing.T) {
 	fixture, err := os.ReadFile("../../testdata/fixtures/default.json")
 	if err != nil {
