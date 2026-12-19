@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.0-alpha.2 — experimental public alpha
+
+This evaluation update adds the Phase 5U2 responsive terminal interface and corrects timeline rendering, consistent simulated outcome summaries, and resource peak visibility. The evaluation scope remains Linux amd64 and at most 50 configured targets.
+
+- Read-only collection and advisory scheduling only. No operational backup or restore execution.
+- No verified PITR guarantee. Metadata is not proof of WAL continuity, repository integrity, or recoverability.
+- Scheduler cadence placement remains unresolved. Projected policy interval findings can remain unresolved and must not be interpreted as policy compliance.
+- Larger transport and ingestion campaigns remain deferred. 250-cluster scheduler captures are synthetic.
+
+See [alpha evaluation scope](docs/alpha-release.md), [known limitations](docs/known-limitations.md), and [release build instructions](docs/release-build.md).
+
 ## v0.5.0-alpha.1 — experimental public alpha
 
 pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. This alpha is intended for evaluation only on Linux amd64, with a provisional ceiling of 50 explicitly configured targets. It is not production-certified.
