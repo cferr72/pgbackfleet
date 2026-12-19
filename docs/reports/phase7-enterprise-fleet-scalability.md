@@ -145,4 +145,4 @@ The only evidence-based sizing recommendation remains the published ceiling of 5
 
 A whole-directory Gitleaks scan also saw one ignored local lab key at `lab/state/id_ed25519`; that generated key is not tracked or included in this branch. A preliminary scan under the temporary Go 1.27.4 toolchain flagged a standard-library issue in that toolchain; the declared Go 1.25.6 scan produced no reachable findings.
 
-The provisional collection, RSS, navigation, cancellation, scheduler, and bounded-resource targets remain unchanged. The process-emulator timing values are not SSH collection acceptance results. No fleet-size PASS is inferred from tier 1. Hosted CI on the final PR head and final technical review remain open.
+The provisional collection, RSS, navigation, cancellation, scheduler, and bounded-resource targets remain unchanged. The process-emulator timing values are not SSH collection acceptance results. No fleet-size PASS is inferred from tier 1. Check the current status on draft PR #7 for hosted CI associated with its exact HEAD; final reviewer sign-off remains pending.
