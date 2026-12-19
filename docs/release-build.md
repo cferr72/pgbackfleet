@@ -1,6 +1,6 @@
 # Reproducible Linux amd64 release artifacts
 
-Release: `v0.5.0-alpha.1`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license.
+Release: `v0.5.0-alpha.2`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license.
 
 Use Go 1.27.5, Linux amd64, and the committed module checksums for the prepared build:
 

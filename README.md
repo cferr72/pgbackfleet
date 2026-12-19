@@ -13,7 +13,7 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 
 ## Installation
 
-Requires Go 1.25 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.1` release provides a Linux amd64 binary archive and source archive; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.25 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.2` release provides a Linux amd64 binary archive and source archive; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
@@ -51,9 +51,9 @@ Planning reports distinguish observed compliance, projected coverage assuming pr
 
 Phase 5U2 captures come from the real deterministic demo running in a PTY. The gallery covers all eight screens, the 50- and 250-cluster demos, adaptive 80×24 layout, target detail, and dark/light/monochrome themes. It includes asciinema v2 walkthroughs for screen navigation/theme/resize and a separate controlled mock refresh/cancellation flow. [Open the Phase 5U2 gallery](docs/screenshots/phase5u2/README.md).
 
-| Fleet · 50 clusters · 120×40 | Scheduler · 50 clusters | Diagnostics · Light |
-|---|---|---|
-| ![Fleet terminal capture](docs/screenshots/phase5u2/fleet-50-120x40-dark.png) | ![Scheduler terminal capture](docs/screenshots/phase5u2/scheduler-50-120x40-dark.png) | ![Diagnostics light theme capture](docs/screenshots/phase5u2/diagnostics-50-120x40-light.png) |
+| Fleet · 50 clusters · 120×40 | Scheduler · 50 clusters | Resources · 50 clusters | Diagnostics · Light |
+|---|---|---|---|
+| ![Fleet terminal capture](docs/screenshots/phase5u2/fleet-50-120x40-dark.png) | ![Scheduler terminal capture](docs/screenshots/phase5u2/scheduler-50-120x40-dark.png) | ![Resources terminal capture](docs/screenshots/phase5u2/resources-50-120x40-dark.png) | ![Diagnostics light theme capture](docs/screenshots/phase5u2/diagnostics-50-120x40-light.png) |
 
 ## Read-only collection
 
@@ -61,6 +61,6 @@ The only permitted pgBackRest operation is `pgbackrest info --output=json` with 
 
 ## Alpha status
 
-Release target: `v0.5.0-alpha.1`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Release target: `v0.5.0-alpha.2`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
 The provisional evaluation ceiling is 50 configured targets on Linux amd64; the 250/1,000-target transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. See [Alpha evaluation scope](docs/alpha-release.md) and the [Phase 5D closure report](docs/reports/phase5d-release-closure.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).

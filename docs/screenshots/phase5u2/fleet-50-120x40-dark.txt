@@ -1,4 +1,4 @@
- pgBackFleet  v0.5.0-alpha.1   SYNTHETIC DATA · READ ONLY                                                               
+ pgBackFleet  v0.5.0-alpha.2   SYNTHETIC DATA · READ ONLY                                                               
 Targets 50 · Clusters 50 · Repositories 3 · Instances 150    PASS 0  WARN 0  FAIL 7  ? 43  STALE 3                      
 FLEET   group host · sort host ↑   · focus fleet table                                                                  
  FLEET · GROUPED TARGET/REPOSITORY INSTANCES ────────────────────── │ ┌────────────────────────────────────────────────┐

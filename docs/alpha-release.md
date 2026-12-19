@@ -1,6 +1,6 @@
 # Alpha evaluation scope
 
-This document defines the provisional boundary for the first public alpha release `v0.5.0-alpha.1`. The repository owner has authorized publication under MIT, including merging PR #2, making the repository public, and publishing the release artifacts after the final validation gates pass.
+This document defines the provisional boundary for the alpha evaluation release `v0.5.0-alpha.2`. This document records the evaluation limits and does not authorize publishing this release.
 
 ## Evaluation envelope
 
