@@ -4,11 +4,27 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 )
+
+type cancelAfterChecks struct {
+	context.Context
+	checks int
+	limit  int
+}
+
+func (c *cancelAfterChecks) Err() error {
+	c.checks++
+	if c.checks > c.limit {
+		return context.Canceled
+	}
+	return nil
+}
 
 func TestScheduleContextHonorsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -16,6 +32,251 @@ func TestScheduleContextHonorsCancellation(t *testing.T) {
 	if _, err := ScheduleContext(ctx, fixture(), EDF); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled schedule returned %v", err)
 	}
+}
+
+func TestScheduleContextReturnsNoPartialPlanWhenCanceledDuringPlacement(t *testing.T) {
+	s := fixture()
+	ctx := &cancelAfterChecks{Context: context.Background(), limit: 3}
+	plan, err := ScheduleContext(ctx, s, EDF)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("placement cancellation returned %v", err)
+	}
+	if len(plan.Decisions) != 0 {
+		t.Fatalf("canceled scheduling returned a partial plan: %+v", plan)
+	}
+}
+
+func TestCalendarConflictSearchPropagatesCancellation(t *testing.T) {
+	ctx := &cancelAfterChecks{Context: context.Background(), limit: 3}
+	cal := &calendar{}
+	for i := 0; i < 1000; i++ {
+		start := testBase.Add(time.Duration(i) * time.Minute)
+		cal.insert(allocation{start: start, end: start.Add(30 * time.Minute), units: 1, id: fmt.Sprint(i)})
+	}
+	e := &engine{ctx: ctx, resources: map[string]Resource{"r": {ID: "r", Capacity: 2}}, calendars: map[string]*calendar{"r": cal}}
+	if _, _, _, err := e.conflict(testBase, testBase.Add(24*time.Hour), []Requirement{{ResourceID: "r", Units: 1}}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("calendar search returned %v", err)
+	}
+}
+
+func TestCalendarCancellationResponsivenessAcrossLargeSearch(t *testing.T) {
+	cal := &calendar{}
+	for i := 0; i < 25000; i++ {
+		start := testBase.Add(time.Duration(i) * time.Minute)
+		cal.insert(allocation{start: start, end: start.Add(30 * time.Second), units: 1, id: fmt.Sprint(i)})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Millisecond)
+	defer cancel()
+	e := &engine{ctx: ctx, resources: map[string]Resource{"r": {ID: "r", Capacity: 2}}, calendars: map[string]*calendar{"r": cal}}
+	started := time.Now()
+	_, _, _, err := e.conflict(testBase, testBase.Add(25_000*time.Minute), []Requirement{{ResourceID: "r", Units: 1}})
+	elapsed := time.Since(started)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("large calendar search returned %v after %s", err, elapsed)
+	}
+	t.Logf("large calendar search cancellation latency=%s", elapsed)
+	if elapsed > 250*time.Millisecond {
+		t.Fatalf("calendar search cancellation latency exceeded 250ms: %s", elapsed)
+	}
+}
+
+func TestLocalRepairReturnsNoPartialPlanWhenCanceledDuringSetup(t *testing.T) {
+	s := fixture()
+	plan, err := Schedule(s, EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &cancelAfterChecks{Context: context.Background(), limit: 2}
+	got, err := repairPolicySchedule(ctx, s, plan)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("local repair cancellation returned %v", err)
+	}
+	if len(got.Decisions) != 0 {
+		t.Fatalf("canceled local repair returned a partial plan: %+v", got)
+	}
+}
+
+func TestShortJobSearchesLongPlanningHorizonWithoutTimeStepScanning(t *testing.T) {
+	s := fixture()
+	s.Horizon = 90 * 24 * time.Hour
+	s.Jobs = s.Jobs[:1]
+	s.Jobs[0].Duration = time.Second
+	s.Jobs[0].ReservedDuration = time.Second
+	s.Jobs[0].Deadline = s.GeneratedAt.Add(s.Horizon)
+	s.Jobs[0].MaxCompletionInterval = 0
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	plan, err := ScheduleContext(ctx, s, EDF)
+	if err != nil {
+		t.Fatalf("short job search over long horizon: %v", err)
+	}
+	if !plan.Decisions[0].Scheduled {
+		t.Fatalf("short job was not scheduled: %+v", plan.Decisions[0])
+	}
+}
+
+func TestOverdueCatchUpAtPlanningInstantUsesConsistentStatus(t *testing.T) {
+	s := fixture()
+	s.Horizon = 4 * time.Hour
+	s.Jobs = s.Jobs[:1]
+	s.Jobs[0].CatchUp = true
+	s.Jobs[0].Deadline = testBase
+	s.Jobs[0].Release = testBase
+	for _, algorithm := range []Algorithm{Cron, EDF, CadenceEDF, FlexibleTarget, LocalRepair} {
+		plan, err := Schedule(s, algorithm)
+		if err != nil {
+			t.Fatalf("%s: %v", algorithm, err)
+		}
+		decision := plan.Decisions[0]
+		if !decision.Scheduled || decision.Status != "OVERDUE" || !strings.Contains(strings.Join(decision.Reasons, ";"), "safe catch-up placement") {
+			t.Fatalf("%s mishandled a deadline equal to planning time: %+v", algorithm, decision)
+		}
+	}
+}
+
+func TestSafetyMarginDoesNotProveMathematicalInfeasibility(t *testing.T) {
+	s := fixture()
+	s.Jobs = s.Jobs[:1]
+	s.Jobs[0].Deadline = testBase.Add(90 * time.Minute)
+	s.Jobs[0].Duration = time.Hour
+	s.Jobs[0].ReservedDuration = 2 * time.Hour
+	plan, err := Schedule(s, FlexibleTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision := plan.Decisions[0]
+	if decision.Status == "INFEASIBLE" || !strings.Contains(strings.Join(decision.Reasons, ";"), "mathematical infeasibility is unproven") {
+		t.Fatalf("discretionary reserve was reported as mathematical infeasibility: %+v", decision)
+	}
+}
+
+func TestFlexibleTargetExplainsPolicyAndCompletionTimesSeparately(t *testing.T) {
+	s := fixture()
+	s.Jobs = s.Jobs[:1]
+	job := &s.Jobs[0]
+	job.PreviousCompletionAt = testBase
+	job.MaxCompletionInterval = 24 * time.Hour
+	job.Deadline = testBase.Add(24 * time.Hour)
+	job.Duration = time.Hour
+	job.ReservedDuration = 2 * time.Hour
+	plan, err := Schedule(s, FlexibleTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decision := plan.Decisions[0]
+	reasons := strings.Join(decision.Reasons, "; ")
+	for _, phrase := range []string{"flexible target completion time (80%", "estimated completion time (expected duration)", "reserved completion time (resource release)", "policy deadline:"} {
+		if !strings.Contains(reasons, phrase) {
+			t.Fatalf("missing distinct explanation %q: %+v", phrase, decision.Reasons)
+		}
+	}
+	if decision.Finish.Sub(decision.Start) != 2*time.Hour {
+		t.Fatalf("reserved finish used expected duration instead of reservation: %+v", decision)
+	}
+}
+
+func TestRepeatedPlansAreDeterministicAcrossStrategies(t *testing.T) {
+	s := fixture()
+	for _, algorithm := range []Algorithm{Cron, StaggeredCron, FIFO, EDF, CadenceEDF, BufferedCadenceEDF, DependencyBackward, FlexibleTarget, LocalRepair, LeastSlack, Weighted} {
+		first, err := Schedule(s, algorithm)
+		if err != nil {
+			t.Fatalf("%s first plan: %v", algorithm, err)
+		}
+		second, err := Schedule(s, algorithm)
+		if err != nil {
+			t.Fatalf("%s second plan: %v", algorithm, err)
+		}
+		if !reflect.DeepEqual(first, second) {
+			t.Fatalf("%s produced different repeated plans", algorithm)
+		}
+	}
+}
+
+func TestConflictHeapSweepMatchesSortedEventReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(20261219))
+	e := &engine{ctx: context.Background(), resources: map[string]Resource{}, calendars: map[string]*calendar{}}
+	for resource := 0; resource < 3; resource++ {
+		id := fmt.Sprintf("r%d", resource)
+		e.resources[id] = Resource{ID: id, Capacity: 1 + rng.Intn(4)}
+		cal := &calendar{}
+		for i := 0; i < 250; i++ {
+			start := testBase.Add(time.Duration(rng.Intn(480)-120) * time.Minute)
+			finish := start.Add(time.Duration(1+rng.Intn(120)) * time.Minute)
+			cal.insert(allocation{start: start, end: finish, units: 1 + rng.Intn(2), id: fmt.Sprintf("%s-%03d", id, i)})
+		}
+		e.calendars[id] = cal
+	}
+	for iteration := 0; iteration < 1000; iteration++ {
+		start := testBase.Add(time.Duration(rng.Intn(360)) * time.Minute)
+		finish := start.Add(time.Duration(1+rng.Intn(180)) * time.Minute)
+		requirements := []Requirement{{ResourceID: fmt.Sprintf("r%d", rng.Intn(3)), Units: 1 + rng.Intn(2)}}
+		if iteration%3 == 0 {
+			requirements = append(requirements, Requirement{ResourceID: fmt.Sprintf("r%d", rng.Intn(3)), Units: 1})
+		}
+		gotConflict, gotResource, gotNext, err := e.conflict(start, finish, requirements)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantConflict, wantResource, wantNext := sortedEventConflict(e, start, finish, requirements)
+		if gotConflict != wantConflict || gotResource != wantResource || !gotNext.Equal(wantNext) {
+			t.Fatalf("iteration=%d optimized=(%v,%q,%s) reference=(%v,%q,%s)", iteration, gotConflict, gotResource, gotNext, wantConflict, wantResource, wantNext)
+		}
+	}
+}
+
+func sortedEventConflict(e *engine, start, finish time.Time, requirements []Requirement) (bool, string, time.Time) {
+	next := time.Time{}
+	name := ""
+	type event struct {
+		at    time.Time
+		delta int
+	}
+	for _, requirement := range requirements {
+		events := []event{}
+		for _, allocation := range e.calendars[requirement.ResourceID].overlapping(start, finish, nil) {
+			if allocation.start.Before(finish) && start.Before(allocation.end) {
+				events = append(events, event{maxTime(start, allocation.start), allocation.units}, event{minTime(finish, allocation.end), -allocation.units})
+			}
+		}
+		sort.Slice(events, func(i, j int) bool {
+			if events[i].at.Equal(events[j].at) {
+				return events[i].delta < events[j].delta
+			}
+			return events[i].at.Before(events[j].at)
+		})
+		used, conflicted := requirement.Units, false
+		var freeAt time.Time
+		for i := 0; i < len(events); {
+			instant, delta := events[i].at, 0
+			for i < len(events) && events[i].at.Equal(instant) {
+				delta += events[i].delta
+				i++
+			}
+			used += delta
+			if used > e.resources[requirement.ResourceID].Capacity {
+				conflicted = true
+			} else if conflicted {
+				freeAt = instant
+				break
+			}
+		}
+		if conflicted {
+			if name == "" || requirement.ResourceID < name {
+				name = requirement.ResourceID
+			}
+			if freeAt.IsZero() || !freeAt.Before(finish) {
+				for _, allocation := range e.calendars[requirement.ResourceID].overlapping(start, finish, nil) {
+					if allocation.end.After(start) && (freeAt.IsZero() || allocation.end.Before(freeAt)) {
+						freeAt = allocation.end
+					}
+				}
+			}
+			if !freeAt.IsZero() && (next.IsZero() || freeAt.Before(next)) {
+				next = freeAt
+			}
+		}
+	}
+	return name != "", name, next
 }
 
 var testBase = time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)

@@ -197,5 +197,17 @@ func Validate(s Scenario, p Plan) []Violation {
 			}
 		}
 	}
+	sort.Slice(v, func(i, j int) bool {
+		if v[i].Code != v[j].Code {
+			return v[i].Code < v[j].Code
+		}
+		if v[i].JobID != v[j].JobID {
+			return v[i].JobID < v[j].JobID
+		}
+		if v[i].ResourceID != v[j].ResourceID {
+			return v[i].ResourceID < v[j].ResourceID
+		}
+		return v[i].Message < v[j].Message
+	})
 	return v
 }

@@ -596,7 +596,7 @@ func renderDecision(w *os.File, d scheduler.Decision) {
 		fmt.Fprintf(w, "Reserved resource duration: %s (safety margin %s; historical confidence %.2f)\n", d.ReservedDuration, d.CompletionSafetyMargin, d.HistoricalConfidence)
 	}
 	if d.Scheduled {
-		fmt.Fprintf(w, "Recommended: %s\nEstimated finish: %s\nEstimated slack: %s\n", d.Start.UTC().Format(time.RFC3339), d.Finish.UTC().Format(time.RFC3339), d.Slack)
+		fmt.Fprintf(w, "Recommended start: %s\nExpected completion: %s\nReserved completion: %s\nEstimated slack: %s\n", d.Start.UTC().Format(time.RFC3339), d.Start.Add(d.EstimatedDuration).UTC().Format(time.RFC3339), d.Finish.UTC().Format(time.RFC3339), d.Slack)
 	}
 	fmt.Fprintln(w, "Reasons:")
 	for _, r := range d.Reasons {

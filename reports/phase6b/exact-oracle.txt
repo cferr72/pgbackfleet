@@ -10,16 +10,17 @@
     --- PASS: TestExactOracleCrossChecksBottleneckWindowsAndReservations/window_blackout (0.00s)
     --- PASS: TestExactOracleCrossChecksBottleneckWindowsAndReservations/external_reservation (0.00s)
 === RUN   TestExactOracleFindsGlobalSolutionMissedByGreedyLatestPlacement
+    oracle_test.go:279: finite-grid latest-placement trap: cadence-edf scheduled=1/2 missing_required=1; exhaustive optimum findings=0
 --- PASS: TestExactOracleFindsGlobalSolutionMissedByGreedyLatestPlacement (0.00s)
 === RUN   TestExactOracleRetainsImpossibleCatchUpFinding
 --- PASS: TestExactOracleRetainsImpossibleCatchUpFinding (0.00s)
 === RUN   TestPolicyHeuristicOptimalityGapsOnFiniteGrid
-    oracle_test.go:331: finite-grid heuristic gap strategy=edf findings=1 optimum=0 gap=1
-    oracle_test.go:331: finite-grid heuristic gap strategy=cadence-edf findings=0 optimum=0 gap=0
-    oracle_test.go:331: finite-grid heuristic gap strategy=buffered-cadence-edf findings=0 optimum=0 gap=0
-    oracle_test.go:331: finite-grid heuristic gap strategy=dependency-backward findings=0 optimum=0 gap=0
-    oracle_test.go:331: finite-grid heuristic gap strategy=flexible-target findings=0 optimum=0 gap=0
-    oracle_test.go:331: finite-grid heuristic gap strategy=local-repair findings=0 optimum=0 gap=0
+    oracle_test.go:334: finite-grid heuristic gap strategy=edf findings=1 optimum=0 gap=1
+    oracle_test.go:334: finite-grid heuristic gap strategy=cadence-edf findings=0 optimum=0 gap=0
+    oracle_test.go:334: finite-grid heuristic gap strategy=buffered-cadence-edf findings=0 optimum=0 gap=0
+    oracle_test.go:334: finite-grid heuristic gap strategy=dependency-backward findings=0 optimum=0 gap=0
+    oracle_test.go:334: finite-grid heuristic gap strategy=flexible-target findings=0 optimum=0 gap=0
+    oracle_test.go:334: finite-grid heuristic gap strategy=local-repair findings=0 optimum=0 gap=0
 --- PASS: TestPolicyHeuristicOptimalityGapsOnFiniteGrid (0.00s)
 PASS
-ok  	pgbackfleet/internal/scheduler	0.008s
+ok  	pgbackfleet/internal/scheduler	0.005s

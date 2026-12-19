@@ -187,6 +187,29 @@ func TestIndependentValidatorDetectsPrematureRelease(t *testing.T) {
 		t.Fatalf("premature release not reported: %+v", v)
 	}
 }
+
+func TestRuntimeAdmissionConfirmsCompletionAfterPlanningHorizon(t *testing.T) {
+	s := dispatchFixture()
+	s.Horizon = 2 * time.Hour
+	s.Jobs = s.Jobs[:1]
+	s.Jobs[0].Release = s.GeneratedAt
+	s.Jobs[0].Deadline = s.GeneratedAt.Add(time.Hour)
+	s.Jobs[0].Duration = time.Hour
+	p, err := scheduler.Schedule(s, scheduler.EDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Dispatch(s, p, Options{Actual: map[string]time.Duration{s.Jobs[0].ID: 3 * time.Hour}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Executions) != 1 || !r.Executions[0].Finish.Equal(s.GeneratedAt.Add(3*time.Hour)) {
+		t.Fatalf("runtime simulation truncated a running job at the planning horizon: %+v", r.Executions)
+	}
+	if len(r.Validation) != 1 || r.Validation[0].Code != "deadline_violation" {
+		t.Fatalf("expected only the realized late-completion finding after confirmed termination: %+v", r.Validation)
+	}
+}
 func TestDeterministicRuntimeSimulation(t *testing.T) {
 	s := dispatchFixture()
 	p, _ := scheduler.Schedule(s, scheduler.EDF)

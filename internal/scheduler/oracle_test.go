@@ -274,7 +274,10 @@ func TestExactOracleFindsGlobalSolutionMissedByGreedyLatestPlacement(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if countCode(Validate(s, greedy), "missing_required_job") == 0 {
+	findings := Validate(s, greedy)
+	missed := countCode(findings, "missing_required_job")
+	t.Logf("finite-grid latest-placement trap: cadence-edf scheduled=%d/%d missing_required=%d; exhaustive optimum findings=%d", scheduledCount(greedy), len(s.Jobs), missed, optimal)
+	if missed == 0 {
 		t.Fatalf("greedy latest placement unexpectedly scheduled the windowed job: %+v", greedy.Decisions)
 	}
 }

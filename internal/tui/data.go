@@ -45,6 +45,9 @@ type Dataset struct {
 }
 type StrategyResult struct {
 	Name            string
+	Algorithm       scheduler.Algorithm
+	Experimental    bool
+	Description     string
 	Plan            scheduler.Plan
 	Metrics         scheduler.Metrics
 	Simulation      simulation.Result
@@ -537,12 +540,25 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		return snap, err
 	}
 	snap.Scenario = s
-	snap.Results = make([]StrategyResult, 0, 4)
+	snap.Results = make([]StrategyResult, 0, 11)
 	algs := []struct {
-		name string
-		alg  scheduler.Algorithm
-	}{{"Overlapping cron", scheduler.Cron}, {"Staggered cron", scheduler.StaggeredCron}, {"Resource-aware EDF", scheduler.EDF}, {"EDF + simulated runtime admission", scheduler.EDF}}
-	for i, x := range algs {
+		name, description string
+		alg               scheduler.Algorithm
+		experimental      bool
+	}{
+		{"Overlapping cron", "Preserve each configured static cron start.", scheduler.Cron, false},
+		{"Staggered cron", "Apply deterministic offsets to configured cron starts.", scheduler.StaggeredCron, false},
+		{"FIFO", "Schedule by release time and job identity.", scheduler.FIFO, false},
+		{"EDF · default", "Earliest deadline first; retained compatibility default.", scheduler.EDF, false},
+		{"Cadence EDF · experimental", "Place recurring jobs toward their policy completion deadline.", scheduler.CadenceEDF, true},
+		{"Buffered cadence EDF · experimental", "Reserve an explicit safety margin while targeting policy deadlines.", scheduler.BufferedCadenceEDF, true},
+		{"Dependency backward · experimental", "Place jobs backward while preserving dependency completion order.", scheduler.DependencyBackward, true},
+		{"Flexible target · experimental · recommended opt-in", "Target completion at 80% of the policy interval as an experimental coverage and deadline-risk compromise.", scheduler.FlexibleTarget, true},
+		{"Local repair · experimental", "Start with EDF and deterministically move feasible recurring jobs later.", scheduler.LocalRepair, true},
+		{"Least slack", "Schedule the job with the least remaining deadline slack first.", scheduler.LeastSlack, false},
+		{"Weighted priority", "Order by configured priority and then deadline slack.", scheduler.Weighted, false},
+	}
+	for _, x := range algs {
 		if err := ctx.Err(); err != nil {
 			return snap, err
 		}
@@ -550,29 +566,21 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		var p scheduler.Plan
 		var validation []scheduler.Violation
 		var m scheduler.Metrics
-		if i == 3 && len(snap.Results) == 3 {
-			// The last strategy intentionally simulates the same EDF schedule.
-			// Reuse its immutable plan and independent validation result.
-			p = snap.Results[2].Plan
-			validation = snap.Results[2].Validation
-			m = snap.Results[2].Metrics
-		} else {
-			var err error
-			p, err = scheduler.ScheduleContext(ctx, s, x.alg)
-			if err != nil {
-				return snap, err
-			}
-			validation = scheduler.Validate(s, p)
-			m = scheduler.Measure(s, p, nil)
-			applyPolicyIntervalFindings(&m, validation)
-			m.PlanningLatency = time.Since(start)
+		var err error
+		p, err = scheduler.ScheduleContext(ctx, s, x.alg)
+		if err != nil {
+			return snap, err
 		}
-		r := StrategyResult{Name: x.name, Plan: p, Metrics: m, Validation: validation, Jobs: s.Jobs}
-		if i == 3 {
+		validation = scheduler.Validate(s, p)
+		m = scheduler.Measure(s, p, nil)
+		applyPolicyIntervalFindings(&m, validation)
+		m.PlanningLatency = time.Since(start)
+		r := StrategyResult{Name: x.name, Algorithm: x.alg, Experimental: x.experimental, Description: x.description, Plan: p, Metrics: m, Validation: validation, Jobs: s.Jobs}
+		if x.alg == scheduler.EDF {
 			actual := map[string]time.Duration{}
 			for k, j := range s.Jobs {
 				actual[j.ID] = j.Duration
-				if d.Synthetic && (k%19) == 0 {
+				if d.Synthetic && k%19 == 0 {
 					actual[j.ID] = j.Duration * 3 / 2
 				}
 			}

@@ -21,4 +21,4 @@ HOST       CLUSTER        REPOSITORY  FULL     DIFF     CHAIN      STATE    FRES
 [F1 Fleet]  F2 Backups  F3 Sched  F4 Res
 F5 Hist  F6 Policy  F7 PITR  F8 Diag
 ↑↓ select Enter details / search s sort g group q Quit
-READ ONLY · capacity values are configured scheduling tokens, not measured utilization
+READ ONLY · runtime admission is simulated only; no backup or restore orchestration runs

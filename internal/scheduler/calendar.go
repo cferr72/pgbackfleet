@@ -1,6 +1,9 @@
 package scheduler
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // calendar is a deterministic treap keyed by interval start and job identity.
 // maxEnd prunes intervals that cannot overlap a candidate window.
@@ -109,6 +112,31 @@ func calendarPriority(v allocation) uint64 {
 }
 func (c *calendar) overlapping(start, end time.Time, dst []allocation) []allocation {
 	return overlapsCalendar(c.root, start, end, dst)
+}
+func (c *calendar) overlappingContext(ctx context.Context, start, end time.Time, dst []allocation) ([]allocation, error) {
+	return overlapsCalendarContext(ctx, c.root, start, end, dst)
+}
+func overlapsCalendarContext(ctx context.Context, n *calendarNode, start, end time.Time, dst []allocation) ([]allocation, error) {
+	if n == nil {
+		return dst, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return dst, err
+	}
+	var err error
+	if n.left != nil && n.left.maxEnd.After(start) {
+		dst, err = overlapsCalendarContext(ctx, n.left, start, end, dst)
+		if err != nil {
+			return dst, err
+		}
+	}
+	if n.value.start.Before(end) && n.value.end.After(start) {
+		dst = append(dst, n.value)
+	}
+	if n.value.start.Before(end) && n.right != nil && n.right.maxEnd.After(start) {
+		dst, err = overlapsCalendarContext(ctx, n.right, start, end, dst)
+	}
+	return dst, err
 }
 func overlapsCalendar(n *calendarNode, start, end time.Time, dst []allocation) []allocation {
 	if n == nil {

@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"fmt"
 	"math/rand"
 	"os"
@@ -67,7 +68,8 @@ func phase6BPolicyScenario(targets int, seed int64) Scenario {
 			id := fmt.Sprintf("target-%04d/full/%02d", target, occurrence)
 			job := Job{ID: id, ObligationID: fmt.Sprintf("target-%04d/full", target), Occurrence: occurrence, PreviousCompletionAt: previous,
 				MaxCompletionInterval: interval, ClusterID: fmt.Sprintf("cluster-%04d", target), ExecutionHostID: host, Stanza: "main", RepositoryID: repo,
-				Type: Full, Required: true, Priority: 50 + rng.Intn(51), Release: base, Deadline: deadline,
+				Type: Full, QualifyingBackupType: string(Full), EstimateBackupType: Full, PotentialEffectiveType: Full,
+				Required: true, Priority: 50 + rng.Intn(51), Release: base, Deadline: deadline,
 				Duration:     time.Duration(15+rng.Intn(61)) * time.Minute,
 				Requirements: []Requirement{{ResourceID: "fleet", Units: 1}, {ResourceID: host, Units: 1}, {ResourceID: repo, Units: 1}}}
 			if occurrence > 1 {
@@ -97,6 +99,161 @@ func phase6BPolicyScenario(targets int, seed int64) Scenario {
 		}
 	}
 	return s
+}
+
+// TestPhase6BNominalAcceptance is a separately selectable, assertion-enabled
+// cohort. Its checks intentionally reimplement the hard constraints rather
+// than relying on scheduler.Validate, so the missing scale gate can be run
+// without repeating uncertainty, margin, or smaller-target campaigns.
+func TestPhase6BNominalAcceptance(t *testing.T) {
+	if os.Getenv("PG_BACKFLEET_PHASE6B_NOMINAL_ACCEPTANCE") != "1" {
+		t.Skip("set PG_BACKFLEET_PHASE6B_NOMINAL_ACCEPTANCE=1 to run the independent nominal acceptance cohort")
+	}
+	targets := 1000
+	if raw := os.Getenv("PG_BACKFLEET_PHASE6B_TARGETS"); raw != "" {
+		if _, err := fmt.Sscanf(raw, "%d", &targets); err != nil || targets <= 0 {
+			t.Fatalf("invalid target count %q", raw)
+		}
+	}
+	seeds := []int64{20261220, 20261226, 20261232, 20261238, 20261244}
+	if raw := os.Getenv("PG_BACKFLEET_PHASE6B_SEED"); raw != "" {
+		var requested int64
+		if _, err := fmt.Sscanf(raw, "%d", &requested); err != nil {
+			t.Fatalf("invalid seed %q", raw)
+		}
+		seeds = []int64{requested}
+	}
+	for _, seed := range seeds {
+		scenario := phase6BPolicyScenario(targets, seed)
+		for _, algorithm := range phase6BAlgorithms {
+			plan, err := Schedule(scenario, algorithm)
+			if err != nil {
+				t.Fatalf("targets=%d seed=%d strategy=%s: %v", targets, seed, algorithm, err)
+			}
+			if violations := independentNominalHardChecks(scenario, plan); len(violations) != 0 {
+				t.Fatalf("independent hard-constraint violations targets=%d seed=%d strategy=%s: %v", targets, seed, algorithm, violations)
+			}
+			t.Logf("nominal_acceptance targets=%d seed=%d strategy=%s jobs=%d scheduled=%d independent_hard_violations=0", targets, seed, algorithm, len(scenario.Jobs), scheduledCount(plan))
+		}
+	}
+}
+
+func scheduledCount(plan Plan) int {
+	count := 0
+	for _, decision := range plan.Decisions {
+		if decision.Scheduled {
+			count++
+		}
+	}
+	return count
+}
+
+func independentNominalHardChecks(s Scenario, plan Plan) []string {
+	var failures []string
+	resources := map[string]Resource{}
+	for _, resource := range s.Resources {
+		resources[resource.ID] = resource
+	}
+	jobs := map[string]Job{}
+	decisions := map[string]Decision{}
+	for _, job := range s.Jobs {
+		jobs[job.ID] = job
+	}
+	for _, decision := range plan.Decisions {
+		decisions[decision.JobID] = decision
+	}
+	for id, decision := range decisions {
+		job, ok := jobs[id]
+		if !ok || !decision.Scheduled {
+			continue
+		}
+		if decision.Start.Before(job.Release) {
+			failures = append(failures, id+":release")
+		}
+		if decision.Start.Before(s.GeneratedAt) || decision.Finish.After(s.GeneratedAt.Add(s.Horizon)) {
+			failures = append(failures, id+":horizon")
+		}
+		if job.RepositoryID == "" || !hasRepositoryRequirement(job, resources) {
+			failures = append(failures, id+":repository-eligibility")
+		}
+		if job.PotentialEffectiveType != job.Type || job.EstimateBackupType != job.PotentialEffectiveType || job.QualifyingBackupType != string(job.Type) {
+			failures = append(failures, id+":effective-backup-type")
+		}
+		if len(job.Windows) > 0 {
+			inWindow := false
+			for _, window := range job.Windows {
+				if !decision.Start.Before(window.Start) && !decision.Finish.After(window.End) {
+					inWindow = true
+					break
+				}
+			}
+			if !inWindow {
+				failures = append(failures, id+":backup-window")
+			}
+		}
+		for _, blackout := range job.Blackouts {
+			if decision.Start.Before(blackout.End) && blackout.Start.Before(decision.Finish) {
+				failures = append(failures, id+":blackout")
+				break
+			}
+		}
+		for _, dependency := range job.Dependencies {
+			parent, exists := decisions[dependency]
+			if !exists || !parent.Scheduled || decision.Start.Before(parent.Finish) {
+				failures = append(failures, id+":dependency-order")
+			}
+		}
+	}
+	for resourceID, resource := range resources {
+		type event struct {
+			at    time.Time
+			units int
+		}
+		events := []event{}
+		for id, decision := range decisions {
+			job, ok := jobs[id]
+			if !ok || !decision.Scheduled {
+				continue
+			}
+			for _, requirement := range job.Requirements {
+				if requirement.ResourceID == resourceID {
+					events = append(events, event{decision.Start, requirement.Units}, event{decision.Finish, -requirement.Units})
+				}
+			}
+		}
+		for _, reservation := range s.Reservations {
+			for _, requirement := range reservation.Requirements {
+				if requirement.ResourceID == resourceID {
+					events = append(events, event{reservation.Start, requirement.Units}, event{reservation.End, -requirement.Units})
+				}
+			}
+		}
+		sort.Slice(events, func(i, j int) bool {
+			if events[i].at.Equal(events[j].at) {
+				return events[i].units < events[j].units
+			}
+			return events[i].at.Before(events[j].at)
+		})
+		used := 0
+		for _, item := range events {
+			used += item.units
+			if used > resource.Capacity {
+				failures = append(failures, resourceID+":capacity")
+				break
+			}
+		}
+	}
+	return failures
+}
+
+func hasRepositoryRequirement(job Job, resources map[string]Resource) bool {
+	for _, requirement := range job.Requirements {
+		resource, ok := resources[requirement.ResourceID]
+		if ok && resource.Kind == "repository" && requirement.ResourceID == job.RepositoryID {
+			return true
+		}
+	}
+	return false
 }
 
 func phase6BDurations(s Scenario, seed int64) map[string]time.Duration {
@@ -130,6 +287,132 @@ func phase6BDurations(s Scenario, seed int64) map[string]time.Duration {
 		actual[job.ID] = time.Duration(float64(job.Duration) * factor)
 	}
 	return actual
+}
+
+func phase6BHeterogeneousScenario(targets int, seed int64) Scenario {
+	s := phase6BPolicyScenario(targets, seed)
+	intervals := []time.Duration{12 * time.Hour, 18 * time.Hour, 24 * time.Hour, 36 * time.Hour}
+	first := map[int]Job{}
+	for _, job := range s.Jobs {
+		var target, occurrence int
+		if _, err := fmt.Sscanf(job.ID, "target-%04d/full/%02d", &target, &occurrence); err == nil && occurrence == 1 {
+			first[target] = job
+		}
+	}
+	jobs := make([]Job, 0, targets*4)
+	for target := 0; target < targets; target++ {
+		base := first[target]
+		interval := intervals[target%len(intervals)]
+		anchor := base.PreviousCompletionAt
+		for occurrence := 1; ; occurrence++ {
+			deadline := anchor.Add(interval * time.Duration(occurrence))
+			if deadline.After(s.GeneratedAt.Add(s.Horizon)) {
+				break
+			}
+			job := base
+			job.ID = fmt.Sprintf("target-%04d/full/%02d", target, occurrence)
+			job.ObligationID = fmt.Sprintf("target-%04d/full", target)
+			job.Occurrence = occurrence
+			job.PreviousCompletionAt = anchor
+			job.MaxCompletionInterval = interval
+			job.Deadline = deadline
+			job.CatchUp = !deadline.After(s.GeneratedAt)
+			job.Duration += time.Duration(target%5) * 15 * time.Minute
+			job.Dependencies = nil
+			if occurrence > 1 {
+				job.PreviousCompletionAt = time.Time{}
+				job.Dependencies = []string{fmt.Sprintf("target-%04d/full/%02d", target, occurrence-1)}
+			}
+			if occurrence == 2 && target > 0 && target%13 == 0 {
+				job.Dependencies = append(job.Dependencies, fmt.Sprintf("target-%04d/full/01", target-1))
+			}
+			jobs = append(jobs, job)
+		}
+	}
+	s.Jobs = jobs
+	capacity := 8 + int(seed%17)
+	for i := range s.Resources {
+		switch s.Resources[i].Kind {
+		case "fleet":
+			s.Resources[i].Capacity = capacity
+		case "execution_host":
+			s.Resources[i].Capacity = 2 + int(seed%5)
+		case "repository":
+			s.Resources[i].Capacity = 2 + int((seed/3)%5)
+		}
+	}
+	return s
+}
+
+func TestPhase6BFlexibleTargetCalibration(t *testing.T) {
+	if os.Getenv("PG_BACKFLEET_PHASE6B_CALIBRATION") != "1" {
+		t.Skip("set PG_BACKFLEET_PHASE6B_CALIBRATION=1 to evaluate target fractions on separate calibration and holdout seeds")
+	}
+	const targets = 50
+	fractions := []int{60, 70, 80, 90, 95, 100}
+	for _, cohort := range []struct {
+		name  string
+		start int64
+	}{
+		{name: "calibration", start: 20300100},
+		{name: "holdout", start: 20310100},
+	} {
+		type sample struct{ findings, uncovered, maxAge, misses, unscheduled, conflicts, churn int }
+		results := map[int][]sample{}
+		for seed := cohort.start; seed < cohort.start+24; seed++ {
+			scenario := phase6BHeterogeneousScenario(targets, seed)
+			baseline, err := Schedule(scenario, EDF)
+			if err != nil {
+				t.Fatalf("%s seed=%d EDF: %v", cohort.name, seed, err)
+			}
+			baselineStarts := map[string]time.Time{}
+			for _, decision := range baseline.Decisions {
+				if decision.Scheduled {
+					baselineStarts[decision.JobID] = decision.Start
+				}
+			}
+			actual := phase6BDurations(scenario, seed)
+			for _, percent := range fractions {
+				plan, err := scheduleContextWithTargetPercent(context.Background(), scenario, FlexibleTarget, percent)
+				if err != nil {
+					t.Fatalf("%s seed=%d target=%d%%: %v", cohort.name, seed, percent, err)
+				}
+				static := phase6BStaticPlan(scenario, plan, actual)
+				findings := Validate(scenario, static)
+				uncovered, age := phase6APolicyGaps(scenario, static)
+				churn := 0
+				for _, decision := range plan.Decisions {
+					if start, ok := baselineStarts[decision.JobID]; ok && (!decision.Scheduled || !decision.Start.Equal(start)) {
+						churn++
+					}
+				}
+				results[percent] = append(results[percent], sample{
+					findings: countCode(findings, "projected_policy_interval"), uncovered: int(uncovered / time.Second), maxAge: int(age / time.Second),
+					misses: countCode(findings, "deadline_violation"), unscheduled: countCode(findings, "missing_required_job"),
+					conflicts: countCode(findings, "resource_capacity") + countCode(findings, "external_reservation_conflict"), churn: churn,
+				})
+			}
+		}
+		for _, percent := range fractions {
+			xs := results[percent]
+			metric := func(get func(sample) int) [3]int {
+				values := make([]int, len(xs))
+				for i, x := range xs {
+					values[i] = get(x)
+				}
+				sort.Ints(values)
+				return [3]int{q50(values), q90(values), last(values)}
+			}
+			findings := metric(func(x sample) int { return x.findings })
+			uncovered := metric(func(x sample) int { return x.uncovered })
+			maxAge := metric(func(x sample) int { return x.maxAge })
+			misses := metric(func(x sample) int { return x.misses })
+			unscheduled := metric(func(x sample) int { return x.unscheduled })
+			conflicts := metric(func(x sample) int { return x.conflicts })
+			churn := metric(func(x sample) int { return x.churn })
+			t.Logf("target_calibration cohort=%s seeds=24 targets=%d fraction=%d findings_p50_p90_worst=%v uncovered_seconds_p50_p90_worst=%v max_age_seconds_p50_p90_worst=%v deadline_misses_p50_p90_worst=%v unscheduled_p50_p90_worst=%v resource_conflicts_p50_p90_worst=%v churn_p50_p90_worst=%v", cohort.name, targets, percent, findings, uncovered, maxAge, misses, unscheduled, conflicts, churn)
+		}
+	}
 }
 
 func TestPhase6BStrategyCampaign(t *testing.T) {

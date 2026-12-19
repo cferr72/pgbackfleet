@@ -230,6 +230,9 @@ func DispatchContext(ctx context.Context, s scheduler.Scenario, p scheduler.Plan
 	}
 	waitingNotified := map[string]bool{}
 	startEligible := func() {
+		if !now.Before(horizon) {
+			return
+		}
 		for _, id := range queueOrder {
 			if !queued[id] {
 				continue
@@ -470,7 +473,7 @@ func DispatchContext(ctx context.Context, s scheduler.Scenario, p scheduler.Plan
 				shouldReplan = true
 			}
 		}
-		if now.After(horizon) {
+		if now.After(horizon) && len(active) == 0 {
 			break
 		}
 	}
