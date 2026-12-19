@@ -15,7 +15,7 @@ compliance or backup recoverability.
 | Backward placement could cross horizon | Backward targets are clipped at `horizonEnd`; normal placement also rejects any finish after that boundary while allowing equality. | Exact horizon-end placement succeeds; one nanosecond beyond is unscheduled. |
 | Heuristic failure mislabeled as proven infeasible | Proof labels are limited to optimistic release-plus-reservation and whole-horizon lower bounds. Dependency or resource-placement failures remain heuristic-unresolved. | Greedy dependency block regression and independent finite-grid checks. |
 | Overdue catch-up handling diverged at an equal planning instant | Engine and lane planners treat `deadline <= generatedAt` as overdue and retain the missed deadline while recommending safe catch-up placement. | Equal-instant catch-up regressions across strategies. |
-| Cancellation could be delayed or return partial output | Context checks cover forward/backward placement, recursive calendar traversal, and local-repair setup/search; cancellation errors propagate and plans return empty. | Cancellation tests for placement, calendar traversal, and local repair. |
+| Cancellation could be delayed or return partial output | Context checks cover forward/backward placement, recursive calendar traversal, and local-repair setup/search; cancellation errors propagate and plans return empty. | Placement/calendar/local-repair regressions; a timed 25,000-interval calendar search canceled in 2.06ms after its 2ms deadline. |
 | Short jobs over long horizons could trigger time-step search | Placement advances through resource/window boundaries instead of scanning time increments. | 1-second job with a 90-day horizon completes under a one-second context deadline. |
 | Explanations conflated policy target and reserved finish | Decisions separately label policy deadlines, flexible target completion, expected completion, and reserved completion. | Explanation assertions for flexible and reserved completion. |
 | Safety reserve could be described as proof of infeasibility | Mathematical proof labels use minimum expected duration; discretionary reserved duration alone remains unresolved. | Reserve-sensitive infeasibility regression. |
@@ -91,6 +91,25 @@ P90 uncovered duration and more unscheduled jobs than flexible targeting.
 The 10-target distribution and complete P50/P90/P95/worst outputs are preserved
 in `reports/phase6b/static-campaign.txt`.
 
+### Assertion-enabled nominal 1,000-target acceptance
+
+The missing nominal-only cohort completed on Go 1.27.5 for seeds
+20261220, 20261226, 20261232, 20261238, and 20261244. Each seed has 3,000
+jobs and was independently checked under EDF, cadence-EDF, buffered cadence,
+dependency-backward, flexible-target, and local-repair. All 30 strategy/seed
+plans passed all nine hard checks: capacity, dependencies, release, planning
+horizon, windows, blackouts, repository eligibility, external reservations,
+and effective backup type. Total independently reported hard violations:
+zero. Each plan retains its scheduled and unscheduled decisions; scheduled jobs
+ranged from 2,865 to 2,934 depending on strategy and seed (66–135 obligations
+were left unscheduled). A zero-violation result does not mean every obligation
+was scheduled or prove that remaining obligations are mathematically
+infeasible. Their decision status and proof reasons remain available in the
+plan. The checkpoint artifact records each seed and the exact tested source
+commit `9e5444e5983ae9db992a5f94f64a59dcf157eea5`:
+`reports/phase6b/cohorts/nominal-1000.json`; the per-strategy output is in the
+adjacent `.log`.
+
 For the 1,000-target evaluation cohort, the full tail distributions are:
 
 | Strategy | Policy findings P50/P90/P95/worst | Uncovered seconds P50/P90/P95/worst | Deadline misses P50/P90/P95/worst |
@@ -110,7 +129,8 @@ dependencies. Each seed evaluates 60%, 70%, 80%, 90%, 95%, and 100% targets.
 The complete output includes P50/P90/worst policy findings, total uncovered
 seconds, maximum age, deadline misses, unscheduled obligations, static
 resource conflicts, and schedule churn in
-`reports/phase6b/flexible-target-calibration.txt`.
+`reports/phase6b/flexible-target-calibration.txt` and provenance in
+`reports/phase6b/flexible-target-calibration.json`.
 
 On holdout P50, 80% had 62 findings, 1,269,570 uncovered seconds, 323,340s
 maximum age, 11 deadline misses, 21 unscheduled obligations, 2 static

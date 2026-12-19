@@ -1,0 +1,78 @@
+{
+  "cohort": "nominal-1000",
+  "commit": "9e5444e5983ae9db992a5f94f64a59dcf157eea5",
+  "completed_seeds": [
+    20261220,
+    20261226,
+    20261232,
+    20261238,
+    20261244
+  ],
+  "exit_code": 0,
+  "finished_at_unix": 1797708831,
+  "independent_checks": [
+    "resource_capacity",
+    "dependency_ordering",
+    "release_times",
+    "planning_horizon",
+    "backup_windows",
+    "blackouts",
+    "repository_eligibility",
+    "external_reservations",
+    "effective_backup_types"
+  ],
+  "last_command": [
+    "go",
+    "test",
+    "./internal/scheduler",
+    "-run",
+    "^TestPhase6BNominalAcceptance$",
+    "-timeout=10m",
+    "-count=1",
+    "-v"
+  ],
+  "log": "nominal-1000.log",
+  "schema_version": 1,
+  "seed_definition": "nominal only: seed % 6 == 0; five fixed seeds from the Phase 6B evaluation range",
+  "seed_results": {
+    "20261220": {
+      "exit_code": 0,
+      "status": "complete"
+    },
+    "20261226": {
+      "exit_code": 0,
+      "status": "complete"
+    },
+    "20261232": {
+      "exit_code": 0,
+      "status": "complete"
+    },
+    "20261238": {
+      "exit_code": 0,
+      "status": "complete"
+    },
+    "20261244": {
+      "exit_code": 0,
+      "status": "complete"
+    }
+  },
+  "seeds": [
+    20261220,
+    20261226,
+    20261232,
+    20261238,
+    20261244
+  ],
+  "started_at_unix": 1797708680,
+  "status": "complete",
+  "strategies": [
+    "edf",
+    "cadence-edf",
+    "buffered-cadence-edf",
+    "dependency-backward",
+    "flexible-target",
+    "local-repair"
+  ],
+  "target_count": 1000,
+  "toolchain": "go version go1.27.5 linux/amd64"
+}
