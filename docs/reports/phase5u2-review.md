@@ -53,10 +53,28 @@ The richer presentation adds about 0.11 ms at 50 rows and 0.09 ms at 250 rows pe
 
 No dependency or license changes. Bubble Tea v1 and Lip Gloss remain; no Bubbles dependency was needed for domain-aware controls. No source from incompatible projects was copied. The public release remains unchanged.
 
-PR #3 is based on `phase5/real-fleet-integration`; its merge-base with `main` is exactly `67804e87c006b056bc3afd9795c0a4716aea0748`, already a parent of `main` merge commit `527111f81f55798c6ca33f848cc896fe1b303352` (merged PR #2). Retargeting PR #3 to `main` is a safe metadata-only base change: the topic branch and patch remain unchanged and the PR shows only Phase 5U/5U2 work. Keep the PR draft and do not merge.
+PR #3 was originally based on `phase5/real-fleet-integration`; its merge-base with `main` is exactly `67804e87c006b056bc3afd9795c0a4716aea0748`, already a parent of `main` merge commit `527111f81f55798c6ca33f848cc896fe1b303352` (merged PR #2). Retargeting PR #3 to `main` is a safe metadata-only base change: the topic branch and patch remain unchanged and the PR shows only Phase 5U/5U2 work. PR #3 now targets `main` and remains draft.
 
 ## Remaining limits and recommendation
 
 The UI cannot prove backup recoverability; PITR remains explicit about missing evidence. Scheduler cadence constraints and findings remain visible and unchanged. At narrow widths selected-target details require drill-down; table IDs may be shortened while details expose full identifiers. Captures cover a representative subset of the full automated width/theme matrix. Added presentation brings a modest render-time increase.
 
 Recommendation: **GO for maintainer review on the draft PR; NO-GO for replacing the release candidate until exact-HEAD CI is green and a reviewer accepts the remaining rendering cost and screen behavior.** No merge or release is part of this delivery.
+
+## Final review remediation
+
+Reviewed commit: `77ae704b71eb2328c7299f794e9cb5c07051f13b`.
+
+| Finding | Correction and regression |
+|---|---|
+| Gantt loses colored cells | ANSI-aware cell slicing preserves complete escape sequences and aligned planned, simulated and reservation tracks. Intersecting positive-duration intervals occupy at least one cell; off-horizon intervals are excluded. Time offsets share the track origin, and horizontal navigation is bounded to the visible range. Tests exercise dark, light and monochrome, ANSI sequences, short jobs, and off-horizon intervals. |
+| Conflicting completion counts | Scheduler and Resources share the outcome summary with the existing domain report presentation. Completion events identify distinct completed internal jobs. Execution attempts without completion are counted separately from external reservations and missed obligations. Projected policy interval findings and unresolved planning issues are separately visible. |
+| Resource columns truncated | Compact capacity, planned peak and simulated peak columns reserve space for values in each pane. Unavailable simulation is labeled N/A. Full selected resource identity and related jobs remain accessible. |
+| Detail and navigation defects | Grapheme-aware wrapping, corrected scheduler detail scroll bounds and keyboard help, and narrow-screen related-job focus. Regression coverage includes sequential navigation through a complete 120-entry diagnostic list alongside the existing 5,000-entry End and detail test. |
+
+The regenerated 50-cluster dark PTY captures at 120×40 show 40 completed internal jobs, one external reservation, zero failed/incomplete attempts, 113 simulated missed obligations and zero unresolved projected policy intervals across both screens. The selected fleet resource shows capacity 8, planned peak 3 and simulated peak 3 configured tokens. Both panes have consistent divider positions and the Scheduler shows all three selected-cluster job tracks.
+
+- [Scheduler PNG](../screenshots/phase5u2/scheduler-50-120x40-dark.png) · [terminal text](../screenshots/phase5u2/scheduler-50-120x40-dark.txt)
+- [Resources PNG](../screenshots/phase5u2/resources-50-120x40-dark.png) · [terminal text](../screenshots/phase5u2/resources-50-120x40-dark.txt)
+
+The screenshots are from actual offline PTY sessions, decoded into terminal cells and rendered to PNG. The existing recording and other gallery captures document the previous reviewed implementation.

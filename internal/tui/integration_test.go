@@ -462,7 +462,7 @@ func TestSchedulerSummarySeparatesPlannedAndSimulatedOutcomes(t *testing.T) {
 	m.Schedule = &ScheduleSnapshot{Horizon: 24 * time.Hour, Generation: 1, InputFingerprint: inputFingerprint(m.Dataset), GeneratedAt: time.Now(), Scenario: scheduler.Scenario{GeneratedAt: time.Now(), Horizon: 24 * time.Hour, Resources: []scheduler.Resource{{ID: "r", Capacity: 1}}}, Results: []StrategyResult{{
 		Name: "planned versus simulated", Plan: scheduler.Plan{Decisions: []scheduler.Decision{{JobID: "job-a", Scheduled: true}}},
 		Metrics:    scheduler.Metrics{Scheduled: 1, Unscheduled: 2, DeadlineViolations: 5, ResourceViolations: 3},
-		Simulation: simulation.Result{Executions: []simulation.Execution{{JobID: "job-a", Start: time.Now(), Finish: time.Now().Add(time.Minute)}}, Missed: 4, Validation: []simulation.Violation{{Code: "scheduler_resource_oversubscription"}, {Code: "external_resource_oversubscription"}}},
+		Simulation: simulation.Result{Events: []simulation.Event{{JobID: "job-a", Kind: "completed"}}, Executions: []simulation.Execution{{JobID: "job-a", Start: time.Now(), Finish: time.Now().Add(time.Minute)}}, Missed: 4, Validation: []simulation.Violation{{Code: "scheduler_resource_oversubscription"}, {Code: "external_resource_oversubscription"}}},
 		Simulated:  true, Jobs: []scheduler.Job{{ID: "job-a", Type: scheduler.Differential, QualifyingBackupType: "full", PotentialEffectiveType: scheduler.Full, EstimateBackupType: scheduler.Full, Duration: time.Minute}},
 	}}}
 	m.Screen = "Scheduler"

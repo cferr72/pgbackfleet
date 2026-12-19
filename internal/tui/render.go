@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -210,7 +211,7 @@ func contextualKeys(m Model) string {
 		case "validation findings":
 			local = "↑/↓ findings · PgUp/Dn page · Home/End · Tab strategy"
 		default:
-			local = "↑/↓ job · ←/→ timeline · PgUp/Dn page · Home/End · Tab findings"
+			local = "↑/↓ job · ←/→ timeline · PgUp/Dn page · Home/End · Tab selected job"
 		}
 	case "Resources":
 		switch focus {
@@ -1317,7 +1318,6 @@ func renderSchedulerViewport(m Model, layout screenLayout) []string {
 		}
 		return out
 	}
-	timelineRows := max(1, height-11)
 	if m.Focus == 2 {
 		job, ok := schedulerSelectedJob(m, strategy, decisions)
 		if !ok {
@@ -1328,26 +1328,7 @@ func renderSchedulerViewport(m Model, layout screenLayout) []string {
 		offset = min(offset, max(0, len(lines)-height))
 		return fillViewport(lines[offset:], height, width)
 	}
-	content := renderSchedulerTimeline(m, strategy, decisions, base, width, timelineRows)
-	if m.Focus == 3 {
-		content = append(content, sectionHeader("Validation findings", width))
-		available := max(1, height-len(content))
-		start := min(max(0, m.ScrollOffsets[screenIndex("Scheduler")]), max(0, len(findings)-available))
-		for _, line := range findings[start:min(len(findings), start+available)] {
-			content = append(content, wrapWords(sanitizeTerminal(line), width)...)
-			if len(content) >= height {
-				break
-			}
-		}
-	} else if m.Focus == 2 {
-		if job, ok := schedulerSelectedJob(m, strategy, decisions); ok {
-			content = append(content, schedulerJobDetailLines(m, job, width)...)
-		}
-	} else if job, ok := schedulerSelectedJob(m, strategy, decisions); ok {
-		content = append(content, sectionHeader("Selected job", width))
-		content = append(content, schedulerJobDetailLines(m, job, width)...)
-	}
-	return fillViewport(content, height, width)
+	return renderSchedulerTimeline(m, strategy, decisions, base, width, height)
 }
 
 func schedulerOverviewLines(m Model, r StrategyResult, width int) []string {
@@ -1359,6 +1340,7 @@ func schedulerOverviewLines(m Model, r StrategyResult, width int) []string {
 	var summary strings.Builder
 	writeOutcomeSummary(&summary, r)
 	lines = append(lines, strings.Split(strings.TrimSuffix(summary.String(), "\n"), "\n")...)
+	lines = append(lines, fmt.Sprintf("Unresolved projected policy intervals=%d", unresolvedIntervals(m, r)))
 	if job, ok := schedulerSelectedJob(m, r, schedulerDecisions(m)); ok {
 		lines = append(lines, fmt.Sprintf("Selected job %s · requested=%s qualifying=%s potential-effective=%s estimate-type=%s", sanitizeTerminal(job.ID), strings.ToLower(string(job.Type)), strings.ToLower(fallback(job.QualifyingBackupType, "UNKNOWN")), strings.ToLower(fallback(string(job.PotentialEffectiveType), "UNKNOWN")), strings.ToLower(fallback(string(job.EstimateBackupType), "UNKNOWN"))))
 	}
@@ -1371,19 +1353,18 @@ func renderSchedulerTimeline(m Model, r StrategyResult, decisions []scheduler.De
 	if selected, ok := m.selectedRow(); ok {
 		cluster = sanitizeTerminal(selected.Cluster)
 	}
-	content = append(content, "Scope: selected cluster "+cluster)
-	content = append(content, fmt.Sprintf("Horizon %s · strategy %s · %d jobs · %d unresolved issues", m.Horizon, r.Name, len(decisions), len(m.Schedule.Issues)))
-	content = append(content, fmt.Sprintf("Planned %d scheduled · %d unscheduled · %d violations", r.Metrics.Scheduled, r.Metrics.Unscheduled, r.Metrics.DeadlineViolations+r.Metrics.ResourceViolations))
-	if r.Simulated {
-		content = append(content, fmt.Sprintf("Simulated %d completed · %d missed · %d findings", len(r.Simulation.Executions), r.Simulation.Missed, len(r.Simulation.Validation)))
-	} else {
-		content = append(content, "Simulated outcome: NOT AVAILABLE")
+	content = append(content, "Scope: selected cluster "+cluster+" · time origin "+base.Format("01-02 15:04"))
+	content = append(content, fmt.Sprintf("Horizon %s · %d scoped jobs · %d unresolved intervals", m.Horizon, len(decisions), unresolvedIntervals(m, r)))
+	if m.Width < 120 {
+		var summary strings.Builder
+		writeOutcomeSummary(&summary, r)
+		content = append(content, strings.Split(strings.TrimSuffix(summary.String(), "\n"), "\n")...)
 	}
-	content = append(content, "Legend: F FULL · D DIFF · I INCR · P planned · S simulated · R external · ! deadline")
-	plotWidth := max(12, min(48, width-42))
+	content = append(content, "F full · D diff · I incr · R external · ! deadline (S lowercase)")
+	plotWidth := max(1, min(36, width-12))
 	offset := min(max(0, m.TimelineOffsets[screenIndex("Scheduler")]), max(0, 48-plotWidth))
 	content = append(content, schedulerTimeAxis(base, m.Schedule.Horizon, plotWidth, offset))
-	content = append(content, "External reservations  "+schedulerReservationTrack(m.Schedule.Scenario, base, m.Schedule.Horizon, plotWidth, offset, m))
+	content = append(content, "External R  "+schedulerReservationTrack(m.Schedule.Scenario, base, m.Schedule.Horizon, plotWidth, offset, m))
 	if len(m.Schedule.Issues) > 0 {
 		content = append(content, m.statusBadge("UNKNOWN")+fmt.Sprintf(" %d unresolved intervals · details in validation findings", len(m.Schedule.Issues)))
 	}
@@ -1408,23 +1389,35 @@ func renderSchedulerTimeline(m Model, r StrategyResult, decisions []scheduler.De
 			label += " !"
 		}
 		content = append(content, ansi.Truncate(sanitizeTerminal(label), width, ""))
-		content = append(content, "P "+slicePlot(schedulerJobTrack(d, job, base, m.Schedule.Horizon, 48, m), offset, plotWidth))
-		content = append(content, "S "+slicePlot(schedulerExecutionTrack(r.Simulation, job, base, m.Schedule.Horizon, 48, m), offset, plotWidth))
+		content = append(content, "Planned P   "+slicePlot(schedulerJobTrack(d, job, base, m.Schedule.Horizon, 48, m), offset, plotWidth))
+		simulated := "N/A"
+		if r.Simulated {
+			simulated = slicePlot(schedulerExecutionTrack(r.Simulation, job, base, m.Schedule.Horizon, 48, m), offset, plotWidth)
+		}
+		content = append(content, "Simulated S "+simulated)
 	}
 	content = append(content, "Jobs "+scrollIndicator(start+1, min(len(decisions), start+capacity), len(decisions))+" · all findings "+fmt.Sprint(len(schedulerFindingLines(m, r))))
 	return fillViewport(content, height, width)
 }
 
 func schedulerTimeAxis(base time.Time, horizon time.Duration, width, offset int) string {
-	line := make([]rune, 48)
-	for i := range line {
-		line[i] = '·'
+	line := []rune(strings.Repeat("·", width))
+	for _, tick := range []int{0, 12, 24, 36} {
+		position := tick - offset
+		if position < 0 || position >= width {
+			continue
+		}
+		line[position] = '+'
+		elapsed := (horizon * time.Duration(tick) / 48).Round(time.Minute)
+		label := elapsed.String()
+		if elapsed%time.Hour == 0 {
+			label = fmt.Sprintf("%dh", elapsed/time.Hour)
+		}
+		if position+1+len(label) <= width {
+			copy(line[position+1:], []rune(label))
+		}
 	}
-	for _, tick := range []int{0, 12, 24, 36, 47} {
-		line[tick] = '+'
-	}
-	labels := []string{base.Format("01-02 15:04"), "+" + (horizon / 4).Round(time.Hour).String(), "+" + (horizon / 2).Round(time.Hour).String(), "+" + (3 * horizon / 4).Round(time.Hour).String(), "+" + horizon.Round(time.Hour).String()}
-	return "Time " + slicePlot(string(line), offset, width) + "  " + strings.Join(labels, "  ")
+	return "Time offset " + string(line)
 }
 
 func schedulerJobTrack(d scheduler.Decision, j scheduler.Job, base time.Time, horizon time.Duration, width int, m Model) string {
@@ -1435,7 +1428,7 @@ func schedulerJobTrack(d scheduler.Decision, j scheduler.Job, base time.Time, ho
 	if d.Scheduled {
 		paintTimeline(cells, d.Start, d.Finish, base, horizon, backupGlyph(j.Type))
 	}
-	if p := timelinePosition(j.Deadline, base, horizon, width); p >= 0 {
+	if p := timelinePosition(j.Deadline, base, horizon, width); p >= 0 && cells[p] == '·' {
 		cells[p] = '!'
 	}
 	role := map[scheduler.BackupType]string{scheduler.Full: "title", scheduler.Differential: "warning", scheduler.Incremental: "active"}[j.Type]
@@ -1489,7 +1482,7 @@ func backupGlyph(t scheduler.BackupType) rune {
 	return '?'
 }
 func timelinePosition(t, base time.Time, horizon time.Duration, width int) int {
-	if horizon <= 0 {
+	if horizon <= 0 || t.Before(base) || !t.Before(base.Add(horizon)) {
 		return -1
 	}
 	p := int(float64(t.Sub(base)) / float64(horizon) * float64(width))
@@ -1499,21 +1492,20 @@ func timelinePosition(t, base time.Time, horizon time.Duration, width int) int {
 	return p
 }
 func paintTimeline(cells []rune, start, end, base time.Time, horizon time.Duration, glyph rune) {
-	if horizon <= 0 || !end.After(start) {
+	if len(cells) == 0 || horizon <= 0 || !end.After(start) || !end.After(base) || !start.Before(base.Add(horizon)) {
 		return
 	}
 	a := int(float64(start.Sub(base)) / float64(horizon) * float64(len(cells)))
-	z := int(float64(end.Sub(base)) / float64(horizon) * float64(len(cells)))
-	a = max(0, min(len(cells), a))
-	z = max(a, min(len(cells), z))
+	z := int(math.Ceil(float64(end.Sub(base)) / float64(horizon) * float64(len(cells))))
+	a = max(0, min(len(cells)-1, a))
+	z = max(a+1, min(len(cells), z))
 	for i := a; i < z; i++ {
 		cells[i] = glyph
 	}
 }
 func slicePlot(plot string, offset, width int) string {
-	cells := []rune(plot)
-	offset = max(0, min(len(cells), offset))
-	return string(cells[offset:min(len(cells), offset+width)])
+	offset = max(0, min(ansi.StringWidth(plot), offset))
+	return ansi.Cut(plot, offset, offset+max(0, width))
 }
 
 func schedulerFindingLines(m Model, r StrategyResult) []string {
@@ -1736,15 +1728,19 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		return fillViewport([]string{sectionHeader("Resources", width), "No resource capacities are configured."}, height, width)
 	}
 	selected := min(max(0, m.ResourceCursor), len(resources)-1)
+	if width < 120 && m.Focus == 2 {
+		return resourceDetailLines(m, result, resources[selected], width, height)
+	}
 	if width >= 120 {
 		var summary strings.Builder
 		writeOutcomeSummary(&summary, result)
 		overview := []string{sectionHeader("Resource plan · advisory", width)}
 		overview = append(overview, strings.Split(strings.TrimSuffix(summary.String(), "\n"), "\n")...)
+		overview = append(overview, fmt.Sprintf("Unresolved projected policy intervals=%d", unresolvedIntervals(m, result)))
 		paneHeight := max(0, height-len(overview))
 		leftWidth := (width - 3) * 45 / 100
 		rightWidth := width - leftWidth - 3
-		left := []string{sectionHeader("Resource capacity · configured tokens", leftWidth), "RESOURCE / KIND          CAPACITY  PLANNED PEAK  SIMULATED PEAK"}
+		left := []string{sectionHeader("Resource capacity · configured tokens", leftWidth), resourceTableRow(leftWidth, "", "RESOURCE", "CAP", "PLAN", "SIM")}
 		visibleResources := max(0, paneHeight-len(left)-2)
 		resourceStart := max(0, min(m.ResourceOffset, max(0, len(resources)-visibleResources)))
 		if selected < resourceStart {
@@ -1755,14 +1751,14 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		for i := resourceStart; i < min(len(resources), resourceStart+visibleResources); i++ {
 			res := resources[i]
 			plan, sim := resourcePeaks(m, result, res.ID)
-			mark := " "
+			mark := "  "
 			if i == selected {
 				mark = "› "
 			}
-			left = append(left, fmt.Sprintf("%s%-22.22s %-9s %-13s %s", mark, sanitizeTerminal(res.ID), sanitizeTerminal(res.Kind), fmt.Sprintf("%d · %s", res.Capacity, progressBar(plan, res.Capacity, 10)), fmt.Sprintf("%d · %s", sim, progressBar(sim, res.Capacity, 10))))
+			left = append(left, resourceTableRow(leftWidth, mark, res.ID, fmt.Sprint(res.Capacity), fmt.Sprint(plan), simulatedValue(result, sim)))
 		}
 		left = append(left, "Resources "+scrollIndicator(resourceStart+1, min(len(resources), resourceStart+visibleResources), len(resources)))
-		left = append(left, "Peak uses configured tokens · not measured CPU, bandwidth or IOPS")
+		left = append(left, "Configured tokens · no measured utilization")
 		right := resourceDetailLines(m, result, resources[selected], rightWidth, paneHeight)
 		out := append([]string(nil), overview...)
 		for i := 0; i < paneHeight; i++ {
@@ -1779,7 +1775,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		}
 		return out
 	}
-	content := []string{sectionHeader("Resource capacity · configured scheduling tokens", width), fmt.Sprintf("Strategy %s · %d configured resources · values are not measured utilization", result.Name, len(resources)), "RESOURCE              CAPACITY  PLANNED PEAK        SIMULATED PEAK"}
+	content := []string{sectionHeader("Resource capacity · configured scheduling tokens", width), fmt.Sprintf("Strategy %s · %d configured resources · values are not measured utilization", result.Name, len(resources)), resourceTableRow(width, "", "RESOURCE", "CAP", "PLAN", "SIM")}
 	listRows := max(0, min(len(resources), height-7))
 	resourceStart := max(0, min(m.ResourceOffset, max(0, len(resources)-listRows)))
 	if selected < resourceStart {
@@ -1794,7 +1790,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		if i == selected {
 			mark = "› "
 		}
-		line := fmt.Sprintf("%s%-20.20s %3d       %3d %-10s     %3d %-10s", mark, sanitizeTerminal(res.ID), res.Capacity, plan, progressBar(plan, res.Capacity, 10), sim, progressBar(sim, res.Capacity, 10))
+		line := resourceTableRow(width, mark, res.ID, fmt.Sprint(res.Capacity), fmt.Sprint(plan), simulatedValue(result, sim))
 		content = append(content, ansi.Truncate(line, width, ""))
 	}
 	content = append(content, "Resources "+scrollIndicator(resourceStart+1, min(len(resources), resourceStart+listRows), len(resources)))
@@ -1802,6 +1798,23 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 	detail := resourceDetailLines(m, result, resources[selected], width, max(0, height-len(content)))
 	content = append(content, detail...)
 	return fillViewport(content, height, width)
+}
+
+func simulatedValue(result StrategyResult, value int) string {
+	if !result.Simulated {
+		return "N/A"
+	}
+	return fmt.Sprint(value)
+}
+
+func resourceTableRow(width int, mark, id, capacity, plan, sim string) string {
+	if mark != "› " {
+		mark = "  "
+	}
+	values := fmt.Sprintf(" %8s %8s %8s", capacity, plan, sim)
+	idWidth := max(1, width-2-ansi.StringWidth(values))
+	name := ansi.Truncate(sanitizeTerminal(id), idWidth, "…")
+	return mark + name + strings.Repeat(" ", max(0, idWidth-ansi.StringWidth(name))) + values
 }
 
 func resourcePeaks(m Model, result StrategyResult, id string) (int, int) {
@@ -1874,17 +1887,26 @@ func resourceDetailLines(m Model, result StrategyResult, res scheduler.Resource,
 	}
 	plan, sim := resourcePeaks(m, result, res.ID)
 	state := "PASS"
-	if plan > res.Capacity || sim > res.Capacity {
+	if !result.Simulated {
+		state = "UNKNOWN"
+	}
+	if plan > res.Capacity || (result.Simulated && sim > res.Capacity) {
 		state = "OVERSUBSCRIBED"
-	} else if plan >= res.Capacity || sim >= res.Capacity {
+	} else if plan >= res.Capacity || (result.Simulated && sim >= res.Capacity) {
 		state = "SATURATED"
 	}
-	lines := []string{sectionHeader("Selected resource · "+sanitizeTerminal(res.ID), width), "Kind: " + sanitizeTerminal(res.Kind) + " · source: configured scheduling capacity", "Capacity: " + fmt.Sprint(res.Capacity) + " tokens · status: " + m.statusBadge(state), "Planned peak: " + fmt.Sprintf("%d/%d %s", plan, res.Capacity, progressBar(plan, res.Capacity, 20)), "Simulated peak: " + fmt.Sprintf("%d/%d %s", sim, res.Capacity, progressBar(sim, res.Capacity, 20)), "Timeline: planned P, simulated A, external R", "Time "}
-	plotWidth := max(12, min(48, width-16))
+	lines := []string{sectionHeader("Selected resource", width), "Kind: " + sanitizeTerminal(res.Kind) + " · source: configured scheduling capacity", "Capacity: " + fmt.Sprint(res.Capacity) + " tokens · status: " + m.statusBadge(state), "Planned peak: " + fmt.Sprintf("%d/%d %s", plan, res.Capacity, progressBar(plan, res.Capacity, 20)), "Simulated peak: " + simulatedValue(result, sim) + " tokens", "Timeline origin: " + m.Schedule.Scenario.GeneratedAt.Format("01-02 15:04") + " · R external", "Time "}
+	plotWidth := max(1, min(36, width-12))
 	plotOffset := min(max(0, m.TimelineOffsets[screenIndex("Resources")]), max(0, 48-plotWidth))
 	planned, simulated := resourceTracks(m, result, res.ID)
+
 	lines[6] = schedulerTimeAxis(m.Schedule.Scenario.GeneratedAt, m.Schedule.Horizon, plotWidth, plotOffset)
-	lines = append(lines, "Planned: "+slicePlot(planned, plotOffset, plotWidth), "Simulated: "+slicePlot(simulated, plotOffset, plotWidth))
+	simTrack := "N/A"
+	if result.Simulated {
+		simTrack = slicePlot(simulated, plotOffset, plotWidth)
+	}
+	lines = append(lines, "Planned P   "+slicePlot(planned, plotOffset, plotWidth), "Simulated A "+simTrack)
+	lines = append(lines[:1], append(wrapWords("Resource: "+sanitizeTerminal(res.ID), width), lines[1:]...)...)
 	lines = append(lines, "External reservations:")
 	for _, reservation := range m.Schedule.Scenario.Reservations {
 		if !hasResource(reservation.Requirements, res.ID) {
@@ -1911,7 +1933,7 @@ func resourceDetailLines(m Model, result StrategyResult, res scheduler.Resource,
 		available := max(1, height-len(lines)-2)
 		start := 0
 		if m.Focus == 2 {
-			start = max(0, min(m.ResourceJobCursor-available+1, len(jobs)-available))
+			start = max(0, min(m.ResourceJobCursor, len(jobs)-1))
 		}
 		for i := start; i < min(len(jobs), start+available); i++ {
 			job := jobs[i]
@@ -1928,7 +1950,7 @@ func resourceDetailLines(m Model, result StrategyResult, res scheduler.Resource,
 		}
 		lines = append(lines, "Related jobs "+scrollIndicator(start+1, min(len(jobs), start+available), len(jobs)))
 	}
-	lines = append(lines, "Capacity values are configured scheduling tokens, not measured CPU, bandwidth or IOPS.")
+	lines = append(lines, "Configured tokens · no measured utilization.")
 	offset := max(0, m.ScrollOffsets[screenIndex("Resources")])
 	offset = min(offset, max(0, len(lines)-height))
 	return fillViewport(lines[offset:], height, width)
@@ -2052,7 +2074,12 @@ func renderResources(b *strings.Builder, m Model) {
 	}
 	plannedPeak := peakIntervals(use, true)
 	actualPeak := peakIntervals(use, false)
-	fmt.Fprintf(b, "Intervals=%d · planned peak=%d/%d · simulated actual peak=%d/%d · saturated=%t\n", len(use), plannedPeak, res.Capacity, actualPeak, res.Capacity, plannedPeak >= res.Capacity || actualPeak >= res.Capacity)
+	fmt.Fprintf(b, "Intervals=%d · planned peak=%d/%d · simulated actual peak=%s · saturated=%t\n", len(use), plannedPeak, res.Capacity, func() string {
+		if !result.Simulated {
+			return "N/A"
+		}
+		return fmt.Sprintf("%d/%d", actualPeak, res.Capacity)
+	}(), plannedPeak >= res.Capacity || (result.Simulated && actualPeak >= res.Capacity))
 	for _, window := range saturationWindows(use, res.Capacity, true) {
 		fmt.Fprintf(b, "planned saturated %s..%s\n", window[0].Format("01-02 15:04"), window[1].Format("01-02 15:04"))
 	}
@@ -2075,17 +2102,42 @@ func renderResources(b *strings.Builder, m Model) {
 	fmt.Fprintln(b, "↑/↓ selects the resource · Tab selects strategy · Enter opens a consuming job in Scheduler.")
 }
 
+func unresolvedIntervals(m Model, r StrategyResult) int {
+	count := len(m.Schedule.Issues)
+	for _, finding := range r.Validation {
+		if finding.Code == "projected_policy_interval" {
+			count++
+		}
+	}
+	return count
+}
+
 func writeOutcomeSummary(b *strings.Builder, r StrategyResult) {
 	fmt.Fprintf(b, "Planned scheduled jobs=%d · missed obligations=%d · unscheduled=%d · resource violations=%d\n", r.Metrics.Scheduled, r.Metrics.DeadlineViolations, r.Metrics.Unscheduled, r.Metrics.ResourceViolations)
 	if !r.Simulated {
 		fmt.Fprintln(b, "Simulated completed jobs=N/A · missed obligations=N/A")
 		fmt.Fprintln(b, "Simulated scheduler-induced violations=N/A · external violations=N/A")
+		fmt.Fprintln(b, "External reservations=N/A · failed or incomplete attempts=N/A")
 		return
 	}
 	completed := map[string]bool{}
+	type attempt struct {
+		job    string
+		number int
+	}
+	success := map[attempt]bool{}
+	for _, event := range r.Simulation.Events {
+		if event.Kind == "completed" && !event.External {
+			completed[event.JobID] = true
+			success[attempt{event.JobID, event.Attempt}] = true
+		}
+	}
+	external, incomplete := 0, 0
 	for _, x := range r.Simulation.Executions {
-		if !x.External {
-			completed[x.JobID] = true
+		if x.External {
+			external++
+		} else if !success[attempt{x.JobID, x.Attempt}] {
+			incomplete++
 		}
 	}
 	schedulerViolations, externalViolations := 0, 0
@@ -2099,6 +2151,7 @@ func writeOutcomeSummary(b *strings.Builder, r StrategyResult) {
 	}
 	fmt.Fprintf(b, "Simulated completed jobs=%d · missed obligations=%d\n", len(completed), r.Simulation.Missed)
 	fmt.Fprintf(b, "Simulated scheduler-induced violations=%d · external violations=%d\n", schedulerViolations, externalViolations)
+	fmt.Fprintf(b, "External reservations=%d · failed or incomplete attempts=%d\n", external, incomplete)
 }
 func scheduleIsCurrent(m Model) bool {
 	return m.Schedule != nil && m.Schedule.Horizon == horizonDuration(m.Horizon) && m.Schedule.InputFingerprint == inputFingerprint(m.Dataset) && m.Schedule.Generation == m.Generation

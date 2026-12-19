@@ -358,7 +358,7 @@ func (m *Model) handleHorizontalKey(key string) {
 		idx := screenIndex(m.Screen)
 		maxOffset := max(0, maxScreenLineWidth(*m)-m.Width)
 		if m.Screen == "Scheduler" || m.Screen == "Resources" {
-			maxOffset = 40
+			maxOffset = 12
 		}
 		m.TimelineOffsets[idx] = max(0, min(maxOffset, m.TimelineOffsets[idx]+delta))
 		return
@@ -417,10 +417,12 @@ func (m Model) detailScrollMax() int {
 			job, ok := schedulerSelectedJob(m, m.Schedule.Results[min(max(0, m.Schedule.Selected), len(m.Schedule.Results)-1)], schedulerDecisions(m))
 			if ok {
 				available := calculateLayout(m.Width, m.Height).ViewportRows
+				width := m.Width
 				if m.Width >= 120 {
+					width = m.Width - (m.Width-3)*60/100 - 3
 					available = max(1, available-len(schedulerOverviewLines(m, m.Schedule.Results[min(max(0, m.Schedule.Selected), len(m.Schedule.Results)-1)], m.Width)))
 				}
-				return max(0, len(schedulerJobDetailLines(m, job, m.Width))-available)
+				return max(0, 1+len(schedulerJobDetailLines(m, job, width))-available)
 			}
 		}
 		return 0

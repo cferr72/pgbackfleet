@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"math"
 	"strings"
 )
@@ -100,36 +101,5 @@ func wrapWords(s string, width int) []string {
 	if width < 1 {
 		return []string{""}
 	}
-	out := []string{}
-	for _, paragraph := range strings.Split(s, "\n") {
-		words := strings.Fields(paragraph)
-		if len(words) == 0 {
-			out = append(out, "")
-			continue
-		}
-		line := ""
-		for _, word := range words {
-			for len([]rune(word)) > width {
-				if line != "" {
-					out = append(out, line)
-					line = ""
-				}
-				runes := []rune(word)
-				out = append(out, string(runes[:width]))
-				word = string(runes[width:])
-			}
-			if line == "" {
-				line = word
-			} else if len([]rune(line))+1+len([]rune(word)) <= width {
-				line += " " + word
-			} else {
-				out = append(out, line)
-				line = word
-			}
-		}
-		if line != "" {
-			out = append(out, line)
-		}
-	}
-	return out
+	return strings.Split(ansi.Wrap(s, width, ""), "\n")
 }

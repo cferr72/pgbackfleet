@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"pgbackfleet/internal/scheduler"
+	"pgbackfleet/internal/simulation"
 )
 
 func teaKey(m Model, key tea.KeyType) Model {
@@ -160,5 +161,112 @@ func TestPhase5U2SchedulerValidationFindingsRemainScrollable(t *testing.T) {
 	m = updated.(Model)
 	if m.ScrollOffsets[screenIndex("Scheduler")] == 0 || !strings.Contains(m.View(), "finding-79") {
 		t.Fatal("End did not reach the final scheduler validation finding")
+	}
+}
+
+func TestFinalReviewTimelineCells(t *testing.T) {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	horizon := 24 * time.Hour
+	for _, theme := range []string{"dark", "light", "mono"} {
+		t.Run(theme, func(t *testing.T) {
+			m := New(nil)
+			m.Theme, m.Color = theme, theme != "mono"
+			job := scheduler.Job{ID: "short", Type: scheduler.Full, Deadline: base.Add(7 * time.Hour)}
+			d := scheduler.Decision{Scheduled: true, Start: base.Add(6 * time.Hour), Finish: base.Add(6*time.Hour + time.Minute)}
+			track := schedulerJobTrack(d, job, base, horizon, 48, m)
+			got := slicePlot(track, 8, 24)
+			if ansi.StringWidth(got) != 24 || []rune(ansi.Strip(got))[4] != 'F' {
+				t.Fatalf("short job lost or misaligned: %q", got)
+			}
+			m.Screen, m.Focus = "Scheduler", 1
+			m.handleHorizontalKey("right")
+			if m.TimelineOffsets[screenIndex("Scheduler")] != 8 {
+				t.Fatal("timeline did not advance")
+			}
+			if !strings.Contains(schedulerTimeAxis(base, horizon, 24, 8), "+6h") {
+				t.Fatal("visible tick missing")
+			}
+			cells := []rune(strings.Repeat("·", 48))
+			paintTimeline(cells, base.Add(-time.Minute), base, base, horizon, 'F')
+			paintTimeline(cells, base.Add(horizon), base.Add(horizon+time.Minute), base, horizon, 'F')
+			if strings.ContainsRune(string(cells), 'F') {
+				t.Fatal("off-horizon interval painted")
+			}
+		})
+	}
+}
+
+func TestFinalReviewResourceColumnsAndUnicode(t *testing.T) {
+	row := resourceTableRow(52, "› ", "very-long-resource-identifier-東京", "123", "45", "N/A")
+	if ansi.StringWidth(row) != 52 || !strings.HasSuffix(row, "     N/A") || !strings.Contains(row, "123") || !strings.Contains(row, "45") {
+		t.Fatalf("bad resource row %q", row)
+	}
+	for _, line := range wrapWords("東京東京東京 long évidence", 5) {
+		if ansi.StringWidth(line) > 5 {
+			t.Fatalf("wide wrapped line %q", line)
+		}
+	}
+}
+
+func TestFinalReviewOutcomeCountsEvents(t *testing.T) {
+	r := StrategyResult{Simulated: true, Simulation: simulation.Result{
+		Executions: []simulation.Execution{{JobID: "retry", Attempt: 1}, {JobID: "retry", Attempt: 2}, {JobID: "unfinished", Attempt: 1}, {JobID: "external", External: true}},
+		Events:     []simulation.Event{{JobID: "retry", Attempt: 1, Kind: "failed"}, {JobID: "retry", Attempt: 2, Kind: "completed"}, {JobID: "unfinished", Attempt: 1, Kind: "started"}},
+		Missed:     1,
+	}}
+	var b strings.Builder
+	writeOutcomeSummary(&b, r)
+	for _, want := range []string{"completed jobs=1", "missed obligations=1", "External reservations=1", "failed or incomplete attempts=2"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("missing %s in %s", want, b.String())
+		}
+	}
+	styled := "\x1b[31m··FFF··\x1b[0m"
+	got := slicePlot(styled, 2, 3)
+	if ansi.Strip(got) != "FFF" || !strings.HasSuffix(got, "\x1b[0m") {
+		t.Fatalf("ANSI slice malformed: %q", got)
+	}
+}
+
+func TestFinalReviewDiagnosticSequentialNavigation(t *testing.T) {
+	m := New(nil)
+	m.Width, m.Height = 120, 40
+	for i := 0; i < 120; i++ {
+		m.Diagnostics = append(m.Diagnostics, Diagnostic{Severity: "WARNING", Code: fmt.Sprintf("item-%03d", i)})
+	}
+	m.UpdateKey("8")
+	for i := 0; i < 120; i++ {
+		if m.DiagnosticCursor != i || !strings.Contains(m.View(), fmt.Sprintf("item-%03d", i)) {
+			t.Fatalf("diagnostic %d not visible", i)
+		}
+		m = teaKey(m, tea.KeyDown)
+	}
+	m = teaKey(m, tea.KeyHome)
+	if m.DiagnosticCursor != 0 {
+		t.Fatal("Home did not return to first diagnostic")
+	}
+}
+
+func TestFinalReviewUnavailableSimulation(t *testing.T) {
+	m := New(nil)
+	m.Width, m.Height, m.Horizon, m.Generation = 120, 40, "24h", 1
+	m.Dataset = &Dataset{}
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	job := scheduler.Job{ID: "short", Type: scheduler.Full, Requirements: []scheduler.Requirement{{ResourceID: "resource", Units: 1}}}
+	r := StrategyResult{Jobs: []scheduler.Job{job}, Plan: scheduler.Plan{Decisions: []scheduler.Decision{{JobID: job.ID, Scheduled: true, Start: base, Finish: base.Add(time.Minute)}}}}
+	m.Schedule = &ScheduleSnapshot{Generation: 1, Horizon: 24 * time.Hour, InputFingerprint: inputFingerprint(m.Dataset), Scenario: scheduler.Scenario{GeneratedAt: base, Resources: []scheduler.Resource{{ID: "resource", Capacity: 2}}}, Results: []StrategyResult{r}}
+	m.Screen = "Scheduler"
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "Simulated S N/A") || !strings.Contains(view, "Planned P   F") {
+		t.Fatalf("missing tracks: %s", view)
+	}
+	m.Screen = "Resources"
+	view = ansi.Strip(m.View())
+	if !strings.Contains(view, "Simulated peak: N/A") || !strings.Contains(view, "Simulated A N/A") {
+		t.Fatalf("missing unavailable state: %s", view)
+	}
+	m.Width, m.Focus = 80, 2
+	if !strings.Contains(m.View(), "Related jobs:") {
+		t.Fatal("narrow related jobs inaccessible")
 	}
 }
