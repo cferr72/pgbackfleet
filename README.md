@@ -8,12 +8,14 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 
 - Read-only monitoring of explicitly configured pgBackRest repositories.
 - Policy assessments with evidence provenance and explicit unknown states.
-- Resource-aware advisory schedules with recurring obligations and configurable horizons.
+- Resource- and policy-aware advisory schedules with recurring obligations, deterministic planning, and configurable horizons.
+- Experimental flexible-target scheduling for a measured coverage/deadline-risk compromise; EDF remains the compatibility default.
+- Duration-uncertainty estimates, explicit safety reserves, and responsive cancellation that returns no partial schedule.
 - Optional local history, interactive terminal views, and bounded SSH collection using system OpenSSH.
 
 ## Installation
 
-Requires Go 1.25.6 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.2` release provides a Linux amd64 binary archive and source archive; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.25.6 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.3` candidate targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
@@ -43,7 +45,7 @@ History database creation/migrations happen only when `--ingest-history --histor
 
 See the [real fleet example](docs/examples/real-fleet.example.yaml), [configuration reference](docs/configuration-reference.md), [policy semantics](docs/policy-semantics.md), [architecture](docs/architecture.md), and [known limitations](docs/known-limitations.md). Scheduling uses configured capacities, explicit physical resource identities, repository-scoped successful backup timestamps and observed duration history. Missing evidence or capacity is reported as `UNKNOWN` or `UNSCHEDULED`; no capacity or deadline is silently invented.
 
-The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution. The 196-job reconstruction retains the 49 EDF cadence findings and reaches zero projected findings with opt-in cadence-edf, but cadence-edf is sensitive to duration overruns. Phase 6B evaluates buffered and flexible target-time profiles; neither provides a completion guarantee, and no strategy is made the default. See [known limitations](docs/known-limitations.md), the [Phase 6B design](design/phase6b-robust-policy-scheduling.md), and the [benchmark results](docs/reports/phase6b-robust-scheduling.md).
+The schedule is advisory. Simulated runtime is identified separately from planned values, and configured simulations use duration estimates rather than measured future execution. Policy-aware cadence scheduling improves projected interval coverage in tested synthetic workloads; flexible-target is the recommended experimental opt-in compromise for the measured calibration, while EDF remains the compatibility default. Interactive runtime-admission simulation is currently available only for EDF; flexible-target admission results come from a separate experimental benchmark. These profiles provide no completion guarantee. See [known limitations](docs/known-limitations.md), the [Phase 6B design](design/phase6b-robust-policy-scheduling.md), and the [benchmark results](docs/reports/phase6b-robust-scheduling.md).
 
 Planning reports distinguish observed compliance, projected coverage assuming prior scheduled jobs succeed, and unknown future outcomes. Scheduled jobs never become observed evidence until a later collection records them. See [the terminal demo](docs/demo-guide.md) and [the demo transcript](docs/examples/phase3-demo-terminal.txt).
 
@@ -55,12 +57,14 @@ Phase 5U2 captures come from the real deterministic demo running in a PTY. The g
 |---|---|---|---|
 | ![Fleet terminal capture](docs/screenshots/phase5u2/fleet-50-120x40-dark.png) | ![Scheduler terminal capture](docs/screenshots/phase5u2/scheduler-50-120x40-dark.png) | ![Resources terminal capture](docs/screenshots/phase5u2/resources-50-120x40-dark.png) | ![Diagnostics light theme capture](docs/screenshots/phase5u2/diagnostics-50-120x40-light.png) |
 
+The [Phase 6 alpha.3 PTY captures](docs/screenshots/phase6b/README.md) were recorded from the candidate binary and show synthetic Fleet data and the experimental flexible-target scheduler profile.
+
 ## Read-only collection
 
 The only permitted pgBackRest operation is `pgbackrest info --output=json` with validated config, stanza and repository selectors. SSH uses the system OpenSSH client, `BatchMode=yes`, strict host-key checking, no agent forwarding, bounded output and a timeout. Unknown host keys are rejected. pgBackFleet does not store SSH keys, passwords or repository credentials and has no arbitrary remote-command interface. Operators may use a restricted SSH command wrapper; see [security](SECURITY.md).
 
 ## Alpha status
 
-Release target: `v0.5.0-alpha.2`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Release candidate: `v0.5.0-alpha.3`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
-The provisional evaluation ceiling is 50 configured targets on Linux amd64; the 250/1,000-target transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. See [Alpha evaluation scope](docs/alpha-release.md) and the [Phase 5D closure report](docs/reports/phase5d-release-closure.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
+The provisional evaluation ceiling remains 50 configured targets on Linux amd64; synthetic 250/1,000-target scheduler experiments do not expand the configured-fleet scope, and the larger transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).

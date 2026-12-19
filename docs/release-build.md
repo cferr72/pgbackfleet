@@ -1,6 +1,6 @@
 # Reproducible Linux amd64 release artifacts
 
-Release: `v0.5.0-alpha.2`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license.
+Candidate: `v0.5.0-alpha.3`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license. This candidate is not published.
 
 Use Go 1.27.5, Linux amd64, and the committed module checksums for the prepared build:
 
@@ -14,4 +14,4 @@ go build -trimpath -buildvcs=false -ldflags "-buildid=" -o pgbackfleet ./cmd/pgb
 sha256sum pgbackfleet
 ```
 
-Earlier candidate checksums are not release checksums. Rebuild from the exact merged release commit in a clean checkout, package the binary with `LICENSE` and `THIRD_PARTY_LICENSES/`, create the source archive from that same commit, and generate `SHA256SUMS` only after both artifacts are final. Verify the manifest before attaching assets to the GitHub prerelease. Record the exact release commit, toolchain, artifact names, and checksums in the release notes.
+Build from the exact release-candidate commit in a clean checkout, package the binary with `LICENSE` and `THIRD_PARTY_LICENSES/`, create the source archive from that same commit, and generate `SHA256SUMS` only after both artifacts are final. Verify the manifest and packaged execution outside the repository. Record the exact candidate commit, toolchain, artifact names, and checksums in the release notes. Do not create a tag or publish assets as part of candidate preparation.

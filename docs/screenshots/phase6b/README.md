@@ -1,8 +1,15 @@
-# Phase 6B PTY capture
+# Phase 6 alpha.3 PTY captures
 
-`flexible-target-120x40.ansi` is the raw ANSI transcript from the built
-pgBackFleet TUI running the 50-cluster synthetic demo in a 120×40 pseudo
-terminal. The capture includes the F3 Scheduler navigation, completion of the
-EDF runtime admission simulation, and keyboard selection of flexible-target.
-The terminal view labels it experimental and advisory and states that no backup
-or restore orchestration runs.
+These raw ANSI terminal captures were recorded from the alpha.3 candidate
+binary running the 50-cluster synthetic demo in a 120×40 pseudo-terminal.
+
+- [`fleet-alpha3-120x40.ansi`](fleet-alpha3-120x40.ansi) shows the synthetic,
+  read-only Fleet screen.
+- [`flexible-target-alpha3-120x40.ansi`](flexible-target-alpha3-120x40.ansi)
+  records F3 navigation into Scheduler and keyboard selection of the
+  experimental flexible-target profile. It shows advisory planning only; the
+  interactive runtime-admission simulation remains available only for EDF.
+
+The flexible-target profile describes its 80% policy-interval target and
+experimental coverage/deadline-risk tradeoff. It does not claim a completion
+guarantee or execute backup or restore operations.

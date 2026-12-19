@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.0-alpha.3 — proposed experimental public alpha
+
+Completes Phase 6 scheduling research and acceptance while preserving the 50-configured-target Linux amd64 evaluation scope and the EDF compatibility default.
+
+- Add policy-aware cadence profiles, including flexible-target as the recommended experimental opt-in compromise. Keep the 80% target internal and experimental; it is not a universal optimum.
+- Model duration uncertainty and safety reserves separately from expected duration, reserved completion, and simulated actual runtime.
+- Make planner output deterministic and improve cancellation responsiveness across placement, calendar search, and local repair; canceled planning returns no partial plan.
+- Improve EDF performance for the synthetic 1,000-target interval-calendar workload through reusable conflict-scan state. This does not establish production-scale performance.
+- Preserve the advisory boundary. Interactive runtime-admission simulation is currently EDF-only; flexible-target admission evidence comes from a separate experimental benchmark.
+- No backup or restore execution, verified recoverability, WAL continuity, or PITR guarantee is added.
+
+See [alpha.3 release notes](docs/release-notes/v0.5.0-alpha.3.md), [alpha evaluation scope](docs/alpha-release.md), and [known limitations](docs/known-limitations.md).
+
 ## v0.5.0-alpha.2 — experimental public alpha
 
 This evaluation update adds the Phase 5U2 responsive terminal interface and corrects timeline rendering, consistent simulated outcome summaries, and resource peak visibility. The evaluation scope remains Linux amd64 and at most 50 configured targets.
