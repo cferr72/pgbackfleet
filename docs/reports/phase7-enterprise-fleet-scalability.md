@@ -236,6 +236,36 @@ Separate real OpenSSH fault checks produced `UNKNOWN` with two repository errors
 
 The restart-aware 250-target soak is running with repeated SSH collection and SQLite ingestion, scheduler evaluation, a concurrent full-history export reader, integrity checks, and a controlled failure every tenth cycle. The 1-hour checkpoint was recorded at 3,704.96 active seconds, cycle 16. At cycle 24 (6,117.58 active seconds), the database was 72,425,472 bytes; collection, scheduler, reader, and integrity commands all exited 0. Their peak RSS values were 30.4 MiB, 119.1 MiB, 551.6 MiB, and 14.5 MiB, respectively. The full-history export peak is specific to exporting the entire accumulating history and keeps the overall 250-target decision NO-GO pending assessment. The required 4-, 8-, 12-, and 24-hour checkpoints remain pending. The soak must remain pending until 24 actual active elapsed hours and all five 1/4/8/12/24-hour checkpoints are recorded. Do not infer completion from process detachment or downtime between restarts.
 
+### History export memory investigation and candidate
+
+The old export path called `Store.List`, retaining record, snapshot, ledger, and warning slices, then built a complete indented JSON buffer. At 100,000 records, the cumulative allocation profile attributes about 293 MiB to `Store.List` and 586 MiB cumulatively to `json.MarshalIndent` (including about 117 MiB in object reformatting and 190 MiB in quote/append work; stack totals overlap and are not additive). SQLite text decoding contributes about 85 MiB. These are cumulative allocations, not simultaneous RSS. Raw JSON payload conversion and the final output buffer add copies. GC activity was low in count (about 23 collections), but repeated allocation increased total work; GC pauses were not the source of the peak. RSS scales approximately linearly: 972 MiB at 100k, 4,701 MiB at 500k, and 9,189 MiB at 1m in the five-run exporter benchmarks.
+
+The isolated candidate adds `Store.ExportTo` and routes CLI output through it. It scans the existing ordered queries inside one read transaction, serializes each row with a reusable encoder through a fixed 64 KiB buffer, and commits after flush. Writable stores use WAL so concurrent ingestion can commit while export retains a consistent SQLite read snapshot. The byte-returning `Store.Export` wrapper remains available and necessarily retains the final output. Exact baseline and candidate CLI output for a seeded 100k history was byte-identical (SHA-256 `f2a5f72c0d4eb95087665773b9659debb15848699d9b6029444221b51ce7ba8c`). Tests cover writer failure, concurrent import/snapshot consistency, ordering, payloads, and provenance.
+
+Five isolated exporter repetitions per mode and size were run against disposable databases. RSS and allocation figures are medians; elapsed and concurrent writer numbers are median milliseconds. Small concurrent writer latency is the time to commit one policy-assessment insertion during export. Memory profile rows describe the old 100k exporter; measurements ran while the original soak continued, so wall times have host-load variability.
+
+| History rows | Baseline RSS | Stream RSS | RSS change | Baseline cumulative alloc | Stream cumulative alloc | Baseline / stream time | Writer latency baseline / stream |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 972.2 MiB | 23.9 MiB | -97.5% | 1.529 GB | 335.7 MB | 4,354 / 3,843 ms | 4,354 / 6 ms |
+| 500,000 | 4,701.2 MiB | 24.9 MiB | -99.5% | 8.362 GB | 1.678 GB | 30,886 / 19,806 ms | 30,885 / 6 ms |
+| 1,000,000 | 9,188.9 MiB | 26.5 MiB | -99.7% | 16.649 GB | 3.355 GB | 45,304 / 39,450 ms | 45,304 / 9 ms |
+
+In the streaming 100k profile, `ExportTo` accounts for about 335 MiB cumulative allocation, including about 97 MiB SQLite text decoding and 55 MiB row decoding/JSON encoding; the bounded live set stays near 24 MiB. Stream GC counts were 98, 495, and 992 at 100k/500k/1m (baseline: 23/30/33); median cumulative pause was about 4.7/25.8/49.1 ms (baseline about 1.4/2.9/2.5 ms). This is the expected tradeoff from shorter-lived row/encoder allocations: more collections and cumulative allocation than the final live set suggests, while RSS is nearly flat. The primary five-run export medians were faster for the candidate at each tested scale. Additional end-to-end `Store.Import` runs at 100k had median export/ingest latency 3,733/3,640 ms baseline and 3,979/8 ms streaming; at 500k they had 23,976/23,610 ms baseline and 48,623/11 ms streaming, with highly variable export times under host load. A full-import 1m optimized repetition set was not run because the live soak had a lock failure and further host pressure was undesirable. Consequently full-import wall-time non-regression at 500k/1m is not established; there is no correctness regression in tested outputs or transactions, but candidate acceptance needs its own soak.
+
+### Latest live soak status
+
+The preserved original process (PID 1767811), binary, configuration, database, logs, and checkpoint files remain in use. At cycle 48 the active elapsed value was 13,363.26 seconds (3h42m43s), and the database was 139,292,672 bytes. The latest completed cycle had all four commands exit 0, but its history reader peaked at 1,287,176,192 bytes (about 1,227 MiB), exceeding the earlier cycle 24 observation. Cycle 47 had collection exit 3 and reader exit 1; its reader error was SQLite `database is locked (5) (SQLITE_BUSY)`, ingestion failed for all 500 observations, the database size did not change, while scheduler and integrity exited 0. Cycle 48 recovered, but cycle 47 is a material recovery/ingestion fault, not a passing cycle. At the latest inspection the process was still active and cycle 48 was the latest recorded checkpoint; four-, eight-, twelve-, and twenty-four-hour checkpoints were not complete. No duration is extrapolated. Benchmark runs used only disposable databases; they overlapped in time with the failure, but causality is not established.
+
+The streaming export changes the candidate binary materially. The active soak exercises the old binary and cannot establish acceptance evidence for the candidate. A fresh 250-target acceptance soak using the candidate is required after the change is ready; preserve and finish the existing soak independently to retain its recovery evidence.
+
+| Fleet target count | Phase 7 decision | Reason |
+| ---: | :--- | :--- |
+| 250 | **NO-GO** | Original soak incomplete, cycle 47 ingestion/SQLite lock failure, export RSS threshold exceeded, and candidate needs a new acceptance soak. |
+| 500 | **NO-GO (experimental)** | No completed candidate stability/acceptance soak at this scale. |
+| 1,000 | **NO-GO (experimental)** | No completed candidate stability/acceptance soak at this scale. |
+
+Candidate validation completed: Go tests and race tests across all packages, `go vet`, `go build`, `go mod verify`, `govulncheck`, Gitleaks, and Python/PTy tests (33 passed, including both PTY cases). The live soak itself was not restarted or interrupted.
+
 The runner resumes from `lab/state/soak-250/run.json` and `checkpoints.jsonl`, and keeps the same database. Launch or resume it with:
 
 ```sh

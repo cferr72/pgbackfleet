@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -219,6 +220,124 @@ func TestConsistentApplicationDatabaseBackup(t *testing.T) {
 	rows, e := copy.List(context.Background(), r.FleetID, "cluster01", "repo-east")
 	if e != nil || len(rows) != 3 {
 		t.Fatalf("backup records=%d err=%v", len(rows), e)
+	}
+}
+
+func TestExportToMatchesExportAndPreservesEvidence(t *testing.T) {
+	s, r := fixtureRequest(t, "stream-export.db")
+	defer s.Close()
+	if _, err := s.Import(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	var streamed bytes.Buffer
+	if err := s.ExportTo(context.Background(), r.FleetID, &streamed); err != nil {
+		t.Fatal(err)
+	}
+	buffered, err := s.Export(context.Background(), r.FleetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(streamed.Bytes(), buffered) {
+		t.Fatal("streaming export differs from byte-returning export")
+	}
+	var got struct {
+		Records   []Record `json:"records"`
+		Snapshots []struct {
+			SourceID string          `json:"source_id"`
+			Payload  json.RawMessage `json:"normalized_payload"`
+		} `json:"snapshots"`
+	}
+	if err = json.Unmarshal(streamed.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	wantRecords, err := s.List(context.Background(), r.FleetID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Records) != len(wantRecords) || len(got.Snapshots) != 3 {
+		t.Fatalf("records=%d want=%d snapshots=%d", len(got.Records), len(wantRecords), len(got.Snapshots))
+	}
+	for _, snapshot := range got.Snapshots {
+		if snapshot.SourceID != r.SourceID || len(snapshot.Payload) == 0 || !json.Valid(snapshot.Payload) {
+			t.Fatalf("snapshot evidence was not preserved: %+v", snapshot)
+		}
+	}
+}
+
+type exportFailWriter struct{ err error }
+
+func (w exportFailWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestExportToPropagatesWriterErrors(t *testing.T) {
+	s, _ := fixtureRequest(t, "stream-export-error.db")
+	defer s.Close()
+	want := errors.New("injected export write failure")
+	if err := s.ExportTo(context.Background(), "", exportFailWriter{want}); !errors.Is(err, want) {
+		t.Fatalf("ExportTo error=%v, want %v", err, want)
+	}
+}
+
+type pauseExportWriter struct {
+	started chan struct{}
+	resume  <-chan struct{}
+	once    sync.Once
+	buf     bytes.Buffer
+}
+
+func (w *pauseExportWriter) Write(p []byte) (int, error) {
+	w.buf.Write(p)
+	if bytes.Contains(p, []byte(`"fleet_id"`)) {
+		w.once.Do(func() { close(w.started); <-w.resume })
+	}
+	return len(p), nil
+}
+
+func TestExportSnapshotAllowsConcurrentIngestion(t *testing.T) {
+	s, r := fixtureRequest(t, "stream-export-concurrent.db")
+	defer s.Close()
+	if _, err := s.Import(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	s.DB.SetMaxOpenConns(2)
+	resume := make(chan struct{})
+	w := &pauseExportWriter{started: make(chan struct{}), resume: resume}
+	exportDone := make(chan error, 1)
+	go func() { exportDone <- s.ExportTo(context.Background(), r.FleetID, w) }()
+	<-w.started
+	r.ObservedAt = r.ObservedAt.Add(time.Hour)
+	r.IngestedAt = r.IngestedAt.Add(time.Hour)
+	r.SourceID = "concurrent-ingestion"
+	writeDone := make(chan error, 1)
+	go func() { _, writeErr := s.Import(context.Background(), r); writeDone <- writeErr }()
+	select {
+	case err := <-writeDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		close(resume)
+		<-exportDone
+		t.Fatal("concurrent ingestion blocked behind history export")
+	}
+	close(resume)
+	if err := <-exportDone; err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Snapshots []json.RawMessage `json:"snapshots"`
+	}
+	if err := json.Unmarshal(w.buf.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Snapshots) != 3 {
+		t.Fatalf("export snapshot included concurrent ingestion: %d snapshots", len(got.Snapshots))
+	}
+	var count int
+	if err := s.DB.QueryRow(`SELECT count(*) FROM metadata_observations`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 6 {
+		t.Fatalf("concurrent ingestion count=%d, want 6", count)
 	}
 }
 func TestImportTransactionRollsBackOnFailure(t *testing.T) {
