@@ -340,6 +340,31 @@ func TestExportSnapshotAllowsConcurrentIngestion(t *testing.T) {
 		t.Fatalf("concurrent ingestion count=%d, want 6", count)
 	}
 }
+
+func TestSQLiteOpenUsesWALAndFiveSecondBusyTimeout(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "wal-settings.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	var journalMode string
+	if err := s.DB.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatal(err)
+	}
+	if journalMode != "wal" {
+		t.Fatalf("journal_mode=%q, want wal", journalMode)
+	}
+
+	var busyTimeout int
+	if err := s.DB.QueryRow(`PRAGMA busy_timeout`).Scan(&busyTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if busyTimeout != 5000 {
+		t.Fatalf("busy_timeout=%d, want 5000", busyTimeout)
+	}
+}
+
 func TestImportTransactionRollsBackOnFailure(t *testing.T) {
 	ctx := context.Background()
 	s, r := fixtureRequest(t, "rollback.db")
