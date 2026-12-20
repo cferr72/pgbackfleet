@@ -2,9 +2,9 @@
 
 ## Status
 
-**Evidence gate: INCOMPLETE. Fleet support decisions: NO-GO at 250, 500, and 1,000 configured targets.**
+**Status (2026-12-20): evidence gate INCOMPLETE. The mandatory 250-target decision is NO-GO pending completion of the 24-hour soak and remaining acceptance evidence. Decisions at 500 and 1,000 remain NO-GO.**
 
-This report records the validated starting point and baseline measurements. It does not claim the acceptance targets have passed. Evidence below separates synthetic measurements from transport and real-deployment evidence.
+This report preserves the original baseline measurements and appends current validation evidence. It does not claim incomplete acceptance targets have passed. Evidence separates synthetic measurements from transport and real-deployment evidence.
 
 ## Baseline identity and measurement environment
 
@@ -83,13 +83,13 @@ For each size (50, 100, 250, 500, 1,000), report global concurrency 4 and 16 wit
 
 The real-deployment tier must separately name the actual PostgreSQL and pgBackRest versions, host count, repository topology, hardware limits, and seeded history volume. No backup or restore command may be used for this phase's measurements.
 
-## Evidence tiers and current status
+## Evidence tiers and current status at initial report
 
 | Tier | Evidence | Status |
 |---|---|---|
-| 1. Synthetic/in-process | Parser, policy, rendering, interaction and SQLite seed measurements above | Baseline recorded; sustained and fault workloads remain to run |
-| 2. SSH transport with emulated pgBackRest responses | Actual OpenSSH, pinned disposable host keys, controlled JSON and latency/failure responses | Not yet measured |
-| 3. Real PostgreSQL and pgBackRest deployments | Disposable real installations, separately labeled from emulation | Not yet measured; no backup/restore execution is permitted |
+| 1. Synthetic/in-process | Parser, policy, rendering, interaction and SQLite seed measurements above | Baseline recorded; see follow-up evidence below |
+| 2. SSH transport with emulated pgBackRest responses | Actual OpenSSH, pinned disposable host keys, controlled JSON and latency/failure responses | Campaign in progress; partial rows are not acceptance |
+| 3. Real PostgreSQL and pgBackRest deployments | Disposable real installations, separately labeled from emulation | Limited single-host lab collection completed; see follow-up evidence below |
 
 ## Initial engineering conclusions
 
@@ -108,7 +108,7 @@ The real-deployment tier must separately name the actual PostgreSQL and pgBackRe
 | 500 | **NO-GO** | Tier 1 optimized sample is 2.79 s and 37.9 MiB at 256 KiB/response. Actual transport, concurrency/latency profiles, TUI, and stability acceptance are missing. |
 | 1,000 | **NO-GO** | Tier 1 optimized sample is 3.94 s and 46.5 MiB at 256 KiB/response. Actual transport, real deployment, all-screen TUI, storage-fault and 24-hour stability evidence are missing. |
 
-These NO-GO decisions do not change the published 50-target evaluation scope.
+These initial NO-GO decisions do not change the published 50-target evaluation scope. Their current evidence details are superseded by the follow-up section below.
 
 ### Fault-injection acceptance matrix
 
@@ -127,7 +127,7 @@ These NO-GO decisions do not change the published 50-target evaluation scope.
 
 ### Soak and operational scope
 
-The 24-hour soak has **not been run**. No intermediate checkpoints or final stability report exist. SQLite sustained ingestion, concurrent readers, history growth/retention, WAL checkpoint behavior, disk-full recovery, and lock contention remain unmeasured. There are no enterprise-size TUI captures; existing PTY tests pass at 50-target demo size, while current performance measurements are synthetic row-level benchmarks.
+At the time this initial report was written, the 24-hour soak had not been run and no enterprise-size PTY captures existed. Follow-up status and measurements are recorded below.
 
 The only evidence-based sizing recommendation remains the published ceiling of 50 configured targets on the tested Linux amd64 environment. The existing default of four global workers and one operation per host remains the conservative starting point; this phase has not established a safe concurrency recommendation for enterprise transport. Configured fleets above 50 remain unsupported for evaluation claims until the open evidence is complete. No real PostgreSQL/pgBackRest version matrix was exercised in this phase, and no production or employer infrastructure was accessed.
 
@@ -135,14 +135,98 @@ The only evidence-based sizing recommendation remains the published ceiling of 5
 
 | Validation | Result |
 |---|---|
-| Go 1.25.6 `go test ./...` | PASS |
-| Go 1.25.6 `go test -race ./internal/app ./internal/history` | PASS |
-| Go 1.27.4 `go test -race ./...` | PASS, including TUI (237 s) |
-| `go vet ./...`, build, `go mod verify` | PASS on Go 1.25.6 and 1.27.4 |
-| Python/PTy suite | PASS, 19 tests including two PTY tests (Go 1.27.4 wrapper) |
-| govulncheck on Go 1.25.6 source | No reachable vulnerabilities; 8 imported-package and 42 required-module advisories were reported as not called/reachable |
-| Gitleaks on committed history | PASS, 38 commits scanned, zero findings |
+| Go 1.25.6 `go test ./...` | Historical result; current minimum is Go 1.26.12 |
+| Go 1.25.6 `go test -race ./internal/app ./internal/history` | Historical result; current minimum is Go 1.26.12 |
+| Go 1.27.4 `go test -race ./...` | Historical result; this toolchain has the advisory documented below |
+| `go vet ./...`, build, `go mod verify` | Historical result; current full results are below |
+| Python/PTy suite | Historical result; current suite result is below |
+| govulncheck on Go 1.25.6 source | Historical result; current supported toolchain results are below |
+| Gitleaks on committed history | Historical result; current scan results are below |
 
 A whole-directory Gitleaks scan also saw one ignored local lab key at `lab/state/id_ed25519`; that generated key is not tracked or included in this branch. A preliminary scan under the temporary Go 1.27.4 toolchain flagged a standard-library issue in that toolchain; the declared Go 1.25.6 scan produced no reachable findings.
 
-The provisional collection, RSS, navigation, cancellation, scheduler, and bounded-resource targets remain unchanged. The process-emulator timing values are not SSH collection acceptance results. No fleet-size PASS is inferred from tier 1. Check the current status on draft PR #7 for hosted CI associated with its exact HEAD; final reviewer sign-off remains pending.
+The provisional collection, RSS, navigation, cancellation, scheduler, and bounded-resource targets remain unchanged. The process-emulator timing values are not SSH collection acceptance results. No fleet-size PASS is inferred from tier 1. Current hosted CI status is recorded after the follow-up evidence below.
+
+## Follow-up validation evidence (2026-12-20)
+
+This section supersedes the earlier status statements above. The opening sections preserve the original baseline record. All acceptance thresholds remain the original published values; this update does not change them.
+
+### Collection pipeline and repeated memory measurements
+
+The dispatcher now normalizes and invokes the history callback synchronously as each successful response is received. The bounded worker/result channels apply backpressure when SQLite ingestion is slower than SSH. Callbacks are serialized in response completion order, rather than dispatch order. A regression test delays one host and verifies that the fast response is ingested first and callbacks never overlap. Cancellation is passed to `Store.Import`; a cancellation during ingestion produces a cancelled partial snapshot and represents undispatched work as missing evidence. SSH failures release capped raw stdout before retention. JSON parsing allocation volume remains cumulative and is not reduced by this change.
+
+The baseline source is `958dc000785f302e1ba1b3382dd5f841a2e9de8e`; the optimized code is the working tree derived from Phase 7 HEAD `a0143281ccada0690bc1ac3537f0d1993b48ec38`, including this follow-up’s context-aware ingestion cancellation and SSH-error raw-buffer release. A copied benchmark test was run against the baseline worktree. The benchmark has no `OnCollected` callback, so it isolates collection plus normalization; SQLite ingestion is measured separately below. Each benchmark invocation used a separate Go test process, one fixed-size refresh, Go 1.27.5, Linux amd64, and the same fake SSH script and 256 KiB response. The baseline matcher accidentally included 500 when selecting 50 and 1,000 when selecting 100, so those two baseline configurations have 10 repetitions; every other configuration has five. Values below report median and observed range.
+
+| Targets | Wall ms baseline → optimized | Peak RSS MiB baseline → optimized | Allocated MB/op baseline → optimized | Allocations/op baseline → optimized | GC cycles baseline → optimized | GC pause ms baseline → optimized |
+|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 185 [170–197] → 251 [195–268] | 64.5 [61.6–66.3] → 25.0 [23.4–28.3] | 169.11 [169.10–169.13] → 169.26 [169.21–169.29] | 39,363 [39,344–39,366] → 39,856 [39,720–40,030] | 14 [13–15] → 33 [31–37] | 11.8 [9.7–14.7] → 19.9 [10.6–28.8] |
+| 100 | 372 [322–385] → 464 [380–631] | 113.8 [110.7–117.0] → 26.6 [24.6–30.4] | 338.03 [338.03–338.05] → 338.36 [338.33–338.45] | 77,905 [77,833–77,954] → 78,963 [78,950–79,340] | 18 [18–19] → 64 [55–68] | 18.3 [14.9–23.4] → 38.6 [23.7–70.9] |
+| 250 | 900 [808–1,053] → 879 [860–931] | 263.2 [245.6–269.0] → 27.8 [26.8–30.2] | 844.56 [844.55–844.57] → 845.39 [845.38–845.47] | 193,329 [193,280–193,390] → 195,960 [195,900–196,350] | 23 [21–23] → 148 [146–153] | 32.6 [20.5–43.3] → 38.6 [30.8–39.3] |
+| 500 | 1,789 [1,731–1,853] → 1,841 [1,736–2,014] | 514.4 [478.3–545.6] → 33.6 [32.5–34.2] | 1,689.17 [1,689.05–1,689.25] → 1,690.87 [1,690.83–1,690.93] | 385,343 [385,000–385,770] → 391,021 [390,800–391,250] | 26 [25–27] → 239 [228–244] | 31.7 [22.4–38.2] → 79.2 [55.5–95.9] |
+| 1,000 | 3,533 [3,396–4,002] → 3,786 [3,525–4,113] | 1,021.5 [945.8–1,079.0] → 47.5 [43.4–51.0] | 3,377.97 [3,377.85–3,378.07] → 3,380.86 [3,380.80–3,381.01] | 769,848 [769,460–770,250] → 779,081 [778,570–779,480] | 29 [28–30] → 357 [345–367] | 45.1 [35.8–62.8] → 129.2 [91.4–148.1] |
+
+The peak-RSS reduction is clear and large. Wall time has no consistent improvement, cumulative allocation rose slightly, and the smaller live heap caused more frequent collection: at 1,000 targets median GC cycles rose from 29 to 357, with cumulative pause time from 45 to 129 ms. The optimized dispatcher remains justified by the memory result; no further JSON or collector optimization is justified by these measurements alone. These runs are process-isolated, but the 250-target soak was running in the background, so wall-time ranges include ordinary host contention. Reproduction uses five independent `go test -benchtime=1x -count=1` invocations per target size and the benchmark `BenchmarkPhase7LiveCollectionProcessEmulator` with `payload=256KiB`.
+
+### SQLite resilience and storage measurements
+
+Targeted tests now cover concurrent read-only history clients during writes, idempotent duplicate imports, repeated and out-of-order observations, empty inventory evidence, a 100 ms exclusive-lock timeout, `SQLITE_FULL` rollback, and SIGKILL during an open transaction followed by restart and `PRAGMA integrity_check`. In every fault case, previously committed evidence remained readable and uncommitted evidence was absent.
+
+An additional isolated storage-limit check seeded a disposable database from four read-only live repository collections, then applied `RLIMIT_FSIZE` at its 126,976-byte current size to the next collection process. Collection returned partial/UNKNOWN (exit 3); database size stayed at the limit; committed counts remained four imports, eight metadata observations, and eight backup observations; `history check` returned `ok`. This imposes a per-process filesystem file-size ceiling rather than filling the host filesystem.
+
+`BenchmarkPhase7LongHistoryReaders` appends 100 and 1,000 distinct snapshots for one target while a separate read-only client continuously reads history. At 100 snapshots the run yielded 47.8 imports/s, 729,088 database bytes, 20.0 ms median / 29.0 ms P95 import latency, 440 ms reader P95, and 21.3 MiB process peak RSS. At 1,000 snapshots it yielded 46.4 imports/s, 6,279,168 database bytes, 20.0 ms median / 30.7 ms P95 import latency, 2.12 s reader P95, and 36.7 MiB peak RSS. The reader loop is intentionally continuous and unpaced, so its tail is a stress measurement; it is not a normal interactive-read SLO. The benchmark is synthetic fixture evidence; the 24-hour repeated ingestion soak remains the sustained acceptance workload.
+
+### TUI and scheduler
+
+Actual PTY sessions exercised all eight screens at 50, 250, 500, and 1,000 targets on 120×40 terminals while the 250-target soak and ingestion ran. Interactive screen-switch P95 was 18.07, 21.55, 20.96, and 25.24 ms, respectively, below the unchanged 50 ms target. Captures are under `docs/screenshots/phase7-enterprise/`. Search, terminal resize, and selection identity were verified in PTY sessions at 250, 500, and 1,000 targets; selection remained on `target-0008` after visiting all eight screens and returning to Fleet. Live refresh cancellation was observed at 250, 500, and 1,000 targets, with Ctrl-C-to-visible-cancel response of 72, 61, and 106 ms in the recorded PTY runs. The interaction checks are recorded in `reports/phase7-tui-interactions.json`. The 1,000-target scheduler validator again passed all 30 strategy/seed cases with zero independent hard-constraint violations.
+
+### Toolchain security and regression
+
+`govulncheck` on Go 1.27.4 reports `GO-2026-7038` in `encoding/json`: malformed input can cause disproportionate CPU/memory use by constructing unused decode error values. This advisory affects Go 1.27 versions before 1.27.5, including 1.27.4, and the scan found reachable paths in `metadata.Normalize`, the TUI JSON decoder, history policy-assessment marshaling, and CLI JSON output. The Go 1.27.4 scan also reported five unreachable required-module advisories. The fix is documented in the [Go vulnerability report](https://pkg.go.dev/vuln/GO-2026-7038); Go’s [release history](https://go.dev/doc/devel/release) lists the 1.27.5 JSON security fix. The module minimum is now Go 1.26.12, CI is pinned to Go 1.27.5, and `govulncheck` reports no vulnerabilities on either current toolchain. Full Go tests, race detector, vet, build, module verification, and govulncheck passed on Go 1.26.12; the same full test, race, vet, build, and module verification suite passed on Go 1.27.5. Go 1.27.4 reproduced the reachable `GO-2026-7038` finding. Python/PTy regressions passed: the final local discovery run collected 30 tests and skipped 1 environment-dependent test. Gitleaks scanned 40 committed revisions and the staged change set (~96 KB) with no findings. Hosted CI on the final PR HEAD is pending.
+
+The `govulncheck` run on Go 1.27.4 is recorded as an expected security-gate failure on the vulnerable toolchain, not a product regression. The pinned release and declared minimum toolchains pass the same security scan.
+
+### Updated acceptance decisions and remaining evidence
+
+| Configured targets | Decision | Evidence status |
+|---:|---|---|
+| 250 | **NO-GO pending mandatory evidence** | Optimized collection RSS and PTY P95 are below their unchanged thresholds, and SQLite recovery passed locally. Tier 2 matrix and 24-hour soak are incomplete. Concurrent full-history export peaked above 250 MiB per process, so a limited scope increase is not yet supported. |
+| 500 | **NO-GO** | Synthetic process-emulator RSS is below the unchanged target, and all-screen PTY/navigation checks completed. The Tier 2 matrix and sustained stability evidence remain incomplete. |
+| 1,000 | **NO-GO** | Synthetic process-emulator RSS is below the unchanged target, scheduler hard-constraint validation passed, and PTY interaction checks completed. The Tier 2 matrix and sustained stability evidence remain incomplete. Tier 3 evidence is limited to two-target read-only lab collection. |
+
+Tier 2 uses eight disposable, pinned OpenSSH endpoints and controlled pgBackRest response emulators. The fixed matrix is 3 profiles × 5 fleet sizes × 4 concurrency pairs, with two logical repositories distributed across four shared physical repositories. Campaign output identifies PostgreSQL 17.x and pgBackRest 2.60.1 as emulated versions. At this report snapshot, 36 of 60 combinations are recorded: LAN at all five sizes and Regional at 50, 100, 250, and 500 targets, with all four concurrency pairs for each listed size. Degraded and Regional 1,000 remain outstanding. Partial rows are not fleet acceptance. The JSONL report is flushed after every run, and the runner skips completed profile/size/concurrency combinations on restart. The command is:
+
+```sh
+cd /home/claudio/Documenti/Sviluppo/pgbackfleet
+agent_socket=$(cat lab/state/phase7-soak-agent.sock)
+setsid -f env SSH_AUTH_SOCK="$agent_socket" python3 scripts/phase7-transport-campaign.py \
+  --binary "$PWD/lab/state/pgbackfleet-phase7" \
+  --state-dir "$PWD/lab/state/phase7-transport" \
+  --known-hosts "$PWD/lab/state/phase7-known-hosts" \
+  --response "$PWD/lab/state/phase7-response.json" \
+  --delay "$PWD/lab/state/phase7-delay-ms" \
+  --fault-map "$PWD/lab/state/phase7-fault-map" \
+  --fixture "$PWD/testdata/fixtures/default.json" \
+  --report "$PWD/reports/phase7-ssh-matrix.jsonl" \
+  >> lab/state/phase7-transport-runner.log 2>&1
+```
+
+Tier 3 used three disposable containers on one physical host (Linux 7.0.0-44-generic x86_64; Intel Core i7-1185G7, 4 cores/8 threads, 31 GiB RAM): `pg15` runs PostgreSQL 15.20 and pgBackRest 2.60.1, `pg17` runs PostgreSQL 17.12 and pgBackRest 2.60.1, and `slow` runs the PostgreSQL 15.20 image with a response delay. All three use the single local Docker volume `lab_shared_repository`; each PostgreSQL configuration exposes repository indexes 1 and 2 on that shared volume. Read-only collection observed two full-backup metadata entries in each of the four `pg15`/`pg17` repository observations (eight backup entries total, labels dated 2026-12-17). No backup or restore command was executed for this validation. This single-host, one-volume lab does not replace larger deployment evidence.
+
+Separate real OpenSSH fault checks produced `UNKNOWN` with two repository errors and zero observations for both a missing SSH user and an empty/wrong pinned-host-key file. For a network interruption, the disposable `slow` SSH container was paused during a 2-second-timeout collection: the command returned partial/UNKNOWN (exit 3), `pg15` and `pg17` each completed both repositories (four observations total), and only the paused target failed. Through pinned SSH, malformed JSON and a 16 MiB + 1 byte response each returned the expected UNKNOWN/exit 3 with two repository errors and zero observations. These injected exit-3 outcomes are expected fault-test results, not test failures. The fixed transport matrix remains incomplete.
+
+The restart-aware 250-target soak is running with repeated SSH collection and SQLite ingestion, scheduler evaluation, a concurrent full-history export reader, integrity checks, and a controlled failure every tenth cycle. The 1-hour checkpoint was recorded at 3,704.96 active seconds, cycle 16; the latest observed cycle 17 reached 3,999.51 active seconds with a 52,592,640-byte database. Collection, scheduler, reader, and integrity commands exited successfully in that cycle. Collection peak RSS was 31.0 MiB, scheduler peak RSS 80.9 MiB, and the full-history export reader peak RSS 414.5 MiB. Earlier reader peaks reached 323.4 MiB at cycle 13. The high reader value is specific to exporting the entire accumulating history; it is included as a stress result and keeps the overall 250-target decision NO-GO until its scope is assessed. The required 4-, 8-, 12-, and 24-hour checkpoints remain pending. The soak must remain pending until 24 actual active elapsed hours and all five 1/4/8/12/24-hour checkpoints are recorded. Do not infer completion from process detachment or downtime between restarts.
+
+The runner resumes from `lab/state/soak-250/run.json` and `checkpoints.jsonl`, and keeps the same database. Launch or resume it with:
+
+```sh
+cd /home/claudio/Documenti/Sviluppo/pgbackfleet
+agent_socket=$(cat lab/state/phase7-soak-agent.sock)
+setsid -f env SSH_AUTH_SOCK="$agent_socket" python3 scripts/phase7-soak.py \
+  --binary "$PWD/lab/state/pgbackfleet" \
+  --config "$PWD/lab/state/phase7-soak.yaml" \
+  --fault-config "$PWD/lab/state/phase7-soak-fault.yaml" \
+  --database "$PWD/lab/state/phase7-soak.sqlite" \
+  --state-dir "$PWD/lab/state/soak-250" \
+  --duration-hours 24 --interval-seconds 300 \
+  >> lab/state/soak-250-runner.log 2>&1
+```

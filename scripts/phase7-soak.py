@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Restart-aware 250-target lab soak; all inputs must point at disposable lab state."""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+CHECKPOINT_HOURS = (1, 4, 8, 12, 24)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def read_proc(pid: int) -> tuple[int, int, int, int] | None:
+    """Return RSS bytes, fd count, thread count, and CPU seconds for one process."""
+    base = Path(f"/proc/{pid}")
+    try:
+        status = (base / "status").read_text()
+        rss = next(int(line.split()[1]) * 1024 for line in status.splitlines() if line.startswith("VmRSS:"))
+        threads = next(int(line.split()[1]) for line in status.splitlines() if line.startswith("Threads:"))
+        ticks = os.sysconf("SC_CLK_TCK")
+        fields = (base / "stat").read_text().split()
+        cpu = (int(fields[13]) + int(fields[14])) / ticks
+        return rss, len(list((base / "fd").iterdir())), threads, cpu
+    except (FileNotFoundError, PermissionError, ProcessLookupError, StopIteration, ValueError, IndexError):
+        return None
+
+
+def process_snapshot() -> tuple[int, int]:
+    """Count pgbackfleet and system SSH processes visible to this user."""
+    fleet, ssh = 0, 0
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = (entry / "cmdline").read_bytes().split(b"\0")
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+        program = Path(argv[0].decode(errors="ignore")).name if argv and argv[0] else ""
+        if program == "pgbackfleet":
+            fleet += 1
+        if program == "ssh" and b"-T" in argv:
+            ssh += 1
+    return fleet, ssh
+
+
+def completed_cycles(rows_path: Path) -> int:
+    if not rows_path.exists():
+        return 0
+    count = 0
+    for line in rows_path.read_text().splitlines():
+        try:
+            count += json.loads(line).get("kind") == "cycle"
+        except (ValueError, TypeError):
+            continue
+    return count
+
+
+def run_logged(command: list[str], stdout: Path, stderr: Path) -> tuple[int, dict[str, float | int]]:
+    """Run and sample RSS, CPU, threads, descriptors, and SSH child counts."""
+    with stdout.open("wb") as out, stderr.open("wb") as err:
+        process = subprocess.Popen(command, stdout=out, stderr=err, close_fds=True)
+        peak_rss = peak_fds = peak_threads = peak_ssh = peak_fleet = 0
+        cpu_seconds = 0.0
+        while process.poll() is None:
+            sample = read_proc(process.pid)
+            if sample:
+                rss, fds, threads, cpu = sample
+                peak_rss, peak_fds = max(peak_rss, rss), max(peak_fds, fds)
+                peak_threads, cpu_seconds = max(peak_threads, threads), max(cpu_seconds, cpu)
+            fleet_count, ssh_count = process_snapshot()
+            peak_fleet, peak_ssh = max(peak_fleet, fleet_count), max(peak_ssh, ssh_count)
+            time.sleep(0.2)
+        code = process.wait()
+    return code, {"peak_rss_bytes": peak_rss, "peak_fds": peak_fds, "peak_threads": peak_threads, "cpu_seconds": cpu_seconds, "peak_pgbackfleet_processes": peak_fleet, "peak_ssh_processes": peak_ssh}
+
+
+def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, state_dir: Path, duration_hours: float, interval_seconds: int) -> int:
+    state_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = state_dir / "runner.lock"
+    with lock_path.open("a+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("another Phase 7 soak runner already holds the state lock")
+        meta_path = state_dir / "run.json"
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text())
+            active_base = float(meta.get("active_seconds", 0))
+        else:
+            active_base = 0.0
+            meta = {"started_at": utc_now(), "duration_hours": duration_hours, "active_seconds": 0.0, "targets": 250, "database": str(database), "config": str(config)}
+        process_started = time.time()
+        meta.update({"runner_pid": os.getpid(), "last_resumed_at": utc_now()})
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+        log_dir = state_dir / "cycles"
+        log_dir.mkdir(exist_ok=True)
+        rows_path = state_dir / "checkpoints.jsonl"
+        recorded = set()
+        if rows_path.exists():
+            for line in rows_path.read_text().splitlines():
+                try:
+                    row = json.loads(line)
+                    if row.get("kind") == "checkpoint":
+                        recorded.add(row["checkpoint_hours"])
+                except (ValueError, KeyError):
+                    continue
+        cycle = completed_cycles(rows_path)
+        while active_base + time.time() - process_started < duration_hours * 3600:
+            cycle += 1
+            prefix = log_dir / f"cycle-{cycle:05d}"
+            failing = cycle % 10 == 0
+            chosen_config = fault_config if failing else config
+            command = [str(binary), "collect", "--config", str(chosen_config), "--ingest-history", "--history-db", str(database), "--max-concurrency", "4", "--per-host-concurrency", "1", "--target-timeout", "10s", "--json"]
+            started_cycle = time.monotonic()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                reader = pool.submit(run_logged, [str(binary), "history", "export", "--database", str(database), "--output", str(prefix) + "-reader.json"], Path(str(prefix) + "-reader.out"), Path(str(prefix) + "-reader.err"))
+                code, metrics = run_logged(command, Path(str(prefix) + ".json"), Path(str(prefix) + ".err"))
+                reader_code, reader_metrics = reader.result()
+            schedule_code, schedule_metrics = run_logged([str(binary), "schedule", "recommend", "--config", str(config), "--history", str(database), "--horizon", "24h", "--format", "json"], Path(str(prefix) + "-schedule.json"), Path(str(prefix) + "-schedule.err"))
+            check_code, check_metrics = run_logged([str(binary), "history", "check", "--database", str(database)], Path(str(prefix) + "-integrity.out"), Path(str(prefix) + "-integrity.err"))
+            elapsed = active_base + time.time() - process_started
+            row = {"kind": "cycle", "cycle": cycle, "at": utc_now(), "elapsed_seconds": elapsed, "collection_seconds": time.monotonic() - started_cycle, "controlled_failure": failing, "collection_exit": code, "reader_exit": reader_code, "schedule_exit": schedule_code, "integrity_exit": check_code, "collection": metrics, "reader": reader_metrics, "schedule": schedule_metrics, "integrity": check_metrics, "database_bytes": database.stat().st_size if database.exists() else 0}
+            with rows_path.open("a") as stream:
+                stream.write(json.dumps(row, sort_keys=True) + "\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            meta["active_seconds"] = elapsed
+            meta["last_checkpoint_at"] = utc_now()
+            meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+            for hours in CHECKPOINT_HOURS:
+                if elapsed >= hours * 3600 and hours not in recorded:
+                    checkpoint = {"kind": "checkpoint", "checkpoint_hours": hours, "actual_elapsed_seconds": elapsed, "at": utc_now(), "cycle": cycle, "database_bytes": row["database_bytes"], "last_cycle_status": row}
+                    with rows_path.open("a") as stream:
+                        stream.write(json.dumps(checkpoint, sort_keys=True) + "\n")
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    recorded.add(hours)
+            print(json.dumps(row, sort_keys=True), flush=True)
+            remaining = interval_seconds - (time.monotonic() - started_cycle)
+            if remaining > 0:
+                time.sleep(remaining)
+        return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("lab/state/pgbackfleet"))
+    parser.add_argument("--config", type=Path, default=Path("lab/state/phase7-soak.yaml"))
+    parser.add_argument("--fault-config", type=Path, default=Path("lab/state/phase7-soak-fault.yaml"))
+    parser.add_argument("--database", type=Path, default=Path("lab/state/phase7-soak.sqlite"))
+    parser.add_argument("--state-dir", type=Path, default=Path("lab/state/soak-250"))
+    parser.add_argument("--duration-hours", type=float, default=24)
+    parser.add_argument("--interval-seconds", type=int, default=300)
+    args = parser.parse_args()
+    try:
+        return run_soak(args.binary.resolve(), args.config.resolve(), args.fault_config.resolve(), args.database.resolve(), args.state_dir.resolve(), args.duration_hours, args.interval_seconds)
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
+        print(f"phase7-soak: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

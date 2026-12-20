@@ -5,8 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -236,6 +240,241 @@ func TestImportTransactionRollsBackOnFailure(t *testing.T) {
 		if n != 0 {
 			t.Fatalf("transaction left %d rows in %s", n, table)
 		}
+	}
+}
+
+func TestSQLiteFullRollsBackImportAndPreservesHistoricalEvidence(t *testing.T) {
+	s, request := fixtureRequest(t, "disk-full.db")
+	defer s.Close()
+	if _, err := s.Import(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	var pageCount int
+	if err := s.DB.QueryRow(`PRAGMA page_count`).Scan(&pageCount); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(fmt.Sprintf(`PRAGMA max_page_count=%d`, pageCount)); err != nil {
+		t.Fatal(err)
+	}
+	request.ObservedAt = request.ObservedAt.Add(time.Hour)
+	request.IngestedAt = request.IngestedAt.Add(time.Hour)
+	request.SourceID = "disk-full-second-snapshot"
+	if _, err := s.Import(context.Background(), request); err == nil || !strings.Contains(strings.ToLower(err.Error()), "full") {
+		t.Fatalf("bounded disposable database did not reject the growing import: %v", err)
+	}
+	var imports, backups int
+	if err := s.DB.QueryRow(`SELECT count(*) FROM import_history`).Scan(&imports); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB.QueryRow(`SELECT count(*) FROM backup_observations`).Scan(&backups); err != nil {
+		t.Fatal(err)
+	}
+	if imports != 1 || backups != 4 {
+		t.Fatalf("failed full-database transaction changed prior evidence: imports=%d backups=%d", imports, backups)
+	}
+	check, err := s.IntegrityCheck(context.Background())
+	if err != nil || len(check) != 1 || check[0] != "ok" {
+		t.Fatalf("integrity after SQLITE_FULL=%v err=%v", check, err)
+	}
+}
+
+func TestConcurrentHistoryReadersAndWriterRetainConsistentEvidence(t *testing.T) {
+	writer, request := fixtureRequest(t, "concurrent-history.db")
+	defer writer.Close()
+	if _, err := writer.Import(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	readers := make([]*Store, 4)
+	for index := range readers {
+		var err error
+		readers[index], err = OpenReadOnly(databasePath(t, writer.DB))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer readers[index].Close()
+	}
+	var group sync.WaitGroup
+	readerErrors := make(chan error, len(readers)*8)
+	for _, reader := range readers {
+		group.Add(1)
+		go func(store *Store) {
+			defer group.Done()
+			for iteration := 0; iteration < 8; iteration++ {
+				rows, err := store.List(context.Background(), request.FleetID, "cluster01", "repo-east")
+				if err != nil || len(rows) < 3 {
+					readerErrors <- fmt.Errorf("concurrent reader lost evidence rows=%d err=%v", len(rows), err)
+					return
+				}
+			}
+		}(reader)
+	}
+	for iteration := 0; iteration < 5; iteration++ {
+		next := request
+		next.ObservedAt = request.ObservedAt.Add(time.Duration(iteration+1) * time.Minute)
+		next.IngestedAt = request.IngestedAt.Add(time.Duration(iteration+1) * time.Minute)
+		next.SourceID = fmt.Sprintf("concurrent-%02d", iteration)
+		if _, err := writer.Import(context.Background(), next); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group.Wait()
+	close(readerErrors)
+	for err := range readerErrors {
+		t.Error(err)
+	}
+	check, err := writer.IntegrityCheck(context.Background())
+	if err != nil || len(check) != 1 || check[0] != "ok" {
+		t.Fatalf("concurrent reader/writer integrity=%v err=%v", check, err)
+	}
+}
+
+func TestSQLiteBusyTimeoutPreservesExistingSnapshot(t *testing.T) {
+	writer, request := fixtureRequest(t, "busy-timeout.db")
+	defer writer.Close()
+	if _, err := writer.Import(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	path := databasePath(t, writer.DB)
+	if _, err := writer.DB.Exec(`PRAGMA busy_timeout=100`); err != nil {
+		t.Fatal(err)
+	}
+	lockDB, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockDB.Close()
+	lock, err := lockDB.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if _, err = lock.ExecContext(context.Background(), `BEGIN EXCLUSIVE`); err != nil {
+		t.Fatal(err)
+	}
+	next := request
+	next.ObservedAt = request.ObservedAt.Add(time.Hour)
+	next.SourceID = "blocked-by-exclusive-lock"
+	started := time.Now()
+	if _, err = writer.Import(context.Background(), next); err == nil || !strings.Contains(strings.ToLower(err.Error()), "locked") {
+		t.Fatalf("exclusive writer lock did not fail at SQLite busy timeout: %v", err)
+	}
+	if elapsed := time.Since(started); elapsed < 75*time.Millisecond || elapsed > time.Second {
+		t.Fatalf("busy timeout elapsed=%s, want about 100ms", elapsed)
+	}
+	if _, err = lock.ExecContext(context.Background(), `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	check, err := writer.IntegrityCheck(context.Background())
+	if err != nil || len(check) != 1 || check[0] != "ok" {
+		t.Fatalf("integrity after lock contention=%v err=%v", check, err)
+	}
+}
+
+func databasePath(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.Query(`PRAGMA database_list`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sequence int
+		var name, path string
+		if err := rows.Scan(&sequence, &name, &path); err != nil {
+			t.Fatal(err)
+		}
+		if name == "main" {
+			return path
+		}
+	}
+	t.Fatal("SQLite main database path missing")
+	return ""
+}
+
+func TestImportAbruptTerminationHelper(t *testing.T) {
+	if os.Getenv("PG_BACKFLEET_CRASH_HELPER") != "1" {
+		return
+	}
+	database, marker := os.Getenv("PG_BACKFLEET_CRASH_DATABASE"), os.Getenv("PG_BACKFLEET_CRASH_MARKER")
+	s, err := Open(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(`PRAGMA cache_size=1`); err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < 2000; index++ {
+		_, err = tx.Exec(`INSERT INTO import_history VALUES(?,?,?,?,?,?,?,?,?)`, fmt.Sprintf("crash-%04d", index), "pgbackfleet-example", strings.Repeat("x", 1024), "killed-process", time.Now().UTC().Format(time.RFC3339Nano), 1, 4, 0, "uncommitted")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = os.WriteFile(marker, []byte("uncommitted transaction open"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {}
+}
+
+func TestImportAbruptTerminationRecoversCommittedEvidence(t *testing.T) {
+	seed, request := fixtureRequest(t, "unused-seed.db")
+	_ = seed.Close()
+	path := filepath.Join(t.TempDir(), "abrupt-process-death.sqlite")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Import(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	marker := path + ".transaction-open"
+	command := exec.Command(os.Args[0], "-test.run=^TestImportAbruptTerminationHelper$")
+	command.Env = append(os.Environ(), "PG_BACKFLEET_CRASH_HELPER=1", "PG_BACKFLEET_CRASH_DATABASE="+path, "PG_BACKFLEET_CRASH_MARKER="+marker)
+	if err = command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err = os.Stat(marker); err == nil {
+			break
+		}
+		if command.ProcessState != nil {
+			t.Fatalf("crash helper exited before opening transaction: %v", command.ProcessState)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err = os.Stat(marker); err != nil {
+		_ = command.Process.Kill()
+		_ = command.Wait()
+		t.Fatalf("helper never opened the uncommitted transaction: %v", err)
+	}
+	if err = command.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = command.Wait()
+	recovered, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer recovered.Close()
+	check, err := recovered.IntegrityCheck(context.Background())
+	if err != nil || len(check) != 1 || check[0] != "ok" {
+		t.Fatalf("recovery integrity=%v err=%v", check, err)
+	}
+	var uncommitted int
+	if err = recovered.DB.QueryRow(`SELECT count(*) FROM import_history WHERE import_id LIKE 'crash-%'`).Scan(&uncommitted); err != nil {
+		t.Fatal(err)
+	}
+	if uncommitted != 0 {
+		t.Fatalf("abrupt process death exposed %d uncommitted imports", uncommitted)
+	}
+	rows, err := recovered.List(context.Background(), request.FleetID, "cluster01", "repo-east")
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("committed evidence after restart records=%d err=%v", len(rows), err)
 	}
 }
 func TestCorruptDatabaseRejected(t *testing.T) {

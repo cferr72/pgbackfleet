@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -112,13 +113,19 @@ func BenchmarkPhase7LiveCollectionProcessEmulator(b *testing.B) {
 				c, opt, now := phase7ProcessFleet(b, targetCount, payload)
 				b.ReportAllocs()
 				b.SetBytes(int64(targetCount * len(c.Targets[0].Repositories) * len(payload)))
+				var before runtime.MemStats
+				runtime.ReadMemStats(&before)
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					if _, err := collectLive(context.Background(), c, c.Targets, opt, now); err != nil {
 						b.Fatal(err)
 					}
 				}
+				var after runtime.MemStats
+				runtime.ReadMemStats(&after)
 				b.ReportMetric(peakRSSMiB(b), "peak-RSS-MiB")
+				b.ReportMetric(float64(after.NumGC-before.NumGC), "GC-cycles")
+				b.ReportMetric(float64(after.PauseTotalNs-before.PauseTotalNs)/1e6, "GC-pause-ms")
 			})
 		}
 	}

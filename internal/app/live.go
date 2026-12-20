@@ -111,7 +111,11 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 			inFlight--
 			activeByHost[x.task.target.HostID]--
 			if x.err == nil {
-				x = normalizeLiveResult(x, opt)
+				x = normalizeLiveResult(ctx, x, opt)
+			} else {
+				// SSH adapters may return capped stdout together with an error. The
+				// bytes are not evidence and should not remain live for the fleet pass.
+				x.raw = nil
 			}
 			got[key{x.task.target.ID, x.task.repo.ID}] = x
 			completed++
@@ -192,7 +196,7 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 // normalizeLiveResult converts one completed response before it is retained in
 // the fleet result map. Raw payload storage is bounded by active workers and
 // their result buffer, rather than by the total fleet size.
-func normalizeLiveResult(x liveResult, opt Options) liveResult {
+func normalizeLiveResult(ctx context.Context, x liveResult, opt Options) liveResult {
 	observed := x.completedAt
 	if observed.IsZero() {
 		observed = time.Now().UTC()
@@ -212,7 +216,7 @@ func normalizeLiveResult(x liveResult, opt Options) liveResult {
 		}
 	}
 	if opt.OnCollected != nil {
-		x.ingestErr = opt.OnCollected(x.task.target, x.task.repo, x.raw, observed)
+		x.ingestErr = opt.OnCollected(ctx, x.task.target, x.task.repo, x.raw, observed)
 	}
 	x.raw = nil
 	return x

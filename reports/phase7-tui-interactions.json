@@ -1,0 +1,68 @@
+{
+  "terminal": "120x40 resized to 100x30",
+  "runs": [
+    {
+      "targets": 250,
+      "screens": [
+        "Fleet",
+        "Backups",
+        "Scheduler",
+        "Resources",
+        "History",
+        "Policy",
+        "PITR",
+        "Diagnostics"
+      ],
+      "selection_before_after": [
+        "target-0008",
+        "target-0008"
+      ],
+      "selection_preserved": true,
+      "search_visible": true,
+      "resize_processed": true,
+      "alive": true
+    },
+    {
+      "targets": 500,
+      "screens": [
+        "Fleet",
+        "Backups",
+        "Scheduler",
+        "Resources",
+        "History",
+        "Policy",
+        "PITR",
+        "Diagnostics"
+      ],
+      "selection_before_after": [
+        "target-0008",
+        "target-0008"
+      ],
+      "selection_preserved": true,
+      "search_visible": true,
+      "resize_processed": true,
+      "alive": true
+    },
+    {
+      "targets": 1000,
+      "screens": [
+        "Fleet",
+        "Backups",
+        "Scheduler",
+        "Resources",
+        "History",
+        "Policy",
+        "PITR",
+        "Diagnostics"
+      ],
+      "selection_before_after": [
+        "target-0008",
+        "target-0008"
+      ],
+      "selection_preserved": true,
+      "search_visible": true,
+      "resize_processed": true,
+      "alive": true
+    }
+  ]
+}

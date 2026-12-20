@@ -1,0 +1,51 @@
+services:
+  emu00: &emulator
+    build: {context: ., dockerfile: Dockerfile, args: {POSTGRES_VERSION: "17"}}
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu00, LAB_STANZA: main}
+    ports: ["127.0.0.1:2230:22"]
+    volumes: &emulator-volumes
+      - ./state/authorized_keys:/lab/authorized_keys:ro
+      - ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro
+      - ./state/phase7-response.json:/lab/response.json:ro
+      - ./state/phase7-delay-ms:/lab/delay-ms:ro
+      - ./state/phase7-fault-map:/lab/fault-map:ro
+      - ./state/emulator-id-00:/lab/endpoint-id:ro
+      - phase7-repository:/repo
+  emu01:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu01, LAB_STANZA: main}
+    ports: ["127.0.0.1:2231:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-01:/lab/endpoint-id:ro, phase7-repository:/repo]
+  emu02:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu02, LAB_STANZA: main}
+    ports: ["127.0.0.1:2232:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-02:/lab/endpoint-id:ro, phase7-repository:/repo]
+  emu03:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu03, LAB_STANZA: main}
+    ports: ["127.0.0.1:2233:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-03:/lab/endpoint-id:ro, phase7-repository:/repo]
+  emu04:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu04, LAB_STANZA: main}
+    ports: ["127.0.0.1:2234:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-04:/lab/endpoint-id:ro, phase7-repository:/repo]
+  emu05:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu05, LAB_STANZA: main}
+    ports: ["127.0.0.1:2235:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-05:/lab/endpoint-id:ro, phase7-repository:/repo]
+  emu06:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu06, LAB_STANZA: main}
+    ports: ["127.0.0.1:2236:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-06:/lab/endpoint-id:ro, phase7-repository:/repo]
+  emu07:
+    <<: *emulator
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, LAB_ID: emu07, LAB_STANZA: main}
+    ports: ["127.0.0.1:2237:22"]
+    volumes: [./state/authorized_keys:/lab/authorized_keys:ro, ./state/pg17.conf:/etc/pgbackrest/pgbackrest.conf:ro, ./controlled-pgbackrest.sh:/usr/local/bin/pgbackrest:ro, ./state/phase7-response.json:/lab/response.json:ro, ./state/phase7-delay-ms:/lab/delay-ms:ro, ./state/phase7-fault-map:/lab/fault-map:ro, ./state/emulator-id-07:/lab/endpoint-id:ro, phase7-repository:/repo]
+volumes:
+  phase7-repository: {name: lab_shared-repository, external: true}
