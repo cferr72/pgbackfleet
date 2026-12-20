@@ -41,6 +41,11 @@ class Phase7TransportCampaignTest(unittest.TestCase):
         self.assertEqual(physical_repositories, {f"shared-repo-{index}" for index in range(4)})
         self.assertEqual({repo["physical_id"] for repo in config["targets"][0]["repositories"]}, {"shared-repo-0", "shared-repo-2"})
 
+    def test_generated_yaml_uses_dependency_free_json_syntax(self):
+        config = TRANSPORT.fleet_config(2, ROOT / "lab/state/phase7-known-hosts")
+        serialized = TRANSPORT.serialize_fleet_config(config)
+        self.assertEqual(json.loads(serialized), config)
+
     def test_resource_sampler_handles_processes_that_exit_during_proc_scan(self):
         self.assertIsNone(TRANSPORT.sample_process(2_147_483_647))
 

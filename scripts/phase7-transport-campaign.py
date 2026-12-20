@@ -12,8 +12,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import yaml
-
 PROFILES = (("LAN", 1, 16 << 10), ("Regional", 25, 64 << 10), ("Degraded", 100, 256 << 10))
 FLEET_SIZES = (250, 50, 100, 500, 1000)
 CONCURRENCY = ((4, 1), (4, 2), (16, 1), (16, 2))
@@ -54,6 +52,11 @@ def fleet_config(target_count: int, known_hosts: Path) -> dict:
 
 def profile_fault_map(profile: str) -> str:
     return "emu06=intermittent\nemu07=slow\n" if profile == "Degraded" else ""
+
+
+def serialize_fleet_config(config: dict) -> str:
+    """Write JSON, which is valid YAML 1.2 and needs no PyYAML dependency."""
+    return json.dumps(config, indent=2) + "\n"
 
 
 def sample_process(pid: int) -> tuple[int, int, int, float] | None:
@@ -138,7 +141,7 @@ def run_campaign(binary: Path, state_dir: Path, known_hosts: Path, response_path
         configured_delay_ns = delay_ms * 1_000_000
         for target_count in FLEET_SIZES:
             config_path = state_dir / f"{profile.lower()}-{target_count}.yaml"
-            config_path.write_text(yaml.safe_dump(fleet_config(target_count, known_hosts), sort_keys=False))
+            config_path.write_text(serialize_fleet_config(fleet_config(target_count, known_hosts)))
             for global_limit, host_limit in CONCURRENCY:
                 name = f"{profile.lower()}-{target_count}-global{global_limit}-host{host_limit}"
                 if (profile, target_count, global_limit, host_limit) in completed:
