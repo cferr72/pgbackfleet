@@ -117,7 +117,8 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
                 except (ValueError, KeyError):
                     continue
         cycle = completed_cycles(rows_path)
-        while active_base + time.time() - process_started < duration_hours * 3600:
+        required = {hours for hours in CHECKPOINT_HOURS if hours <= duration_hours}
+        while active_base + time.time() - process_started < duration_hours * 3600 or not required.issubset(recorded):
             cycle += 1
             prefix = log_dir / f"cycle-{cycle:05d}"
             failing = cycle % 10 == 0

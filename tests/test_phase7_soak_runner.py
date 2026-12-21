@@ -13,6 +13,23 @@ SPEC.loader.exec_module(SOAK)
 
 
 class Phase7SoakRunnerTest(unittest.TestCase):
+    def test_runs_final_cycle_when_deadline_passes_during_interval(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state = root / "state"
+            state.mkdir()
+            (state / "run.json").write_text(json.dumps({"active_seconds": 3599}))
+            database = root / "history.sqlite"
+            database.touch()
+            clock = iter([0, 2, 2, 2])
+            with patch.object(SOAK.time, "time", side_effect=lambda: next(clock)), \
+                 patch.object(SOAK.time, "monotonic", return_value=0), \
+                 patch.object(SOAK, "run_logged", return_value=(0, {})):
+                self.assertEqual(SOAK.run_soak(root / "binary", root / "normal", root / "fault", database, state, 1, 0), 0)
+            records = [json.loads(line) for line in (state / "checkpoints.jsonl").read_text().splitlines()]
+            self.assertEqual([r["checkpoint_hours"] for r in records if r["kind"] == "checkpoint"], [1])
+            self.assertGreaterEqual(records[-1]["actual_elapsed_seconds"], 3600)
+
     def test_restart_cycle_counter_ignores_checkpoint_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             rows = Path(temporary) / "checkpoints.jsonl"
