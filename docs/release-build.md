@@ -1,17 +1,53 @@
-# Reproducible Linux amd64 release artifacts
+# Build and publish a release
 
-Current pre-release: `v0.5.0-alpha.3`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license. Published artifacts and `SHA256SUMS` are attached to the [GitHub pre-release](https://github.com/cferr72/pgbackfleet/releases/tag/v0.5.0-alpha.3).
+A version tag starts the [release workflow](../.github/workflows/release.yml). It tests, builds, signs and attests the archives, then creates a **draft** release. Nothing is public until the maintainer publishes the draft.
 
-Use Go 1.27.5, Linux amd64, and the committed module checksums for the prepared build:
+`v0.5.0-alpha.3` and earlier were built by hand, without a signature. Users can check newer releases with [these steps](verify-release.md).
+
+## What the workflow does
+
+| Job | Work | Extra permission |
+|---|---|---|
+| `test` | Module verification, vet, race and Python tests | none |
+| `build` | Builds twice, compares the results and runs the packaged binary | none |
+| `sign` | Signs `SHA256SUMS` with cosign and attests the archives | signing identity, attestations |
+| `draft` | Creates the draft release | repository contents |
+
+Signing is keyless: GitHub gives the job a short-lived identity, so there is no private key to store or rotate. The signature is recorded in the public Sigstore log. The jobs with extra permissions run no code from the repository.
+
+Pull requests that change the workflow, the build script or the Go modules run only `build`.
+
+## Release steps
+
+1. Set the new version in `cmd/pgbackfleet/main.go`, `internal/tui/render.go` and the tests that check it.
+2. Add `docs/release-notes/<version>.md` and update the changelog.
+3. Merge to `main` and wait for CI.
+4. Tag that commit and push the tag:
+
+   ```sh
+   git switch main && git pull --ff-only
+   git tag -a v0.5.0-alpha.4 -m "pgBackFleet v0.5.0-alpha.4"
+   git push origin v0.5.0-alpha.4
+   ```
+
+5. When the workflow finishes, download the draft's files and follow [the verification steps](verify-release.md) from step 2.
+6. Publish the draft on GitHub.
+
+The build stops if the tag is not on `main`, if the version in the code differs from the tag, or if the release notes are missing.
+
+## Build locally
+
+Use Go 1.27.5 on Linux amd64, in a clean checkout of the tagged commit. The output directory must be empty:
 
 ```sh
-export CGO_ENABLED=0
-export GOOS=linux
-export GOARCH=amd64
-export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-go test ./...
-go build -trimpath -buildvcs=false -ldflags "-buildid=" -o pgbackfleet ./cmd/pgbackfleet
-sha256sum pgbackfleet
+scripts/build-release.sh v0.5.0-alpha.4 dist
 ```
 
-Build from the exact release-candidate commit in a clean checkout, package the binary with `LICENSE` and `THIRD_PARTY_LICENSES/`, create the source archive from that same commit, and generate `SHA256SUMS` only after both artifacts are final. Verify the manifest and packaged execution outside the repository. Record the exact candidate commit, toolchain, artifact names, and checksums in the release notes. Do not create a tag or publish assets as part of candidate preparation.
+The binary is static and built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and an empty build ID. File order, ownership, modes and times in the archives are fixed. With the same toolchain and archive tools, the checksums should match the published ones.
+
+The binary archive contains the executable, the MIT license and the notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive is taken from the same commit.
+
+## Recommended repository settings
+
+- A tag ruleset that limits who can create, move or delete `v*` tags.
+- Release immutability, so that published files cannot be replaced.
