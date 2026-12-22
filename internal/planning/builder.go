@@ -352,7 +352,7 @@ func substituteTypes(typ string, p config.Policy) []string {
 // selecting evidence. A later observation supersedes earlier metadata for the
 // same backup, including an explicit failed status.
 func newestEligible(rs []history.Record, t config.Target, r config.Repository, types []string, asOf time.Time) (evidence, bool) {
-	currentSource, _, snapshotKnown := latestRepositorySnapshot(rs, t, r, asOf)
+	currentSource, latestObserved, snapshotKnown := latestRepositorySnapshot(rs, t, r, asOf)
 	if !snapshotKnown {
 		return evidence{}, false
 	}
@@ -367,7 +367,7 @@ func newestEligible(rs []history.Record, t config.Target, r config.Repository, t
 	byBackup := map[string]history.Record{}
 	conflicted := map[string]bool{}
 	for _, x := range rs {
-		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || x.SourceID != currentSource || !eligible[x.BackupType] || x.BackupID == "" || x.Source == "" || x.SourceID == "" || x.ObservedAt.IsZero() || x.ObservedAt.After(asOf) || x.CollectionState != "VALUE" || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") {
+		if x.TargetID != t.ID || x.ClusterID != t.ClusterID || x.RepositoryID != r.ID || x.SourceID != currentSource || !x.ObservedAt.Equal(latestObserved) || !eligible[x.BackupType] || x.BackupID == "" || x.Source == "" || x.SourceID == "" || x.ObservedAt.IsZero() || x.ObservedAt.After(asOf) || x.CollectionState != "VALUE" || strings.HasPrefix(strings.ToLower(x.Source), "synthetic") {
 			continue
 		}
 		old, ok := byBackup[x.BackupID]
@@ -428,17 +428,21 @@ func currentSnapshotFull(rs []history.Record, t config.Target, repo config.Repos
 		return "", false
 	}
 	for _, r := range rs {
-		if r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.Warning != "" {
+		inLatest := r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.ObservedAt.Equal(latest)
+		if inLatest && r.Warning != "" {
 			return "", false
 		}
 		backupMajor, ok := postgresMajor(r.PGVersion)
-		if r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.BackupType == "full" && r.CollectionState == "VALUE" && r.SystemID == t.SystemID && ok && backupMajor == major && r.ErrorValue != nil && !*r.ErrorValue && r.Warning == "" && r.CompletedAt != nil && !r.CompletedAt.After(asOf) && !r.CompletedAt.After(r.ObservedAt) {
+		if inLatest && r.BackupType == "full" && r.CollectionState == "VALUE" && r.SystemID == t.SystemID && ok && backupMajor == major && r.ErrorValue != nil && !*r.ErrorValue && r.Warning == "" && r.CompletedAt != nil && !r.CompletedAt.After(asOf) && !r.CompletedAt.After(r.ObservedAt) {
 			return fmt.Sprintf("full backup %s observed at %s", r.BackupID, r.ObservedAt.UTC().Format(time.RFC3339)), true
 		}
 	}
 	return "", false
 }
 
+// latestRepositorySnapshot identifies the newest inventory by source ID and
+// observation time. A source ID alone is not enough: direct collection uses the
+// same one every time.
 func latestRepositorySnapshot(rs []history.Record, t config.Target, repo config.Repository, asOf time.Time) (string, time.Time, bool) {
 	var latest time.Time
 	sourceID := ""

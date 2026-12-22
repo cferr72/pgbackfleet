@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Fixes a defect in v0.5.0-alpha.1 to v0.5.0-alpha.4 that affects histories written by `pgbackfleet collect --ingest-history`.
+
+- Recommendations could rely on backups that pgBackRest had already expired. Every collection was stored with the same source ID, so backups from all earlier collections counted as part of the newest one. An expired full could still prove that a base backup was available, an empty repository still produced jobs, and a warning from an old collection could hide a healthy base. Only the newest collection of each repository counts now.
+- A target with more than one repository had the other repositories stored as empty on every query. Collection now stores only the queried repository.
+- After upgrading, run a new collection before relying on recommendations. A history written earlier by a target with more than one repository shows some repositories as `UNKNOWN` until then, and so does a recommendation with an `--as-of` time before that collection. Stored data and the database schema are not changed.
+
 ## v0.5.0-alpha.4 — experimental public alpha
 
 Changes how releases are built and published. The program behaves as in alpha.3, with the same evaluation scope.
