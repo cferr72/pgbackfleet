@@ -194,6 +194,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 	outPath := fs.String("output", "", "optional CSV output path")
 	jobID := fs.String("job", "", "job id for explain")
 	planPath := fs.String("plan", "", "schedule validate: optional plan JSON file")
+	asOf := fs.String("as-of", "", "configured schedule: fixed RFC3339 as-of time")
 	historyDB := fs.String("history", "", "optional SQLite evidence database for runtime estimates")
 	fleetID := fs.String("fleet", "", "fleet identity used to select historical records")
 	estimateMethod := fs.String("estimate-method", "p90", "historical estimate method: last_successful|rolling_median|p75|p80|p90|p95|adaptive|ewma|size_adjusted")
@@ -205,7 +206,11 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 		*format = "json"
 	}
 	if *configPath != "" {
-		return configuredSchedule(action, *configPath, *historyDB, *fleetID, *horizonRaw, *algRaw, *format, stdout, stderr)
+		return configuredSchedule(action, *configPath, *historyDB, *fleetID, *horizonRaw, *algRaw, *format, *planPath, *asOf, stdout, stderr)
+	}
+	if *asOf != "" {
+		fmt.Fprintln(stderr, "--as-of requires --config")
+		return 1
 	}
 	h, err := parseHorizon(*horizonRaw)
 	if err != nil {
@@ -310,10 +315,27 @@ type configuredRecommendation struct {
 	Issues      []planning.Issue    `json:"issues,omitempty"`
 }
 
-func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorithm, format string, out, errOut *os.File) int {
-	if action != "recommend" && action != "compare" {
-		fmt.Fprintln(errOut, "configured schedule supports recommend and compare")
+func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorithm, format, planPath, asOf string, out, errOut *os.File) int {
+	if action != "recommend" && action != "compare" && action != "validate" {
+		fmt.Fprintln(errOut, "configured schedule supports recommend, compare and validate")
 		return 1
+	}
+	var suppliedPlan scheduler.Plan
+	if action == "validate" {
+		if asOf != "" {
+			fmt.Fprintln(errOut, "configured validation takes its as-of time from the plan")
+			return 1
+		}
+		if planPath == "" {
+			fmt.Fprintln(errOut, "configured validation requires --plan")
+			return 1
+		}
+		var e error
+		suppliedPlan, e = loadPlan(planPath)
+		if e != nil || suppliedPlan.GeneratedAt.IsZero() {
+			fmt.Fprintln(errOut, "configured validation requires a readable plan with generated_at")
+			return 1
+		}
 	}
 	h, err := parseHorizon(horizonRaw)
 	if err != nil {
@@ -344,10 +366,27 @@ func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorith
 		}
 	}
 	now := time.Now().UTC()
+	if action == "validate" {
+		now = suppliedPlan.GeneratedAt.UTC()
+	} else if asOf != "" {
+		now, err = time.Parse(time.RFC3339Nano, asOf)
+		if err != nil {
+			fmt.Fprintln(errOut, "invalid as-of time:", err)
+			return 1
+		}
+		now = now.UTC()
+	}
 	scenario, issues, err := planning.Build(c, records, now, h)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
+	}
+	if action == "validate" {
+		if len(issues) > 0 {
+			fmt.Fprintln(errOut, "configured validation has unresolved planning evidence")
+			return 1
+		}
+		return emitValidation(scenario, suppliedPlan, format, out)
 	}
 	algorithms := []scheduler.Algorithm{scheduler.Algorithm(algorithm)}
 	if action == "compare" {
