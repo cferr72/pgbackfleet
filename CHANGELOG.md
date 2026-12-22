@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.0-alpha.3 — proposed experimental public alpha
+## v0.5.0-alpha.3 — experimental public alpha
 
 Completes Phase 6 scheduling research and acceptance while preserving the 50-configured-target Linux amd64 evaluation scope and the EDF compatibility default.
 

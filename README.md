@@ -65,6 +65,6 @@ The only permitted pgBackRest operation is `pgbackrest info --output=json` with 
 
 ## Alpha status
 
-Release candidate: `v0.5.0-alpha.3`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Current pre-release: `v0.5.0-alpha.3`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
 The provisional evaluation ceiling remains 50 configured targets on Linux amd64; synthetic 250/1,000-target scheduler experiments do not expand the configured-fleet scope, and the larger transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).

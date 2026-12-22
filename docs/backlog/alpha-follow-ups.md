@@ -10,4 +10,4 @@ These items are outside the release-closure scope and must be separately authori
 | Evidence lifecycle | Document and automate SQLite backup, retention and cleanup practices | No automatic deletion is implemented. |
 | Policy features | Calendar-aware backup windows and holidays | Current daily local wall-clock windows remain unchanged. |
 | Recovery evidence | WAL continuity, repository integrity and restore/PITR drills | Out of scope; no PITR guarantee is made. |
-| Publication | Complete first public alpha release and maintain its artifact provenance | Owner has authorized the `v0.5.0-alpha.1` publication under MIT; record exact release commit and artifact checksums. |
+| Publication | Maintain artifact provenance for published alpha releases | `v0.5.0-alpha.1`, `v0.5.0-alpha.2` and `v0.5.0-alpha.3` are published as GitHub pre-releases under MIT, each with `SHA256SUMS`. |
