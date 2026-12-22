@@ -210,7 +210,7 @@ func TestPlanningHistoryReductionRandomized(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	pick := func(r *rand.Rand, values ...string) string { return values[r.Intn(len(values))] }
 	rare := func(r *rand.Rand) bool { return r.Intn(12) == 0 }
-	removed, jobs, dependencies := 0, 0, 0
+	var stats storyStats
 	for seed := 0; seed < 100; seed++ {
 		r := rand.New(rand.NewSource(int64(seed)))
 		records := []history.Record{}
@@ -268,21 +268,137 @@ func TestPlanningHistoryReductionRandomized(t *testing.T) {
 		s := storeRecords(t, records)
 		asOf := now.Add(-time.Duration(r.Intn(5)) * 7 * time.Hour)
 		full, reduced := assertReductionEquivalent(t, fmt.Sprintf("seed %d", seed), s, incrementalConfig(), asOf)
-		removed += len(full) - len(reduced)
-		scenario, _, err := Build(incrementalConfig(), full, asOf, 30*24*time.Hour)
-		if err != nil {
-			t.Fatal(err)
+		stats.add(t, full, reduced, asOf)
+	}
+	t.Logf("random rows: %+v", stats)
+	// Guard against a vacuous comparison. Rows here have unrelated timestamps,
+	// so this generator is adversarial and rarely yields a usable base.
+	if stats.removed == 0 || stats.withJobs == 0 || stats.withBase == 0 || stats.withIssues == 0 {
+		t.Fatalf("weak fixtures: %+v", stats)
+	}
+}
+
+type storyStats struct {
+	stories, rows, removed, withJobs, withBase, withIssues int
+}
+
+func (st *storyStats) add(t *testing.T, full, reduced []history.Record, asOf time.Time) {
+	t.Helper()
+	c := incrementalConfig()
+	scenario, issues, err := Build(c, full, asOf, 30*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.stories++
+	st.rows += len(full)
+	st.removed += len(full) - len(reduced)
+	if len(scenario.Jobs) > 0 {
+		st.withJobs++
+	}
+	if len(issues) > 0 {
+		st.withIssues++
+	}
+	for _, repo := range c.Targets[0].Repositories {
+		if _, ok := currentSnapshotFull(full, c.Targets[0], repo, asOf, c.Policies["daily"]); ok {
+			st.withBase++
+			break
 		}
-		jobs += len(scenario.Jobs)
-		for _, job := range scenario.Jobs {
-			if job.DependencyEvidence != "" {
-				dependencies++
+	}
+}
+
+// inventoryStory imitates repeated collections: every snapshot lists all the
+// backups a repository still holds, older fulls expire with their dependents,
+// and some snapshots are empty, unreadable, warned about or synthetic.
+func inventoryStory(seed int) ([]history.Record, time.Time) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	r := rand.New(rand.NewSource(int64(seed)))
+	chance := func(n int) bool { return r.Intn(n) == 0 }
+	records := []history.Record{}
+	for _, repo := range []string{"east", "west"} {
+		snapshots := 2 + r.Intn(7)
+		step := time.Duration(4+r.Intn(21)) * time.Hour
+		last := now.Add(-time.Duration(r.Intn(8)) * time.Hour)
+		if chance(8) {
+			last = now.Add(-time.Duration(49+r.Intn(48)) * time.Hour)
+		}
+		version := "17"
+		held := []history.Record{}
+		serial := 0
+		take := func(typ string, completed time.Time) {
+			serial++
+			failed := chance(30)
+			held = append(held, history.Record{TargetID: "target", ClusterID: "cluster", RepositoryID: repo, SystemID: "12345", PGVersion: version, BackupID: fmt.Sprintf("%s-%03d", typ, serial), BackupType: typ, CompletedAt: &completed, ErrorValue: &failed, Duration: time.Duration(1+r.Intn(50)) * time.Minute, SizeBytes: int64(100 + r.Intn(900))})
+		}
+		take("full", last.Add(-time.Duration(snapshots)*step-time.Hour))
+		for i := snapshots - 1; i >= 0; i-- {
+			observed := last.Add(-time.Duration(i) * step)
+			if chance(25) {
+				version = "18"
+				held = nil
+			}
+			typ := []string{"full", "diff", "incr", "incr"}[r.Intn(4)]
+			take(typ, observed.Add(-time.Hour-time.Duration(r.Intn(60))*time.Minute))
+			// Expiry keeps the newest one or two fulls and what follows them.
+			keep, fulls := 1+r.Intn(2), 0
+			for j := len(held) - 1; j >= 0; j-- {
+				if held[j].BackupType == "full" {
+					if fulls++; fulls == keep {
+						held = held[j:]
+						break
+					}
+				}
+			}
+			source, sourceID := "operator-json", "collect"
+			if chance(10) {
+				source = "synthetic-demo"
+			}
+			if chance(20) {
+				sourceID = "second"
+			}
+			state := "VALUE"
+			if chance(25) {
+				state = "UNKNOWN"
+			}
+			rows := append([]history.Record(nil), held...)
+			if chance(12) {
+				rows = []history.Record{{TargetID: "target", ClusterID: "cluster", RepositoryID: repo}}
+			}
+			for j := range rows {
+				rows[j].ObservedAt, rows[j].Source, rows[j].SourceID, rows[j].CollectionState = observed, source, sourceID, state
+				if chance(40) {
+					rows[j].Warning = "warning"
+				}
+			}
+			records = append(records, rows...)
+			// A generated row next to a real inventory of the same instant: a full
+			// the repository does not hold, sometimes with a warning. Its ID sorts
+			// first, so a selection that accepts it meets it before the real rows.
+			if chance(5) {
+				done := observed.Add(-30 * time.Minute)
+				ok := false
+				extra := history.Record{TargetID: "target", ClusterID: "cluster", RepositoryID: repo, SystemID: "12345", PGVersion: version, BackupID: fmt.Sprintf("0-generated-%03d", serial), BackupType: "full", CompletedAt: &done, ErrorValue: &ok, Duration: time.Minute, SizeBytes: 100, ObservedAt: observed, Source: "synthetic-demo", SourceID: sourceID, CollectionState: "VALUE"}
+				if chance(2) {
+					extra.Warning = "warning"
+				}
+				records = append(records, extra)
 			}
 		}
 	}
-	// Guard against a vacuous comparison.
-	if removed == 0 || jobs == 0 || dependencies == 0 {
-		t.Fatalf("weak fixtures: removed=%d jobs=%d dependency-evidence=%d", removed, jobs, dependencies)
+	return records, now.Add(-time.Duration(r.Intn(4)) * 5 * time.Hour)
+}
+
+func TestPlanningHistoryReductionInventories(t *testing.T) {
+	const stories = 100
+	var stats storyStats
+	for seed := 0; seed < stories; seed++ {
+		records, asOf := inventoryStory(seed)
+		s := storeRecords(t, records)
+		full, reduced := assertReductionEquivalent(t, fmt.Sprintf("inventory seed %d", seed), s, incrementalConfig(), asOf)
+		stats.add(t, full, reduced, asOf)
+	}
+	t.Logf("inventories: %+v", stats)
+	if stats.removed == 0 || stats.withJobs < stories/2 || stats.withBase < stories/3 || stats.withIssues < stories/4 {
+		t.Fatalf("unrepresentative fixtures: %+v", stats)
 	}
 }
 
