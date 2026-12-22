@@ -67,13 +67,10 @@ type planningReducer struct {
 	position int
 	// Each map holds every row tied at the newest observation of its key.
 	observed, completed map[planningKey][]*planningRow
-	// The first row, in List order, that decides whether a base backup is
-	// available. These selections ignore the as-of observation cut.
-	firstWarning, firstFull map[planningKey]*planningRow
 }
 
 func newPlanningReducer(asOf time.Time) *planningReducer {
-	return &planningReducer{asOf: asOf, observed: map[planningKey][]*planningRow{}, completed: map[planningKey][]*planningRow{}, firstWarning: map[planningKey]*planningRow{}, firstFull: map[planningKey]*planningRow{}}
+	return &planningReducer{asOf: asOf, observed: map[planningKey][]*planningRow{}, completed: map[planningKey][]*planningRow{}}
 }
 
 func (p *planningReducer) add(r Record) {
@@ -105,17 +102,6 @@ func (p *planningReducer) add(r Record) {
 			newest(p.completed)
 		}
 	}
-
-	source := planningKey{target: r.TargetID, cluster: r.ClusterID, repository: r.RepositoryID, sourceID: r.SourceID}
-	if r.Warning != "" && p.firstWarning[source] == nil {
-		p.firstWarning[source] = keep()
-	}
-	if r.BackupType == "full" && r.CollectionState == "VALUE" && r.ErrorValue != nil && !*r.ErrorValue && r.Warning == "" && r.CompletedAt != nil && !r.CompletedAt.After(p.asOf) && !r.CompletedAt.After(r.ObservedAt) {
-		source.systemID, source.pgVersion = r.SystemID, r.PGVersion
-		if p.firstFull[source] == nil {
-			p.firstFull[source] = keep()
-		}
-	}
 }
 
 // records returns the retained rows once each, in the order they were scanned.
@@ -126,11 +112,6 @@ func (p *planningReducer) records() []Record {
 			for _, row := range tied {
 				kept[row] = true
 			}
-		}
-	}
-	for _, rows := range []map[planningKey]*planningRow{p.firstWarning, p.firstFull} {
-		for _, row := range rows {
-			kept[row] = true
 		}
 	}
 	ordered := make([]*planningRow, 0, len(kept))

@@ -286,22 +286,19 @@ func TestPlanningHistoryReductionRandomized(t *testing.T) {
 	}
 }
 
-// This pins behaviour that predates the reduced reader, which must preserve it:
-// a full observed earlier still proves a base after a newer empty inventory from
-// the same source, although currentSnapshotFull's comment says it cannot.
-func TestEarlierFullStillProvesBaseAfterEmptyInventory(t *testing.T) {
+// A full observed earlier is no proof of a base once a newer inventory from the
+// same source is empty: pgBackRest may have expired it.
+func TestEarlierFullIsNotBaseAfterEmptyInventory(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	full := successfulRecord("east", "full", now.Add(-30*time.Hour), now.Add(-29*time.Hour))
 	empty := history.Record{TargetID: "target", ClusterID: "cluster", RepositoryID: "east", ObservedAt: now.Add(-time.Hour), Source: "operator-json", SourceID: "test-observation", CollectionState: "VALUE"}
 	s := storeRecords(t, []history.Record{full, empty})
-	records, err := s.ListForPlanning(context.Background(), "fleet", now)
-	if err != nil {
-		t.Fatal(err)
-	}
 	c := incrementalConfig()
-	evidence, ok := currentSnapshotFull(records, c.Targets[0], c.Targets[0].Repositories[0], now, c.Policies["daily"])
-	if !ok || evidence == "" {
-		t.Fatalf("expected the earlier full to remain dependency evidence, got %q %v", evidence, ok)
+	all, reduced := assertReductionEquivalent(t, "empty-after-full", s, c, now)
+	for name, records := range map[string][]history.Record{"List": all, "ListForPlanning": reduced} {
+		if evidence, ok := currentSnapshotFull(records, c.Targets[0], c.Targets[0].Repositories[0], now, c.Policies["daily"]); ok {
+			t.Errorf("%s: expired full still proves a base: %q", name, evidence)
+		}
 	}
 }
 

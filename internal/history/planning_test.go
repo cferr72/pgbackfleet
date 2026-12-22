@@ -56,14 +56,18 @@ func TestListForPlanningDoesNotGrowWithRepeatedObservations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The first full (current base evidence), the first warning-carrying
-		// sentinel, and the latest observation of each repository.
+		// Only the latest observation of each repository.
 		sizes = append(sizes, len(got))
+		for _, record := range got {
+			if !record.ObservedAt.Equal(asOf.Add(-time.Hour)) {
+				t.Fatalf("superseded observation retained: %+v", record)
+			}
+		}
 		if last := got[len(got)-1]; last.RepositoryID != "r2" || !last.ObservedAt.Equal(asOf.Add(-time.Hour)) {
 			t.Fatalf("latest empty inventory missing: %+v", last)
 		}
 	}
-	if sizes[0] != 4 || sizes[1] != 4 {
-		t.Fatalf("retained %v records, want 4 regardless of history length", sizes)
+	if sizes[0] != 2 || sizes[1] != 2 {
+		t.Fatalf("retained %v records, want 2 regardless of history length", sizes)
 	}
 }
