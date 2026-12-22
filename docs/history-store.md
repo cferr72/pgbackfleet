@@ -1,6 +1,6 @@
 # Historical evidence store
 
-Phase 3 stores imported pgBackRest metadata in a local SQLite database through `database/sql` and `modernc.org/sqlite` v1.34.5. The selected driver is pure Go and does not require CGO, which preserves single-binary builds. The module requires Go 1.25.6; the Phase 5C candidate is tested with Go 1.27.5. `modernc.org/sqlite` is BSD-3-Clause. `mattn/go-sqlite3` is MIT but requires CGO and a C toolchain. Pin and review the full transitive license inventory before distribution.
+Phase 3 stores imported pgBackRest metadata in a local SQLite database through `database/sql` and `modernc.org/sqlite` v1.34.5. The selected driver is pure Go and does not require CGO, which preserves single-binary builds. The module requires Go 1.26.12; the Phase 5C candidate is tested with Go 1.27.5. `modernc.org/sqlite` is BSD-3-Clause. `mattn/go-sqlite3` is MIT but requires CGO and a C toolchain. Pin and review the full transitive license inventory before distribution.
 
 History is not automatically deleted. Operators who need retention should stop pgBackFleet, make a private backup/export of the SQLite database, and remove old evidence only through an explicitly reviewed database maintenance process. Keep an untouched backup before manual cleanup; do not edit a database while the application is using it. Live advisory refresh can operate with in-memory evidence and does not require persistence.
 

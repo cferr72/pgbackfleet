@@ -19,7 +19,7 @@ Open an issue before working on a feature or a large fix. Check the [roadmap](RO
 
 ## Development
 
-- Go 1.25.6 or newer; Python 3 for the existing test suite.
+- Go 1.26.12 or newer; Python 3 for the existing test suite.
 - Run `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`, and `python3 -m unittest discover -s tests -v`.
 - Add a regression test for each behavior change. Keep synthetic fixtures clearly labeled and avoid production identifiers.
 - Changes to SSH, collection, metadata, history, configuration, or scheduler boundaries need a security review and negative tests.

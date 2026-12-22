@@ -1,0 +1,24 @@
+PHASE7F total_alloc=277053678792 num_gc=562 pause_ns=51717219
+	Command being timed: "/tmp/phase7f-baseline-scale-bin schedule recommend --config lab/state/phase7-soak.yaml --history lab/state/phase7-candidate-soak.sqlite --horizon 30d --as-of 2026-12-21T19:00:00Z --format json"
+	User time (seconds): 273.41
+	System time (seconds): 4.20
+	Percent of CPU this job got: 167%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:45.92
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1028288
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 950941
+	Voluntary context switches: 52697
+	Involuntary context switches: 91348
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 296216
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -11,10 +11,10 @@ class ToolchainContractTests(unittest.TestCase):
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
         lab_run = (ROOT / "lab/run.sh").read_text()
         lab_negative = (ROOT / "lab/negative-cases.sh").read_text()
-        self.assertIn("go 1.25.6", go_mod)
-        self.assertIn("go-version: '1.27.x'", ci)
-        self.assertIn("Go 1.25.6+ is required", lab_run)
-        self.assertIn("Go 1.25.6+ is required", lab_negative)
+        self.assertIn("go 1.26.12", go_mod)
+        self.assertIn("go-version: '1.27.5'", ci)
+        self.assertIn("Go 1.26.12+ is required", lab_run)
+        self.assertIn("Go 1.26.12+ is required", lab_negative)
 
 
 if __name__ == "__main__":

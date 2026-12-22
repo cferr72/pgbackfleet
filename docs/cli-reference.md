@@ -1,6 +1,6 @@
 # CLI reference
 
-Version target: `0.5.0-alpha.4`. `version --compat` retains the earlier compatibility value. `version --details` reports Phase 6 and minimum Go 1.25.6.
+Version target: `0.5.0-alpha.4`. `version --compat` retains the earlier compatibility value. `version --details` reports Phase 6 and minimum Go 1.26.12.
 
 `pgbackfleet tui --demo` launches synthetic data. `pgbackfleet tui --config FILE` is offline. `pgbackfleet tui --config FILE --live` explicitly starts read-only configured collection; press `r` to refresh and `Ctrl-C` to cancel. No collection occurs on configured TUI startup without `--live`.
 
@@ -20,6 +20,22 @@ Collection controls include `--max-concurrency`, `--per-host-concurrency`, and `
 - `schedule recommend|compare|explain|validate`: advisory scheduling. Older named synthetic scenarios remain available only for demo and explicit synthetic comparison commands.
 
 Exit codes: `0` with no policy FAIL/UNKNOWN; `1` for usage/config/selection errors; `2` for policy FAIL; `3` for collection or policy evidence UNKNOWN.
+
+## Configured schedules
+
+`schedule recommend`, `compare` and `validate` accept `--config FILE`. `schedule explain` does not. `--history FILE` opens an existing history database read-only, and `--horizon` takes `24h` (default), `7d`, `30d` or a positive Go duration. With `--config`, `recommend` and `compare` support text and JSON output, not CSV.
+
+`--as-of TIME` fixes the planning time of `recommend` and `compare` to an RFC3339 value, such as `2026-12-21T19:00:00Z`, instead of the current time. It requires `--config`.
+
+`schedule validate --config FILE --plan FILE` rebuilds the scenario from the configuration and history, then checks a saved plan against it. The plan file holds one plan object, which is `results[0].plan` in the JSON output of `recommend`, not the whole output. The as-of time comes from the `generated_at` field of the plan, so `--as-of` is rejected. Pass the same `--history` and `--horizon` as for the recommendation.
+
+`validate` exits with `0` when there are no findings, `2` when there is any finding, including `projected_policy_interval`, and `1` for usage or configuration errors, an unreadable plan or unresolved planning evidence.
+
+```sh
+pgbackfleet schedule recommend --config fleet.yaml --history ./history.sqlite --horizon 30d --as-of 2026-12-21T19:00:00Z --json > recommendation.json
+python3 -c 'import json,sys; json.dump(json.load(sys.stdin)["results"][0]["plan"], sys.stdout)' < recommendation.json > plan.json
+pgbackfleet schedule validate --config fleet.yaml --history ./history.sqlite --horizon 30d --plan plan.json
+```
 
 Examples:
 

@@ -42,7 +42,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 			return 0
 		}
 		if len(args) > 1 && args[1] == "--details" {
-			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":6,\"module_go_version\":\"1.25.6\"}\n", version, compatibilityVersion)
+			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":6,\"module_go_version\":\"1.26.12\"}\n", version, compatibilityVersion)
 			return 0
 		}
 		fmt.Fprintln(stdout, version)
@@ -157,8 +157,8 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 	}
 	opt := app.Options{Fixture: *fixture, FixtureDir: *fixtureDir, Fixtures: fixtures, Live: *live || cmd == "collect", LiveTarget: *targetID, TargetID: *targetID, Host: *host, Cluster: *cluster, Stanza: *stanza, Repository: *repo, MaxConcurrency: *maxConcurrency, PerHostConcurrency: *perHostConcurrency, TargetTimeout: *targetTimeout}
 	if store != nil {
-		opt.OnCollected = func(target config.Target, repo config.Repository, raw []byte, observed time.Time) error {
-			_, err := store.Import(context.Background(), history.ImportRequest{FleetID: c.Fleet.ID, Target: target, Data: raw, ObservedAt: observed, IngestedAt: time.Now().UTC(), Source: "direct-live", SourceID: "pgbackfleet-collect"})
+		opt.OnCollected = func(ctx context.Context, target config.Target, repo config.Repository, raw []byte, observed time.Time) error {
+			_, err := store.Import(ctx, history.ImportRequest{FleetID: c.Fleet.ID, Target: target, Data: raw, ObservedAt: observed, IngestedAt: time.Now().UTC(), Source: "direct-live", SourceID: "pgbackfleet-collect"})
 			return err
 		}
 	}

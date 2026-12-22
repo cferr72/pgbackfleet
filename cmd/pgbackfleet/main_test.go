@@ -187,7 +187,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	if details["implemented_phase"] != float64(6) {
 		t.Fatalf("phase details: %v", details)
 	}
-	if details["module_go_version"] != "1.25.6" {
+	if details["module_go_version"] != "1.26.12" {
 		t.Fatalf("module Go minimum details: %v", details)
 	}
 }
@@ -371,6 +371,47 @@ func TestScheduleRecommendUsesConfiguredFleetAndDoesNotCreateHistoryDB(t *testin
 	}
 	if !strings.Contains(readFile(t, textOut.Name()), "schedule validator findings=") {
 		t.Fatalf("configured advisory text omitted independent validator status: %s", readFile(t, textOut.Name()))
+	}
+}
+
+func TestConfiguredScheduleValidationRejectsMissingPlanAndEvidence(t *testing.T) {
+	config := "../../docs/examples/real-fleet.example.yaml"
+	out, errOut := commandFiles(t)
+	if code := run([]string{"schedule", "validate", "--config", config, "--json"}, out, errOut); code == 0 || !strings.Contains(readFile(t, errOut.Name()), "requires --plan") {
+		t.Fatalf("missing plan accepted: exit=%d stderr=%s", code, readFile(t, errOut.Name()))
+	}
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"generated_at":"2026-12-21T00:00:00Z","decisions":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut = commandFiles(t)
+	if code := run([]string{"schedule", "validate", "--config", config, "--plan", plan, "--json"}, out, errOut); code == 0 || !strings.Contains(readFile(t, errOut.Name()), "unresolved planning evidence") {
+		t.Fatalf("unresolved evidence accepted: exit=%d stderr=%s", code, readFile(t, errOut.Name()))
+	}
+}
+
+func TestConfiguredScheduleFixedAsOf(t *testing.T) {
+	config := "../../docs/examples/real-fleet.example.yaml"
+	out, errOut := commandFiles(t)
+	const asOf = "2026-12-21T00:00:00Z"
+	if code := run([]string{"schedule", "recommend", "--config", config, "--as-of", asOf, "--json"}, out, errOut); code != 0 {
+		t.Fatalf("fixed as-of failed: %s", readFile(t, errOut.Name()))
+	}
+	var report struct {
+		Results []struct {
+			GeneratedAt time.Time `json:"generated_at"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, out.Name())), &report); err != nil || len(report.Results) != 1 || report.Results[0].GeneratedAt.Format(time.RFC3339) != asOf {
+		t.Fatalf("fixed as-of was not retained: %+v %v", report, err)
+	}
+	out, errOut = commandFiles(t)
+	if code := run([]string{"schedule", "recommend", "--config", config, "--as-of", "invalid", "--json"}, out, errOut); code == 0 {
+		t.Fatal("invalid as-of was accepted")
+	}
+	out, errOut = commandFiles(t)
+	if code := run([]string{"schedule", "recommend", "--as-of", asOf}, out, errOut); code == 0 {
+		t.Fatal("synthetic as-of was silently ignored")
 	}
 }
 

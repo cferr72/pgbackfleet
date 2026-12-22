@@ -176,20 +176,27 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 		}
 		return 0
 	case "export":
-		b, e := s.Export(ctx, *fleet)
-		if e != nil {
-			fmt.Fprintln(stderr, e)
-			return 1
-		}
 		if *outPath != "" {
-			if e = os.WriteFile(*outPath, b, 0600); e != nil {
+			out, e := os.OpenFile(*outPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+			if e == nil {
+				e = s.ExportTo(ctx, *fleet, out)
+				closeErr := out.Close()
+				if e == nil {
+					e = closeErr
+				}
+			}
+			if e != nil {
 				fmt.Fprintln(stderr, e)
 				return 1
 			}
 			fmt.Fprintln(stdout, "export written")
 			return 0
 		}
-		_, _ = stdout.Write(append(b, '\n'))
+		if e := s.ExportTo(ctx, *fleet, stdout); e != nil {
+			fmt.Fprintln(stderr, e)
+			return 1
+		}
+		_, _ = fmt.Fprintln(stdout)
 		return 0
 	case "backup":
 		if *outPath == "" {

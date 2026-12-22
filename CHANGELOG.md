@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Set the scheduler memory limit for Phase 7 acceptance: peak RSS below 250 MiB at 250 targets (at least 286,404 observations) and below 500 MiB at 1,000 targets (at least 1,145,616 observations). Decided on 2026-12-22; closes open point OP-2. The fleet decisions remain NO-GO.
+
 ## v0.5.0-alpha.4 — experimental public alpha
 
 Changes how releases are built and published. The program behaves as in alpha.3, with the same evaluation scope.

@@ -17,6 +17,19 @@ import (
 
 type Issue struct{ State, TargetID, RepositoryID, BackupType, Reason string }
 
+type historyIdentity struct{ target, cluster string }
+
+// groupHistory preserves input order, including inventory sentinels and
+// conflicting observations, while limiting each planning scan to its target.
+func groupHistory(records []history.Record) map[historyIdentity][]history.Record {
+	groups := make(map[historyIdentity][]history.Record)
+	for _, record := range records {
+		key := historyIdentity{record.TargetID, record.ClusterID}
+		groups[key] = append(groups[key], record)
+	}
+	return groups
+}
+
 func Build(c config.Config, records []history.Record, now time.Time, horizon time.Duration) (scheduler.Scenario, []Issue, error) {
 	if horizon <= 0 || now.IsZero() {
 		return scheduler.Scenario{}, nil, fmt.Errorf("planning requires an as-of time and positive horizon")
@@ -41,8 +54,10 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 	}
 	s := scheduler.Scenario{Name: c.Fleet.ID + " configured fleet", GeneratedAt: now.UTC(), Horizon: horizon, Resources: resources}
 	issues := []Issue{}
+	historyByTarget := groupHistory(records)
 	for _, configuredTarget := range c.Targets {
 		target := configuredTarget
+		records := historyByTarget[historyIdentity{target.ID, target.ClusterID}]
 		for _, cluster := range c.Clusters {
 			if cluster.ID != target.ClusterID {
 				continue
@@ -511,7 +526,6 @@ func estimateDuration(rs []history.Record, t config.Target, r config.Repository,
 	if p.FallbackDuration != "" {
 		fallback, _ = time.ParseDuration(p.FallbackDuration)
 	}
-	valid := make([]history.Record, 0, len(rs))
 	currentMajor, generationKnown := currentGenerationMajor(rs, t, r, now)
 	if !generationKnown {
 		return history.Estimate{}, fmt.Errorf("no unambiguous current PostgreSQL generation evidence")
@@ -534,6 +548,7 @@ func estimateDuration(rs []history.Record, t config.Target, r config.Repository,
 			conflicted[x.BackupID] = true
 		}
 	}
+	valid := make([]history.Record, 0, len(latestByID))
 	for id, x := range latestByID {
 		if conflicted[id] {
 			continue

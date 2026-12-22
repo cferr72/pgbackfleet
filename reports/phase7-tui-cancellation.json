@@ -1,0 +1,23 @@
+{
+  "runs": [
+    {
+      "targets": 250,
+      "cancelled": true,
+      "response_ms": 72.024,
+      "process_alive": true
+    },
+    {
+      "targets": 500,
+      "cancelled": true,
+      "response_ms": 61.025,
+      "process_alive": true
+    },
+    {
+      "targets": 1000,
+      "cancelled": true,
+      "response_ms": 105.991,
+      "process_alive": true
+    }
+  ],
+  "method": "CTRL-C to visible cancellation state on a 120x40 PTY"
+}

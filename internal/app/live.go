@@ -18,11 +18,13 @@ type liveTask struct {
 	repo   config.Repository
 }
 type liveResult struct {
-	task        liveTask
-	raw         []byte
-	err         error
-	startedAt   time.Time
-	completedAt time.Time
+	task         liveTask
+	raw          []byte
+	observations []metadata.Observation
+	err          error
+	ingestErr    error
+	startedAt    time.Time
+	completedAt  time.Time
 }
 
 func collectLive(ctx context.Context, c config.Config, targets []config.Target, opt Options, now time.Time) (Report, error) {
@@ -108,6 +110,13 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 			x := <-results
 			inFlight--
 			activeByHost[x.task.target.HostID]--
+			if x.err == nil {
+				x = normalizeLiveResult(ctx, x, opt)
+			} else {
+				// SSH adapters may return capped stdout together with an error. The
+				// bytes are not evidence and should not remain live for the fleet pass.
+				x.raw = nil
+			}
 			got[key{x.task.target.ID, x.task.repo.ID}] = x
 			completed++
 			if opt.OnProgress != nil {
@@ -159,36 +168,16 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 				}
 				continue
 			}
-			observed := x.completedAt
-			if observed.IsZero() {
-				observed = reportNow
+			if x.ingestErr != nil {
+				report.CollectionErrors = append(report.CollectionErrors, CollectionError{TargetID: target.ID, RepositoryID: repo.ID, Message: "history ingestion failed"})
 			}
-			if v, ok := opt.ObservedAtByTarget[target.ID]; ok {
-				observed = v
-			}
-			obs, err := metadata.Normalize(x.raw, withRepository(target, repo), observed)
-			if err != nil {
-				report.CollectionErrors = append(report.CollectionErrors, collectionError(target, repo, x, safeError(err)))
-				if old := opt.PreviousObservations[target.ID+"/"+repo.ID]; len(old) > 0 {
-					tr.Observations = append(tr.Observations, old...)
-					tr.StaleRepositories = append(tr.StaleRepositories, repo.ID)
-				}
-				continue
-			}
-			if opt.OnCollected != nil {
-				if ingestErr := opt.OnCollected(target, repo, x.raw, observed); ingestErr != nil {
-					report.CollectionErrors = append(report.CollectionErrors, CollectionError{TargetID: target.ID, RepositoryID: repo.ID, Message: "history ingestion failed"})
-				}
-			}
-			for _, o := range obs {
-				if o.RepositoryID == repo.ID {
-					o.CollectionStartedAt = x.startedAt
-					o.CollectionCompletedAt = x.completedAt
-					o.CollectionDuration = x.completedAt.Sub(x.startedAt)
-					o.CollectionOutcome = "success"
-					o.SourceID = collectionSourceID(target, repo, x)
-					tr.Observations = append(tr.Observations, o)
-				}
+			for _, o := range x.observations {
+				o.CollectionStartedAt = x.startedAt
+				o.CollectionCompletedAt = x.completedAt
+				o.CollectionDuration = x.completedAt.Sub(x.startedAt)
+				o.CollectionOutcome = "success"
+				o.SourceID = collectionSourceID(target, repo, x)
+				tr.Observations = append(tr.Observations, o)
 			}
 		}
 		tr.Assessments = policy.Evaluate(target, c.Policies[target.Policy], tr.Observations, reportNow)
@@ -202,6 +191,35 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 		report.State = policy.Unknown
 	}
 	return report, nil
+}
+
+// normalizeLiveResult converts one completed response before it is retained in
+// the fleet result map. Raw payload storage is bounded by active workers and
+// their result buffer, rather than by the total fleet size.
+func normalizeLiveResult(ctx context.Context, x liveResult, opt Options) liveResult {
+	observed := x.completedAt
+	if observed.IsZero() {
+		observed = time.Now().UTC()
+	}
+	if configured, ok := opt.ObservedAtByTarget[x.task.target.ID]; ok {
+		observed = configured
+	}
+	obs, err := metadata.Normalize(x.raw, withRepository(x.task.target, x.task.repo), observed)
+	if err != nil {
+		x.raw = nil
+		x.err = err
+		return x
+	}
+	for _, o := range obs {
+		if o.RepositoryID == x.task.repo.ID {
+			x.observations = append(x.observations, o)
+		}
+	}
+	if opt.OnCollected != nil {
+		x.ingestErr = opt.OnCollected(ctx, x.task.target, x.task.repo, x.raw, observed)
+	}
+	x.raw = nil
+	return x
 }
 
 func collectionSourceID(t config.Target, r config.Repository, x liveResult) string {

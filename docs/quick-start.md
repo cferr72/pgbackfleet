@@ -1,6 +1,6 @@
 # Quick start
 
-Supported build toolchain: Go 1.25.6 or newer. Phase 5C was verified with Go 1.27.5 on Linux amd64. Launch the empty UNKNOWN view with `pgbackfleet tui`, or build and run the offline demo:
+Supported build toolchain: Go 1.26.12 or newer. Phase 5C was verified with Go 1.27.5 on Linux amd64. Launch the empty UNKNOWN view with `pgbackfleet tui`, or build and run the offline demo:
 
 ```sh
 ./run-demo.sh
