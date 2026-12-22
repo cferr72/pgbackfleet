@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the roadmap and open points first. pgBackFleet stays read-only and advisory, so requests to run backups or restores are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What would solve it? Mention alternatives you considered.
+  - type: input
+    id: fleet
+    attributes:
+      label: Fleet size and versions
+      description: Approximate number of targets, and PostgreSQL and pgBackRest versions.
