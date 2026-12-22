@@ -1,0 +1,152 @@
+name: Release
+
+# A version tag builds, signs and attests the archives, then prepares a DRAFT
+# release. The maintainer reviews and publishes the draft by hand.
+# On pull requests only the build job runs: nothing is signed or uploaded to a release.
+on:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/build-release.sh'
+      - 'go.mod'
+      - 'go.sum'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: python3 -m unittest discover -s tests -v
+
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No cache: release builds must not consume state written by other runs.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Resolve and check the version
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="$GITHUB_REF_NAME"
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "error: $version does not point to a commit on main" >&2
+              exit 1
+            fi
+          else
+            version="v$(sed -n 's/^const version = "\(.*\)"$/\1/p' cmd/pgbackfleet/main.go)"
+          fi
+          if [ ! -f "docs/release-notes/$version.md" ]; then
+            echo "error: docs/release-notes/$version.md is missing" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build twice and compare
+        run: |
+          set -euo pipefail
+          scripts/build-release.sh "$VERSION" "$RUNNER_TEMP/release/assets"
+          scripts/build-release.sh "$VERSION" "$RUNNER_TEMP/second"
+          diff -r "$RUNNER_TEMP/release/assets" "$RUNNER_TEMP/second"
+          cp "docs/release-notes/$VERSION.md" "$RUNNER_TEMP/release/notes.md"
+      - name: Run the packaged binary
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/check"
+          tar -xzf "$RUNNER_TEMP/release/assets/pgbackfleet-$VERSION-linux-amd64.tar.gz" -C "$RUNNER_TEMP/check"
+          test "$("$RUNNER_TEMP/check/pgbackfleet-$VERSION/pgbackfleet" version)" = "${VERSION#v}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-unsigned
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 7
+
+  # This job can obtain a signing identity, so it runs no code from the repository.
+  sign:
+    if: github.event_name == 'push'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-unsigned
+          path: release
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign and verify the checksums
+        working-directory: release/assets
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          cosign verify-blob SHA256SUMS \
+            --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/assets/SHA256SUMS
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-signed
+          path: release
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    if: github.event_name == 'push'
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-signed
+          path: release
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flags=(--draft --verify-tag)
+          case "$GITHUB_REF_NAME" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" release/assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "pgBackFleet $GITHUB_REF_NAME" \
+            --notes-file release/notes.md \
+            "${flags[@]}"

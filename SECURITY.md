@@ -15,7 +15,7 @@ pgBackFleet reads operator-supplied YAML, imported metadata, SSH host keys, and 
 - Bounded stdout/stderr, context timeout and cancellation, redacted diagnostics, bounded global and per-host workers.
 - Strict YAML decoding, validated identifiers/references/capacities, terminal control filtering, and private SQLite files with symlink checks.
 - History ingestion is opt-in. Read-only history access requires an existing database and does not migrate it.
-- CI has `contents: read`; action references are immutable commit SHAs. CI has no deployment or release steps.
+- CI has `contents: read`; action references are immutable commit SHAs. A separate workflow runs for version tags, signs releases without a stored key, and only creates drafts. See [release verification](docs/verify-release.md).
 
 ### Residual risks and limits
 
