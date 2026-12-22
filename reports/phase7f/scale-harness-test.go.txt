@@ -1,0 +1,14 @@
+package main
+import (
+ "testing"
+ "time"
+ "pgbackfleet/internal/config"
+ "pgbackfleet/internal/history"
+)
+func TestExpandQualification(t *testing.T) {
+ c:=config.Config{Clusters:[]config.Cluster{{ID:"c"}},Targets:[]config.Target{{ID:"t",ClusterID:"c",Repositories:[]config.Repository{{ID:"r"}}}}}
+ records:=[]history.Record{{TargetID:"t",ClusterID:"c",RepositoryID:"r",ObservedAt:time.Unix(0,0)},{TargetID:"t",ClusterID:"c",RepositoryID:"r",ObservedAt:time.Unix(300,0)}}
+ got, observations:=expandQualification(c,records,2)
+ if len(got.Targets)!=2 || len(got.Clusters)!=2 || len(observations)!=2 || got.Targets[1].Repositories[0].ID!="r-q1" || observations[1].TargetID!="t-q1" || observations[1].ClusterID!="c-q1" || observations[1].RepositoryID!="r-q1" { t.Fatalf("invalid scale result: %+v %+v",got,observations) }
+ if c.Targets[0].Repositories[0].ID!="r" || records[1].TargetID!="t" { t.Fatal("source mutated") }
+}
