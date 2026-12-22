@@ -22,13 +22,47 @@ class Phase7SoakRunnerTest(unittest.TestCase):
             database = root / "history.sqlite"
             database.touch()
             clock = iter([0, 2, 2, 2])
+            def fake_run(command, stdout, stderr):
+                if str(stdout).endswith('-schedule.json'):
+                    stdout.write_text(json.dumps({"results": [{"plan": {}}]}))
+                return 0, {}
             with patch.object(SOAK.time, "time", side_effect=lambda: next(clock)), \
                  patch.object(SOAK.time, "monotonic", return_value=0), \
-                 patch.object(SOAK, "run_logged", return_value=(0, {})):
+                 patch.object(SOAK, "check_schedule", return_value={}), \
+                 patch.object(SOAK, "check_independent_validation"), \
+                 patch.object(SOAK, "run_logged", side_effect=fake_run):
                 self.assertEqual(SOAK.run_soak(root / "binary", root / "normal", root / "fault", database, state, 1, 0), 0)
             records = [json.loads(line) for line in (state / "checkpoints.jsonl").read_text().splitlines()]
             self.assertEqual([r["checkpoint_hours"] for r in records if r["kind"] == "checkpoint"], [1])
             self.assertGreaterEqual(records[-1]["actual_elapsed_seconds"], 3600)
+
+    def test_independent_validation_distinguishes_policy_and_hard_findings(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "validation.json"
+            path.write_text(json.dumps({"violations": [{"code": "projected_policy_interval"}]}))
+            SOAK.check_independent_validation(path, 2, {"policy_interval_findings": 1})
+            path.write_text(json.dumps({"violations": [{"code": "window_violation"}]}))
+            with self.assertRaisesRegex(ValueError, "hard"):
+                SOAK.check_independent_validation(path, 2, {"policy_interval_findings": 0})
+
+    def test_schedule_audit_requires_complete_recurring_jobs_and_classifies_findings(self):
+        report = {"schema_version": 2, "results": [{"algorithm": "edf", "metrics": {"required_jobs": 2, "scheduled_jobs": 2}, "plan": {"decisions": [{"scheduled": True, "occurrence": 1}, {"scheduled": True, "occurrence": 2}], "validation": [{"code": "projected_policy_interval"}]}}]}
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "schedule.json"
+            def audit():
+                path.write_text(json.dumps(report))
+                return SOAK.check_schedule(path, minimum_jobs=2, minimum_recurring=1)
+            self.assertEqual(audit()["policy_interval_findings"], 1)
+            report["results"][0]["plan"]["validation"].append({"code": "window_violation"})
+            with self.assertRaisesRegex(ValueError, "hard-constraint"):
+                audit()
+            report["results"][0]["plan"]["validation"] = []
+            report["results"][0]["plan"]["decisions"].pop()
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                audit()
+            report["results"][0]["plan"]["decisions"] = []
+            with self.assertRaisesRegex(ValueError, "empty"):
+                audit()
 
     def test_restart_cycle_counter_ignores_checkpoint_records(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -39,6 +73,24 @@ class Phase7SoakRunnerTest(unittest.TestCase):
                 {"kind": "cycle", "cycle": 2},
             )))
             self.assertEqual(SOAK.completed_cycles(rows), 2)
+
+    def test_failed_schedule_does_not_record_a_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state = root / "state"
+            state.mkdir()
+            (state / "run.json").write_text(json.dumps({"active_seconds": 3599}))
+            database = root / "history.sqlite"
+            database.touch()
+            clock = iter([0, 2, 2, 2])
+            with patch.object(SOAK.time, "time", side_effect=lambda: next(clock)), \
+                 patch.object(SOAK.time, "monotonic", return_value=0), \
+                 patch.object(SOAK, "check_schedule", side_effect=ValueError("empty")), \
+                 patch.object(SOAK, "run_logged", return_value=(0, {})):
+                with self.assertRaisesRegex(RuntimeError, "empty"):
+                    SOAK.run_soak(root / "binary", root / "normal", root / "fault", database, state, 1, 0)
+            records = [json.loads(line) for line in (state / "checkpoints.jsonl").read_text().splitlines()]
+            self.assertEqual([r["kind"] for r in records], ["cycle"])
 
     def test_zero_duration_initializes_restart_state_without_claiming_checkpoints(self):
         with tempfile.TemporaryDirectory() as temporary:

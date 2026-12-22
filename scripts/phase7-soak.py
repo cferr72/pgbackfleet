@@ -67,6 +67,41 @@ def completed_cycles(rows_path: Path) -> int:
     return count
 
 
+def check_schedule(path: Path, minimum_jobs: int = 2000, minimum_recurring: int = 1500) -> dict:
+    """Audit populated EDF output and separate policy projections from hard failures."""
+    report = json.loads(path.read_text())
+    results = report.get("results") or []
+    if report.get("schema_version") != 2 or len(results) != 1:
+        raise ValueError("expected one configured schedule result")
+    result = results[0]
+    plan, metrics = result["plan"], result["metrics"]
+    decisions = plan.get("decisions") or []
+    required, scheduled = metrics["required_jobs"], metrics["scheduled_jobs"]
+    recurring = sum(d.get("occurrence", 0) > 1 for d in decisions)
+    if (result.get("algorithm") != "edf" or required < minimum_jobs or
+            scheduled != required or len(decisions) != required or
+            sum(d.get("scheduled") is True for d in decisions) != required or
+            recurring < minimum_recurring or result.get("issues")):
+        raise ValueError("schedule is empty, incomplete, or lacks recurring obligations")
+    findings = plan.get("validation") or []
+    policy = [v for v in findings if v.get("code") == "projected_policy_interval"]
+    hard = [v for v in findings if v.get("code") != "projected_policy_interval"]
+    if hard:
+        raise ValueError(f"schedule has {len(hard)} hard-constraint violations")
+    return {"required_jobs": required, "scheduled_jobs": scheduled,
+            "recurring_jobs": recurring, "policy_interval_findings": len(policy),
+            "hard_constraint_violations": 0}
+
+
+def check_independent_validation(path: Path, code: int, audit: dict) -> None:
+    report = json.loads(path.read_text())
+    findings = report["violations"] or []
+    policy = [v for v in findings if v.get("code") == "projected_policy_interval"]
+    hard = [v for v in findings if v.get("code") != "projected_policy_interval"]
+    if hard or len(policy) != audit["policy_interval_findings"] or code != (2 if findings else 0):
+        raise ValueError("independent schedule validation disagrees or found hard violations")
+
+
 def run_logged(command: list[str], stdout: Path, stderr: Path) -> tuple[int, dict[str, float | int]]:
     """Run and sample RSS, CPU, threads, descriptors, and SSH child counts."""
     with stdout.open("wb") as out, stderr.open("wb") as err:
@@ -129,10 +164,24 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
                 reader = pool.submit(run_logged, [str(binary), "history", "export", "--database", str(database), "--output", str(prefix) + "-reader.json"], Path(str(prefix) + "-reader.out"), Path(str(prefix) + "-reader.err"))
                 code, metrics = run_logged(command, Path(str(prefix) + ".json"), Path(str(prefix) + ".err"))
                 reader_code, reader_metrics = reader.result()
-            schedule_code, schedule_metrics = run_logged([str(binary), "schedule", "recommend", "--config", str(config), "--history", str(database), "--horizon", "24h", "--format", "json"], Path(str(prefix) + "-schedule.json"), Path(str(prefix) + "-schedule.err"))
+            schedule_path = Path(str(prefix) + "-schedule.json")
+            schedule_code, schedule_metrics = run_logged([str(binary), "schedule", "recommend", "--config", str(config), "--history", str(database), "--horizon", "30d", "--format", "json"], schedule_path, Path(str(prefix) + "-schedule.err"))
+            validation_code, validation_metrics = -1, {}
+            schedule_error = None
+            try:
+                schedule_audit = check_schedule(schedule_path)
+                plan_path = Path(str(prefix) + "-plan.json")
+                plan_path.write_text(json.dumps(json.loads(schedule_path.read_text())["results"][0]["plan"]))
+                validation_path = Path(str(prefix) + "-validation.json")
+                validation_code, validation_metrics = run_logged([str(binary), "schedule", "validate", "--config", str(config), "--history", str(database), "--horizon", "30d", "--plan", str(plan_path), "--format", "json"], validation_path, Path(str(prefix) + "-validation.err"))
+                check_independent_validation(validation_path, validation_code, schedule_audit)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                schedule_audit, schedule_error = None, str(exc)
             check_code, check_metrics = run_logged([str(binary), "history", "check", "--database", str(database)], Path(str(prefix) + "-integrity.out"), Path(str(prefix) + "-integrity.err"))
             elapsed = active_base + time.time() - process_started
             row = {"kind": "cycle", "cycle": cycle, "at": utc_now(), "elapsed_seconds": elapsed, "collection_seconds": time.monotonic() - started_cycle, "controlled_failure": failing, "collection_exit": code, "reader_exit": reader_code, "schedule_exit": schedule_code, "integrity_exit": check_code, "collection": metrics, "reader": reader_metrics, "schedule": schedule_metrics, "integrity": check_metrics, "database_bytes": database.stat().st_size if database.exists() else 0}
+            row.update({"schedule_audit": schedule_audit, "schedule_error": schedule_error,
+                        "validation_exit": validation_code, "validation": validation_metrics})
             with rows_path.open("a") as stream:
                 stream.write(json.dumps(row, sort_keys=True) + "\n")
                 stream.flush()
@@ -140,6 +189,10 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
             meta["active_seconds"] = elapsed
             meta["last_checkpoint_at"] = utc_now()
             meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+            print(json.dumps(row, sort_keys=True), flush=True)
+            if (code != (3 if failing else 0) or reader_code != 0 or schedule_code != 0 or
+                    check_code != 0 or schedule_error):
+                raise RuntimeError(f"cycle {cycle} failed acceptance checks: {schedule_error or 'unexpected command exit'}")
             for hours in CHECKPOINT_HOURS:
                 if elapsed >= hours * 3600 and hours not in recorded:
                     checkpoint = {"kind": "checkpoint", "checkpoint_hours": hours, "actual_elapsed_seconds": elapsed, "at": utc_now(), "cycle": cycle, "database_bytes": row["database_bytes"], "last_cycle_status": row}
@@ -148,7 +201,6 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
                         stream.flush()
                         os.fsync(stream.fileno())
                     recorded.add(hours)
-            print(json.dumps(row, sort_keys=True), flush=True)
             remaining = interval_seconds - (time.monotonic() - started_cycle)
             if remaining > 0:
                 time.sleep(remaining)
