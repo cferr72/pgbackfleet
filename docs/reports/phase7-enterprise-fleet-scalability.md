@@ -360,6 +360,8 @@ History-size measurements kept the fleet at 250 targets and used copies of the p
 
 ### Planning history reader
 
+> The results in this section were obtained with the old base selection: before the snapshot-identity fix and before `synthetic*` rows were ignored by `currentSnapshotFull`. See [the next section](#base-selection-after-the-snapshot-identity-fix) for the current ones.
+
 `Store.List` materializes every observation, including repeated observations of the same backup. Configured scheduling now uses `Store.ListForPlanning`, which reduces rows while scanning them and keeps what `planning.Build` selects from at one as-of time: the newest observations and ties for each backup identity and source, the newest observations with a completion, and the first rows that decide whether a base backup is available. `Store.List`, export, the schema and stored data are unchanged.
 
 Differential tests compare scenario, issues, estimates for all nine methods, and EDF and cadence-EDF plans between the two reads, on the nine Phase 7F fixtures, on edge cases and on 100 seeded random histories ([tests](../../internal/planning/history_reduction_test.go)). A separate local run with 4,000 seeds also matched.
@@ -376,3 +378,40 @@ Before (`b5de4d5`) and after were built with Go 1.27.4 and run alternately on co
 All 30 recommendations at 250 targets share SHA-256 `cce81439a7911cfa1abd4a3f62ed83d09724de83e3d6b4b108c5125d813052de`; the six at 1,000 targets share `30be71cc843aac96c4fb07c391f210490b062c095f6c189c45afa70263ec081b`. `schedule validate` and a cadence-EDF recommendation on the complete input also produced identical output before and after (single runs). The 1,000-target input clones every observation to four target identities, so it holds 4,000 backup identities; it is not a real deployment. The "before" figures were measured again with Go 1.27.4, so they differ from the Go 1.27.5 medians above.
 
 Peak memory now follows the number of distinct backup identities and source IDs, not repeated observations. It is not constant: history with a different source ID for every collection would still grow. Database reads still scan all rows, so run time still grows with history. This does not change the NO-GO decisions, and no 24-hour soak has used this reader.
+
+### Base selection after the snapshot-identity fix
+
+Measured on 2026-12-22. Only the newest inventory of each repository now counts, and `currentSnapshotFull` ignores `synthetic*` rows. The planning reader no longer keeps the first warning and the first full of each source.
+
+**Equivalence.** `List` and `ListForPlanning` were compared on scenario, issues, estimates for all nine methods and EDF and cadence-EDF plans ([tests](../../internal/planning/history_reduction_test.go)). The committed tests use 100 stories per generator; the run below used 4,000.
+
+| Generator | Stories | Rows | Rows removed | With a job | With a recognised base | With an issue | Stories that differ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Unrelated random rows | 4,000 | 137,669 | 81,464 | 2,263 | 1,526 | 4,000 | 0 |
+| Repeated whole inventories | 4,000 | 118,013 | 72,424 | 3,598 | 3,532 | 3,799 | 0 |
+
+With the builder before the `synthetic*` exclusion, 27 random and 831 inventory stories differ.
+
+**Preserved database, one new collection.** A copy of the database of the 24-hour candidate run (250 targets, two repositories each, 286,404 backup observations) received one `collect --ingest-history` against the disposable PostgreSQL 15 and 17 lab. It stored 500 inventories and 1,000 backup observations, none empty. The original file is unchanged (SHA-256 `5ba070e2…6aea9f`). Configuration `phase7-soak.yaml`, horizon 30 days, EDF:
+
+| | As-of | Jobs | `UNKNOWN` repositories |
+|---|---|---:|---:|
+| Before the collection | `2026-12-21T19:00:00Z` | 1,000 | 250 (`repo1` of every target) |
+| Before the collection | `2026-12-22T22:00:00Z` | 1,250 | 250 (`repo1` of every target) |
+| After the collection | `2026-12-22T22:00:00Z` | 2,500 | 0 |
+
+The old collection stored the repository it had not queried as empty, which explains the `UNKNOWN` entries before. After the collection:
+
+- EDF: 2,500 of 2,500 jobs scheduled, 500 `projected_policy_interval` findings, no other violation. Output SHA-256 `0e38843c36094ed5d090c31bc9536deef02e0e933727284e8e0375d2a01fb27e`, identical with `List`.
+- Cadence-EDF: 2,500 jobs, validation without findings. Output SHA-256 `b60ab2553e694b192cc33bcf6dbbb60ec2ebc963b3c2e80e4ce18b6e908c30e2`, identical with `List`.
+
+**Memory.** `schedule recommend`, EDF, built with Go 1.27.5, one process per run ([logs](../../reports/phase7f/base-selection/)):
+
+| Targets | Backup observations | Jobs | Runs | Peak RSS MiB median / highest | Wall s median |
+|---:|---:|---:|---:|---:|---:|
+| 250 | 287,404 | 2,500 | 5 | 37.1 / 39.3 | 7.38 |
+| 1,000 (synthetic, cloned) | 1,149,616 | 10,000 | 3 | 98.2 / 105.0 | 42.85 |
+
+At 1,000 targets one run reading with `List` gave the same output (SHA-256 prefix `f4521baf030503c6`) with a peak of 2,880.5 MiB and 45.76 s. Validation of that plan reported 2,000 `projected_policy_interval` findings and no other violation. These figures are not comparable one to one with the earlier ones: the inputs differ, the plans have more jobs and the Go version differs.
+
+No 24-hour soak has used this reader. The fleet decisions remain NO-GO.

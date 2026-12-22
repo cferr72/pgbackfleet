@@ -26,5 +26,7 @@ These are decisions made after the kickoff. They are not recovered criteria.
 |---|---|---|---|
 | 2026-12-22 | Scheduler peak RSS below 250 MiB at 250 targets, measured with at least 286,404 backup observations | Planning history reader, 286,404 observations, 5 runs: median 32.8 MiB, highest 34.1 MiB. [Logs](../../reports/phase7f/planning-reader/) | Met in isolated runs; not yet through a 24-hour soak |
 | 2026-12-22 | Scheduler peak RSS below 500 MiB at 1,000 targets, measured with at least 1,145,616 backup observations | Planning history reader, 1,145,616 observations, 3 runs: median 78.5 MiB, highest 92.1 MiB. The input is synthetic (cloned targets) | Met on synthetic input only; not evidence for a real fleet |
+| 2026-12-22 | Same 250-target threshold, measured again after the base-selection fix (the two rows above used the old selection) | 287,404 observations, 2,500 jobs, 5 runs: median 37.1 MiB, highest 39.3 MiB. [Logs](../../reports/phase7f/base-selection/) | Met in isolated runs; not yet through a 24-hour soak |
+| 2026-12-22 | Same 1,000-target threshold, measured again after the base-selection fix | 1,149,616 observations, 10,000 jobs, 3 runs: median 98.2 MiB, highest 105.0 MiB. Synthetic (cloned targets) | Met on synthetic input only; not evidence for a real fleet |
 
 These results do not change the fleet decisions, which remain NO-GO.
