@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-func TestPhase7FDifferentialFixtures(t *testing.T) {
-	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+// phase7FFixtures is shared with the differential test of the planning reader.
+func phase7FFixtures(now time.Time) map[string][]history.Record {
 	original := successfulRecord("east", "full", now.Add(-3*time.Hour), now.Add(-time.Hour))
 	other := original
 	other.TargetID = "different"
@@ -45,11 +45,16 @@ func TestPhase7FDifferentialFixtures(t *testing.T) {
 		x.CompletedAt = &completed
 		rich = append(rich, x)
 	}
-	fixtures := map[string][]history.Record{
+	return map[string][]history.Record{
 		"normal": {original, other}, "rich": rich, "conflict": {original, conflict, other}, "duration-conflict": {original, durationConflict}, "upgrade": {original, upgraded, other},
 		"ambiguous-generation": {original, upgraded, generationConflict}, "missing": nil,
 		"fallback": {fallback}, "future": {original, future},
 	}
+}
+
+func TestPhase7FDifferentialFixtures(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	fixtures := phase7FFixtures(now)
 	type item struct {
 		Method, Case  string
 		Scenario      scheduler.Scenario

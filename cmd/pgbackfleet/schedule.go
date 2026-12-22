@@ -351,20 +351,6 @@ func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorith
 		fmt.Fprintln(errOut, "--fleet does not match configured fleet identity")
 		return 1
 	}
-	records := []history.Record{}
-	if historyPath != "" {
-		store, e := history.OpenReadOnly(historyPath)
-		if e != nil {
-			fmt.Fprintln(errOut, "history database unavailable:", e)
-			return 1
-		}
-		records, e = store.List(context.Background(), c.Fleet.ID, "", "")
-		_ = store.Close()
-		if e != nil {
-			fmt.Fprintln(errOut, e)
-			return 1
-		}
-	}
 	now := time.Now().UTC()
 	if action == "validate" {
 		now = suppliedPlan.GeneratedAt.UTC()
@@ -375,6 +361,20 @@ func configuredSchedule(action, path, historyPath, fleetID, horizonRaw, algorith
 			return 1
 		}
 		now = now.UTC()
+	}
+	records := []history.Record{}
+	if historyPath != "" {
+		store, e := history.OpenReadOnly(historyPath)
+		if e != nil {
+			fmt.Fprintln(errOut, "history database unavailable:", e)
+			return 1
+		}
+		records, e = store.ListForPlanning(context.Background(), c.Fleet.ID, now)
+		_ = store.Close()
+		if e != nil {
+			fmt.Fprintln(errOut, e)
+			return 1
+		}
 	}
 	scenario, issues, err := planning.Build(c, records, now, h)
 	if err != nil {
