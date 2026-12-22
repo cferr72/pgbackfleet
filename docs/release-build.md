@@ -15,7 +15,7 @@ A version tag starts the [release workflow](../.github/workflows/release.yml). I
 
 Signing is keyless: GitHub gives the job a short-lived identity, so there is no private key to store or rotate. The signature is recorded in the public Sigstore log. The jobs with extra permissions run no code from the repository.
 
-Pull requests that change the workflow, the build script or the Go modules run only `build`.
+Pull requests that change the workflow, the build script, `cmd/pgbackfleet/main.go` or the Go modules run only `build`. A version change is therefore built before it is tagged.
 
 ## Release steps
 
@@ -31,7 +31,8 @@ Pull requests that change the workflow, the build script or the Go modules run o
    ```
 
 5. When the workflow finishes, download the draft's files and follow [the verification steps](verify-release.md) from step 2.
-6. Publish the draft on GitHub.
+6. Publish the draft on GitHub. With release immutability on, its files and tag can no longer change.
+7. Open a pull request that moves the version in `README.md`, `ROADMAP.md` and `docs/alpha-release.md` to the published release.
 
 The build stops if the tag is not on `main`, if the version in the code differs from the tag, or if the release notes are missing.
 
