@@ -304,3 +304,57 @@ func TestEarlierFullStillProvesBaseAfterEmptyInventory(t *testing.T) {
 		t.Fatalf("expected the earlier full to remain dependency evidence, got %q %v", evidence, ok)
 	}
 }
+
+// Synthetic rows are not evidence: they can neither prove a base backup nor veto
+// one. The first two cases are the minimized histories of the random seeds 405
+// and 50, pinned as records so that changing the generator cannot lose them.
+func TestSyntheticRowsAreNotBaseEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 16, 15, 0, 0, 0, time.UTC)
+	row := func(source, id, typ string, observed, completed time.Time) history.Record {
+		ok := false
+		return history.Record{TargetID: "target", ClusterID: "cluster", RepositoryID: "east", SystemID: "12345", PGVersion: "17", BackupID: id, BackupType: typ, ObservedAt: observed, CompletedAt: &completed, ErrorValue: &ok, Duration: 3 * time.Minute, Source: source, SourceID: "collect", CollectionState: "VALUE"}
+	}
+	fullDone := time.Date(2026, 12, 15, 7, 0, 0, 0, time.UTC)
+	syntheticWarning := row("synthetic-demo", "backup-1", "full", now, fullDone)
+	syntheticWarning.Warning = "warning"
+	cases := []struct {
+		name    string
+		records []history.Record
+		base    bool
+	}{
+		{"seed-405", []history.Record{
+			row("operator-json", "backup-2", "diff", now, fullDone.Add(7*time.Hour)),
+			row("operator-json", "backup-1", "full", now.Add(-9*time.Hour), fullDone),
+			row("synthetic-demo", "backup-1", "full", now, fullDone),
+		}, false},
+		{"seed-50", []history.Record{
+			row("synthetic-demo", "backup-1", "full", now.Add(-6*time.Hour), fullDone),
+			row("operator-json", "backup-3", "incr", now.Add(-6*time.Hour), fullDone.Add(14*time.Hour)),
+		}, false},
+		{"synthetic-warning-over-real-full", []history.Record{
+			syntheticWarning,
+			row("operator-json", "backup-1", "full", now, fullDone),
+		}, true},
+	}
+	c := incrementalConfig()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := storeRecords(t, tc.records)
+			full, err := s.List(context.Background(), "fleet", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			reduced, err := s.ListForPlanning(context.Background(), "fleet", now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, records := range map[string][]history.Record{"List": full, "ListForPlanning": reduced} {
+				evidence, ok := currentSnapshotFull(records, c.Targets[0], c.Targets[0].Repositories[0], now, c.Policies["daily"])
+				if ok != tc.base {
+					t.Errorf("%s: base available = %v (%q), want %v", name, ok, evidence, tc.base)
+				}
+			}
+			assertReductionEquivalent(t, tc.name, s, c, now)
+		})
+	}
+}

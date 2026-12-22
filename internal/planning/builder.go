@@ -443,7 +443,7 @@ func currentSnapshotFull(rs []history.Record, t config.Target, repo config.Repos
 		return "", false
 	}
 	for _, r := range rs {
-		inLatest := r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.ObservedAt.Equal(latest)
+		inLatest := r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.ObservedAt.Equal(latest) && !strings.HasPrefix(strings.ToLower(r.Source), "synthetic")
 		if inLatest && r.Warning != "" {
 			return "", false
 		}
