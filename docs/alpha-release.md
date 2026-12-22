@@ -1,6 +1,6 @@
 # Alpha evaluation scope
 
-This document defines the provisional boundary for the published alpha pre-release `v0.5.0-alpha.3`. It records the evaluation limits; publication does not imply production certification.
+This document defines the provisional boundary for the published alpha pre-release `v0.5.0-alpha.4`. It records the evaluation limits; publication does not imply production certification.
 
 ## Evaluation envelope
 
@@ -38,6 +38,6 @@ Every other pair is untested. These rows record tested combinations; they do not
 
 ## Publication checklist
 
-For alpha.1, the owner confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. Alpha.3 was published as a GitHub pre-release on 2026-12-19 under the same evaluation limits. The alpha remains experimental and is not production-certified. Advisory scheduling and the lack of verified PITR recoverability remain material limitations.
+For alpha.1, the owner confirmed publication rights, selected the MIT license, and accepted the provisional 50-target ceiling and deferred 250/1,000-target campaign. Alpha.3 was published as a GitHub pre-release on 2026-12-19 under the same evaluation limits. Alpha.4 was published as a GitHub pre-release on 2026-12-22 under the same evaluation limits. The alpha remains experimental and is not production-certified. Advisory scheduling and the lack of verified PITR recoverability remain material limitations.
 
 The Phase 5D technical gate requires passing final local validation, a passing CI run on the exact final PR HEAD, a clean all-ref confidentiality scan, a reproducible Linux amd64 build, and review of this scope. The final publication checklist and evidence are in [the Phase 5D closure report](reports/phase5d-release-closure.md). Release packaging instructions are in [release build](release-build.md).
