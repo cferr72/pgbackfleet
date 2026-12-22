@@ -21,7 +21,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
+  # Not named `test`: that is the CI check required by the main branch ruleset.
+  release-test:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -93,7 +94,7 @@ jobs:
   # This job can obtain a signing identity, so it runs no code from the repository.
   sign:
     if: github.event_name == 'push'
-    needs: [test, build]
+    needs: [release-test, build]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
