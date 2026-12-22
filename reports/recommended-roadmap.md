@@ -1,5 +1,7 @@
 # Recommended roadmap
 
+> Historical document from Phase 0. The current plan is in [ROADMAP.md](../ROADMAP.md).
+
 1. Validate demand with independent DBAs and a comparison against cron, AWX/Rundeck, Prometheus, PGO/Percona and commercial data-protection products.
 2. If recurring shared-resource conflicts are verified, request approval for Phase 1 read-only adapter, history and policy explanations.
 3. Contribute output-correctness, multi-repository/timeline fixtures or WAL-range wording to check_pgbackrest/pgbackrest_exporter while validating demand.

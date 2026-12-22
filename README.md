@@ -1,8 +1,16 @@
 # pgBackFleet
 
+[![CI](https://github.com/cferr72/pgbackfleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cferr72/pgbackfleet/actions/workflows/ci.yml)
+[![Latest pre-release](https://img.shields.io/github/v/release/cferr72/pgbackfleet?include_prereleases&label=release)](https://github.com/cferr72/pgbackfleet/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. It evaluates explicitly configured PostgreSQL fleets and reports evidence, policy status and resource-aware schedule recommendations.
 
 It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit is 50 configured targets on Linux amd64.
+
+![Fleet screen with 50 synthetic clusters](docs/screenshots/phase5u2/fleet-50-120x40-dark.png)
+
+*Fleet screen of the built-in demo, with synthetic data.*
 
 ## Features
 
@@ -13,9 +21,25 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 - Duration-uncertainty estimates, explicit safety reserves, and responsive cancellation that returns no partial schedule.
 - Optional local history, interactive terminal views, and bounded SSH collection using system OpenSSH.
 
+## Download
+
+Prebuilt binaries are available for Linux amd64.
+
+```sh
+version=v0.5.0-alpha.4
+base="https://github.com/cferr72/pgbackfleet/releases/download/$version"
+curl -fLO "$base/pgbackfleet-$version-linux-amd64.tar.gz"
+curl -fLO "$base/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf "pgbackfleet-$version-linux-amd64.tar.gz"
+"./pgbackfleet-$version/pgbackfleet" tui --demo
+```
+
+The checksum detects a damaged download. It does not prove who built the file. To check the signature, see [how to verify a release](docs/verify-release.md).
+
 ## Installation
 
-Requires Go 1.26.12 or newer. CI uses Go 1.27.5. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.3` pre-release targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.26.12 or newer. CI uses Go 1.27.5. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.4` pre-release targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
@@ -59,12 +83,23 @@ Phase 5U2 captures come from the real deterministic demo running in a PTY. The g
 
 The [Phase 6 alpha.3 PTY captures](docs/screenshots/phase6b/README.md) were recorded from the candidate binary and show synthetic Fleet data and the experimental flexible-target scheduler profile.
 
+## Documentation
+
+| To | Read |
+|---|---|
+| Try it | [Quick start](docs/quick-start.md), [demo guide](docs/demo-guide.md), [DBA evaluation guide](docs/dba-evaluation-guide.md) |
+| Configure a fleet | [Configuration reference](docs/configuration-reference.md), [policy semantics](docs/policy-semantics.md) |
+| Use the commands and screens | [CLI reference](docs/cli-reference.md), [TUI guide](docs/tui-guide.md) |
+| Know the limits | [Known limitations](docs/known-limitations.md), [compatibility matrix](docs/compatibility-matrix.md) |
+| Understand the code | [Architecture](docs/architecture.md), [decision records](docs/adr/) |
+| Follow or join the project | [Roadmap](ROADMAP.md), [open points](docs/open-points.md), [contributing](CONTRIBUTING.md) |
+
 ## Read-only collection
 
 The only permitted pgBackRest operation is `pgbackrest info --output=json` with validated config, stanza and repository selectors. SSH uses the system OpenSSH client, `BatchMode=yes`, strict host-key checking, no agent forwarding, bounded output and a timeout. Unknown host keys are rejected. pgBackFleet does not store SSH keys, passwords or repository credentials and has no arbitrary remote-command interface. Operators may use a restricted SSH command wrapper; see [security](SECURITY.md).
 
 ## Alpha status
 
-Release candidate: `v0.5.0-alpha.3`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Current pre-release: `v0.5.0-alpha.4`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
-The provisional evaluation ceiling remains 50 configured targets on Linux amd64; synthetic 250/1,000-target scheduler experiments do not expand the configured-fleet scope, and the larger transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
+The provisional evaluation ceiling remains 50 configured targets on Linux amd64; synthetic 250/1,000-target scheduler experiments do not expand the configured-fleet scope, and the larger transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. Releases after `v0.5.0-alpha.3` are signed; see [how to verify a release](docs/verify-release.md). See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).

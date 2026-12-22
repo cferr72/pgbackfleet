@@ -1,6 +1,6 @@
 # CLI reference
 
-Version target: `0.5.0-alpha.3`. `version --compat` retains the earlier compatibility value. `version --details` reports Phase 6 and minimum Go 1.26.12.
+Version target: `0.5.0-alpha.4`. `version --compat` retains the earlier compatibility value. `version --details` reports Phase 6 and minimum Go 1.26.12.
 
 `pgbackfleet tui --demo` launches synthetic data. `pgbackfleet tui --config FILE` is offline. `pgbackfleet tui --config FILE --live` explicitly starts read-only configured collection; press `r` to refresh and `Ctrl-C` to cancel. No collection occurs on configured TUI startup without `--live`.
 

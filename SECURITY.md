@@ -15,11 +15,11 @@ pgBackFleet reads operator-supplied YAML, imported metadata, SSH host keys, and 
 - Bounded stdout/stderr, context timeout and cancellation, redacted diagnostics, bounded global and per-host workers.
 - Strict YAML decoding, validated identifiers/references/capacities, terminal control filtering, and private SQLite files with symlink checks.
 - History ingestion is opt-in. Read-only history access requires an existing database and does not migrate it.
-- CI has `contents: read`; action references are immutable commit SHAs. CI has no deployment or release steps.
+- CI has `contents: read`; action references are immutable commit SHAs. A separate workflow runs for version tags, signs releases without a stored key, and only creates drafts. See [release verification](docs/verify-release.md).
 
 ### Residual risks and limits
 
-A remote `pgbackrest info` process uses the remote host's pgBackRest configuration and may contact storage or PostgreSQL endpoints described there. pgFleet does not inspect arbitrary remote files and cannot prove that an operator-supplied remote config is benign. Use a dedicated least-privilege account, read-only repository access, strict host keys, a narrow network policy, and an optional forced-command wrapper that allows only the exact pgBackRest info argument form. Do not grant sudo or agent forwarding. The wrapper must parse and validate the remote command; OpenSSH still supplies `SSH_ORIGINAL_COMMAND` as shell text.
+A remote `pgbackrest info` process uses the remote host's pgBackRest configuration and may contact storage or PostgreSQL endpoints described there. pgBackFleet does not inspect arbitrary remote files and cannot prove that an operator-supplied remote config is benign. Use a dedicated least-privilege account, read-only repository access, strict host keys, a narrow network policy, and an optional forced-command wrapper that allows only the exact pgBackRest info argument form. Do not grant sudo or agent forwarding. The wrapper must parse and validate the remote command; OpenSSH still supplies `SSH_ORIGINAL_COMMAND` as shell text.
 
 The host's SSH client configuration can influence routing, including ProxyJump. Keep it operator-managed and reviewed. TUI terminal sanitization covers rendered control characters but does not prove every terminal emulator's behavior. SQLite symlink checks have a filesystem race if a hostile local user can replace the database path between validation and open; keep the containing directory private. Dependency scanning and lab coverage are incomplete until recorded in the Phase 5 readiness report.
 

@@ -1,4 +1,4 @@
- pgBackFleet  v0.5.0-alpha.3   OFFLINE
+ pgBackFleet  v0.5.0-alpha.4   OFFLINE
 Targets 2 · Clusters 2 · Repositories 2 · Instances 2    PASS 1  WARN 0  FAIL 1  ? 0  STALE 1
 FLEET   group host · sort host ↑   · focus fleet table
  FLEET · GROUPED TARGET/REPOSITORY INSTANCES ───────────────────────────────────────────────────────

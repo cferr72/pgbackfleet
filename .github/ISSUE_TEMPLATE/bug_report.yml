@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report vulnerabilities here; follow the security policy instead.
+        Remove host names, addresses, user names, repository metadata and credentials before posting.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Include the command you ran, what you expected and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The demo (`pgbackfleet tui --demo`) or a synthetic fixture is ideal.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pgBackFleet version
+      description: Output of `pgbackfleet version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, terminal, and PostgreSQL and pgBackRest versions if relevant.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Demo
+        - Offline configuration or fixtures
+        - Live collection, local
+        - Live collection, SSH
+        - Scheduling or simulation
+        - Other
+    validations:
+      required: true
