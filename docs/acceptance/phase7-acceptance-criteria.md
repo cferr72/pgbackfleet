@@ -1,12 +1,12 @@
 # Phase 7 acceptance criteria
 
-The user recovered these criteria from the 19 December 2026 ChatGPT kickoff, “Phase 7 — Enterprise Fleet Scalability”, in the 21 December continuation. The verbatim kickoff is unavailable. The recovered criteria are the acceptance baseline; numbers below do not introduce or relax thresholds. Results refer to the prior candidate unless explicitly stated otherwise. The current Phase 7F working tree has not yet been qualified.
+The user recovered these criteria from the 19 December 2026 ChatGPT kickoff, “Phase 7 — Enterprise Fleet Scalability”, in the 21 December continuation. The verbatim kickoff is unavailable. The recovered criteria are the acceptance baseline; numbers in the table of recovered criteria do not introduce or relax thresholds. Later decisions are listed separately under [Decisions after recovery](#decisions-after-recovery). Results refer to the prior candidate unless explicitly stated otherwise. The current Phase 7F working tree has not yet been qualified.
 
 | Recovered criterion and scope | Measured evidence | Status for current candidate |
 |---|---|---|
 | Collection under 60 s at 250 targets | Actual emulated SSH, clean LAN/Regional runs: 21.8–44.4 s across tested concurrency settings. [Matrix](../../reports/phase7-ssh-matrix.jsonl) | PENDING requalification |
 | Collection under 180 s at 1,000 targets | Same matrix: 88.6–168.2 s for clean LAN/Regional runs. Degraded runs intentionally return partial results. | PENDING requalification |
-| Peak RSS below 250 MiB at 250 targets and 500 MiB at 1,000 targets | Collection-context thresholds; clean SSH matrix peaks 18.5–38.0 MiB and 61.6–101.8 MiB respectively. Applicability to scheduler RSS is unestablished. | PENDING requalification |
+| Peak RSS below 250 MiB at 250 targets and 500 MiB at 1,000 targets | Collection-context thresholds; clean SSH matrix peaks 18.5–38.0 MiB and 61.6–101.8 MiB respectively. The recovered criterion does not say that it covers scheduler RSS; see the [decision of 2026-12-22](#decisions-after-recovery). | PENDING requalification |
 | TUI interaction P95 below 50 ms | PTY screen-switch P95: 18.07, 21.55, 20.96, 25.24 ms at 50, 250, 500, 1,000 targets. [Report](../reports/phase7-enterprise-fleet-scalability.md) | PENDING requalification |
 | Cancellation below 1 s | PTY Ctrl-C to visible cancellation: 72, 61, 106 ms at 250, 500, 1,000. [Interaction evidence](../../reports/phase7-tui-interactions.json) | PENDING requalification |
 | Zero scheduler-induced hard-constraint violations | Prior synthetic 1,000-target campaign reports zero across 30 strategy/seed cases. The completed 24-hour candidate soak emitted zero jobs and therefore did not establish populated-workload acceptance. | PENDING populated independent validation |
@@ -17,3 +17,14 @@ The user recovered these criteria from the 19 December 2026 ChatGPT kickoff, “
 | 250-target soak, 24 actual active hours, checkpoints at 1, 4, 8, 12, 24 h | Prior candidate recorded all five across 290 cycles, but its 24-hour planning horizon produced no jobs. The corrected workload requires a fresh soak. | PENDING |
 
 The continuation also requests five isolated repetitions per fleet size, history-size scaling, fixed-as-of equivalence, a 30-day populated schedule, default EDF and cadence-EDF, independent validation during the soak, regression/security checks, and exact-head hosted CI. These are additional qualification requirements from the continuation, not recovered claims about the original kickoff. Projected policy-interval findings must be reported separately from hard-constraint violations. Until all applicable evidence is qualified, the existing fleet decisions remain NO-GO.
+
+## Decisions after recovery
+
+These are decisions made after the kickoff. They are not recovered criteria.
+
+| Date | Decision | Measured evidence | Status |
+|---|---|---|---|
+| 2026-12-22 | Scheduler peak RSS below 250 MiB at 250 targets, measured with at least 286,404 backup observations | Planning history reader, 286,404 observations, 5 runs: median 32.8 MiB, highest 34.1 MiB. [Logs](../../reports/phase7f/planning-reader/) | Met in isolated runs; not yet through a 24-hour soak |
+| 2026-12-22 | Scheduler peak RSS below 500 MiB at 1,000 targets, measured with at least 1,145,616 backup observations | Planning history reader, 1,145,616 observations, 3 runs: median 78.5 MiB, highest 92.1 MiB. The input is synthetic (cloned targets) | Met on synthetic input only; not evidence for a real fleet |
+
+These results do not change the fleet decisions, which remain NO-GO.

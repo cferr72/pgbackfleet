@@ -1,0 +1,23 @@
+	Command being timed: "before schedule recommend --config x4.yaml --history DB/x4.sqlite --horizon 30d --as-of 2026-12-21T19:00:00Z --format json"
+	User time (seconds): 47.81
+	System time (seconds): 7.78
+	Percent of CPU this job got: 109%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:50.73
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 2930636
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 888948
+	Voluntary context switches: 30813
+	Involuntary context switches: 5554
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 1155424
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
