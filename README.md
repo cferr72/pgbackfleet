@@ -21,9 +21,9 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 - Duration-uncertainty estimates, explicit safety reserves, and responsive cancellation that returns no partial schedule.
 - Optional local history, interactive terminal views, and bounded SSH collection using system OpenSSH.
 
-## Installation
+## Download
 
-### Download the binary (Linux amd64)
+Prebuilt binaries are available for Linux amd64.
 
 ```sh
 version=v0.5.0-alpha.3
@@ -37,7 +37,7 @@ tar -xzf "pgbackfleet-$version-linux-amd64.tar.gz"
 
 The checksum detects a damaged download. It does not prove who built the file.
 
-### Build from source
+## Installation
 
 Requires Go 1.25.6 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.3` candidate targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
