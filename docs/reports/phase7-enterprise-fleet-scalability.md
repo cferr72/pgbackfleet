@@ -2,7 +2,7 @@
 
 ## Status
 
-**Status (2026-12-20): evidence gate INCOMPLETE. The mandatory 250-target decision is NO-GO pending completion of the 24-hour soak and remaining acceptance evidence. Decisions at 500 and 1,000 remain NO-GO.**
+**Status (2026-12-21): evidence gate INCOMPLETE. The 250-target candidate soak recorded all five checkpoints through 24 hours, but scheduler RSS peaked at 1,028.7 MiB and still requires assessment against the resource acceptance criteria. Decisions at 250, 500 and 1,000 targets remain NO-GO.** See [Candidate soak checkpoint recovery (2026-12-21)](#candidate-soak-checkpoint-recovery-2026-12-21).
 
 This report preserves the original baseline measurements and appends current validation evidence. It does not claim incomplete acceptance targets have passed. Evidence separates synthetic measurements from transport and real-deployment evidence.
 
@@ -187,6 +187,8 @@ The `govulncheck` run on Go 1.27.4 is recorded as an expected security-gate fail
 
 ### Updated acceptance decisions and remaining evidence
 
+> Superseded: this section describes an earlier run. See [Candidate soak checkpoint recovery (2026-12-21)](#candidate-soak-checkpoint-recovery-2026-12-21) for the current soak status.
+
 | Configured targets | Decision | Evidence status |
 |---:|---|---|
 | 250 | **NO-GO pending mandatory evidence** | Optimized collection RSS and PTY P95 are below their unchanged thresholds; SQLite recovery and the full Tier 2 matrix completed. The 24-hour soak remains incomplete. Concurrent full-history export peaked above 500 MiB per process, so a limited scope increase is not supported by this run. |
@@ -196,7 +198,7 @@ The `govulncheck` run on Go 1.27.4 is recorded as an expected security-gate fail
 Tier 2 uses eight disposable, pinned OpenSSH endpoints and controlled pgBackRest response emulators. The fixed matrix is 3 profiles × 5 fleet sizes × 4 concurrency pairs, with two logical repositories distributed across four shared physical repositories. Campaign output identifies PostgreSQL 17.x and pgBackRest 2.60.1 as emulated versions. All 60 combinations completed. LAN and Regional produced all expected observations with exit 0. Degraded intentionally injected intermittent and slow-host failures; each of its 20 combinations returned partial/UNKNOWN (exit 3) and preserved healthy-host observations. These are expected results for the fault profile and do not count as a clean transport pass. The JSONL report is flushed after every run, and the runner skips completed profile/size/concurrency combinations on restart. The command is:
 
 ```sh
-cd /home/claudio/Documenti/Sviluppo/pgbackfleet
+cd /path/to/pgbackfleet
 agent_socket=$(cat lab/state/phase7-soak-agent.sock)
 setsid -f env SSH_AUTH_SOCK="$agent_socket" python3 scripts/phase7-transport-campaign.py \
   --binary "$PWD/lab/state/pgbackfleet-phase7" \
@@ -234,6 +236,8 @@ Tier 3 used three disposable containers on one physical host (Linux 7.0.0-44-gen
 
 Separate real OpenSSH fault checks produced `UNKNOWN` with two repository errors and zero observations for both a missing SSH user and an empty/wrong pinned-host-key file. For a network interruption, the disposable `slow` SSH container was paused during a 2-second-timeout collection: the command returned partial/UNKNOWN (exit 3), `pg15` and `pg17` each completed both repositories (four observations total), and only the paused target failed. Through pinned SSH, malformed JSON and a 16 MiB + 1 byte response each returned the expected UNKNOWN/exit 3 with two repository errors and zero observations. These injected exit-3 outcomes are expected fault-test results, not test failures. Slow and intermittent host outcomes in the Degraded matrix are likewise expected and are recorded separately from the successful LAN and Regional matrix runs.
 
+> Superseded: this paragraph describes an earlier run. See [Candidate soak checkpoint recovery (2026-12-21)](#candidate-soak-checkpoint-recovery-2026-12-21) for the current soak status.
+
 The restart-aware 250-target soak is running with repeated SSH collection and SQLite ingestion, scheduler evaluation, a concurrent full-history export reader, integrity checks, and a controlled failure every tenth cycle. The 1-hour checkpoint was recorded at 3,704.96 active seconds, cycle 16. At cycle 24 (6,117.58 active seconds), the database was 72,425,472 bytes; collection, scheduler, reader, and integrity commands all exited 0. Their peak RSS values were 30.4 MiB, 119.1 MiB, 551.6 MiB, and 14.5 MiB, respectively. The full-history export peak is specific to exporting the entire accumulating history and keeps the overall 250-target decision NO-GO pending assessment. The required 4-, 8-, 12-, and 24-hour checkpoints remain pending. The soak must remain pending until 24 actual active elapsed hours and all five 1/4/8/12/24-hour checkpoints are recorded. Do not infer completion from process detachment or downtime between restarts.
 
 ### History export memory investigation and candidate
@@ -260,7 +264,9 @@ A disposable paired run copied the preserved database, then ran one 250-target c
 
 The current candidate passes `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`, and `go mod verify`. Python/PTy, vulnerability, and Gitleaks validation were not completed in this environment (`pytest`, `govulncheck`, and `gitleaks` are unavailable). The remaining scale-equivalence/import measurements, 1,000-cycle campaign, WAL/checkpoint campaign, fresh acceptance soak, and hosted CI verification remain outstanding.
 
-### Latest live soak status
+### Original soak status (2026-12-20)
+
+> Superseded: this section describes an earlier run. See [Candidate soak checkpoint recovery (2026-12-21)](#candidate-soak-checkpoint-recovery-2026-12-21) for the current soak status.
 
 The original soak was stopped on 2026-12-20 after preserving its binary, configuration, database, cycle logs, and checkpoint history. It is recorded as **FAILED and incomplete**, with 14,842.48 active seconds (4h07m22s), 53 completed cycles, and no 24-hour acceptance. Cycle 47 remains a material failure: collection exited 3 and concurrent export exited 1 with SQLite `database is locked (5) (SQLITE_BUSY)`; ingestion failed for all 500 observations and the database did not grow. Cycle 48 subsequently succeeded, which does not erase the loss. Cycle 53 collection was interrupted after diagnostics were captured; export, schedule, and integrity completed, with integrity exit 0. The final database integrity check returned `ok`; its journal mode was `delete` at inspection. No WAL-mode persistence explanation or safe WAL growth conclusion is established. The export peaked at 1,147,658,240 bytes RSS in cycle 53. The complete soak record and artifacts remain under `lab/state/soak-250/` and `lab/state/phase7-soak.sqlite`.
 The streaming export changes the candidate binary materially. The active soak exercises the old binary and cannot establish acceptance evidence for the candidate. A fresh 250-target acceptance soak using the candidate is required after the change is ready; preserve and finish the existing soak independently to retain its recovery evidence.
@@ -276,7 +282,7 @@ Candidate validation completed: Go tests and race tests across all packages, `go
 The runner resumes from `lab/state/soak-250/run.json` and `checkpoints.jsonl`, and keeps the same database. Launch or resume it with:
 
 ```sh
-cd /home/claudio/Documenti/Sviluppo/pgbackfleet
+cd /path/to/pgbackfleet
 agent_socket=$(cat lab/state/phase7-soak-agent.sock)
 setsid -f env SSH_AUTH_SOCK="$agent_socket" python3 scripts/phase7-soak.py \
   --binary "$PWD/lab/state/pgbackfleet" \
