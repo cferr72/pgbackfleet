@@ -158,6 +158,9 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 	opt := app.Options{Fixture: *fixture, FixtureDir: *fixtureDir, Fixtures: fixtures, Live: *live || cmd == "collect", LiveTarget: *targetID, TargetID: *targetID, Host: *host, Cluster: *cluster, Stanza: *stanza, Repository: *repo, MaxConcurrency: *maxConcurrency, PerHostConcurrency: *perHostConcurrency, TargetTimeout: *targetTimeout}
 	if store != nil {
 		opt.OnCollected = func(target config.Target, repo config.Repository, raw []byte, observed time.Time) error {
+			// raw answers a --repo query. Importing it for the other configured
+			// repositories would record them as empty.
+			target.Repositories = []config.Repository{repo}
 			_, err := store.Import(context.Background(), history.ImportRequest{FleetID: c.Fleet.ID, Target: target, Data: raw, ObservedAt: observed, IngestedAt: time.Now().UTC(), Source: "direct-live", SourceID: "pgbackfleet-collect"})
 			return err
 		}
