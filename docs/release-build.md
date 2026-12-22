@@ -1,6 +1,6 @@
 # Reproducible Linux amd64 release artifacts
 
-Candidate: `v0.5.0-alpha.3`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license. This candidate is not published.
+Current pre-release: `v0.5.0-alpha.3`. The Linux amd64 binary archive includes the static executable, this project's MIT license, and the dependency license notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive includes the same notices and license. Published artifacts and `SHA256SUMS` are attached to the [GitHub pre-release](https://github.com/cferr72/pgbackfleet/releases/tag/v0.5.0-alpha.3).
 
 Use Go 1.27.5, Linux amd64, and the committed module checksums for the prepared build:
 

@@ -14,4 +14,4 @@
 - Adaptive replanning remains experimental and disabled by default.
 - Periodic refresh is optional and only available with explicit live mode. Automatic history retention/deletion, alerting, restore verification, PITR proof, and operational backup execution are out of scope.
 - Compatibility claims remain limited to the fixture/live-test evidence in the compatibility matrix.
-- Public release publication remains a separate final owner decision.
+- Published alpha releases are GitHub pre-releases for evaluation only. Publishing any further release remains a separate owner decision.
