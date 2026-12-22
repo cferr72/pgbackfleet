@@ -4,7 +4,7 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 
 ## Where the project is
 
-- **Released:** `v0.5.0-alpha.3`, an experimental pre-release for up to 50 configured targets on Linux amd64.
+- **Released:** `v0.5.0-alpha.4`, an experimental pre-release for up to 50 configured targets on Linux amd64.
 - **In progress:** Phase 7, collection and history at larger fleet sizes ([PR #7](https://github.com/cferr72/pgbackfleet/pull/7)).
 
 | Phase | Outcome | Status |
@@ -22,7 +22,6 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 
 1. Finish Phase 7: reduce scheduler memory, then repeat the acceptance run with a workload that contains required jobs.
 2. Decide whether the evaluation ceiling can rise above 50 targets, based on that evidence.
-3. Publish releases with verifiable signatures and build provenance.
 
 ## Later
 

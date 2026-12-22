@@ -26,7 +26,7 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 Prebuilt binaries are available for Linux amd64.
 
 ```sh
-version=v0.5.0-alpha.3
+version=v0.5.0-alpha.4
 base="https://github.com/cferr72/pgbackfleet/releases/download/$version"
 curl -fLO "$base/pgbackfleet-$version-linux-amd64.tar.gz"
 curl -fLO "$base/SHA256SUMS"
@@ -35,11 +35,11 @@ tar -xzf "pgbackfleet-$version-linux-amd64.tar.gz"
 "./pgbackfleet-$version/pgbackfleet" tui --demo
 ```
 
-The checksum detects a damaged download. It does not prove who built the file.
+The checksum detects a damaged download. It does not prove who built the file. To check the signature, see [how to verify a release](docs/verify-release.md).
 
 ## Installation
 
-Requires Go 1.25.6 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.3` candidate targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.25.6 or newer. CI currently uses the maintained Go 1.27 release line. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.4` pre-release targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
@@ -100,6 +100,6 @@ The only permitted pgBackRest operation is `pgbackrest info --output=json` with 
 
 ## Alpha status
 
-Current pre-release: `v0.5.0-alpha.3`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Current pre-release: `v0.5.0-alpha.4`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
 The provisional evaluation ceiling remains 50 configured targets on Linux amd64; synthetic 250/1,000-target scheduler experiments do not expand the configured-fleet scope, and the larger transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. Releases after `v0.5.0-alpha.3` are signed; see [how to verify a release](docs/verify-release.md). See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
