@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"pgbackfleet/internal/history"
+)
+
+// pgBackRest is queried with --repo=N, so one answer describes one repository.
+// Storing it for the other configured repositories would record them as empty.
+func TestCollectIngestStoresOnlyTheQueriedRepository(t *testing.T) {
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	if err := os.Mkdir(binDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	script := `#!/bin/sh
+repo=1
+case "$*" in *--repo=2*) repo=2 ;; esac
+printf '[{"name":"main","db":[{"id":1,"repo-key":%s,"system-id":12345,"version":"17"}],"repo":[{"key":%s}],"backup":[{"label":"20261217-090000F","type":"full","error":false,"database":{"id":1,"repo-key":%s},"timestamp":{"start":1797498000,"stop":1797501600}}]}]' $repo $repo $repo
+`
+	if err := os.WriteFile(filepath.Join(binDir, "ssh"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cfg := filepath.Join(root, "fleet.yaml")
+	content := `schema_version: 2
+fleet: {id: ingest-test}
+hosts: [{id: host-a, address: host.invalid, transport: ssh, user: collector}]
+clusters: [{id: cluster-a, host_id: host-a, system_id: "12345"}]
+targets:
+  - id: target-a
+    execution_host: host-a
+    cluster_id: cluster-a
+    stanza: main
+    config_path: /etc/pgbackrest.conf
+    policy: p
+    repositories: [{id: east, pgbackrest_index: 1}, {id: west, pgbackrest_index: 2}]
+policies: {p: {}}
+`
+	if err := os.WriteFile(cfg, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(root, "history.sqlite")
+	out, stderr := commandFiles(t)
+	runContext(context.Background(), []string{"collect", "--config", cfg, "--ingest-history", "--history-db", db}, out, stderr)
+
+	store, err := history.OpenReadOnly(db)
+	if err != nil {
+		t.Fatalf("%v: %s", err, readFile(t, stderr.Name()))
+	}
+	defer store.Close()
+	records, err := store.List(context.Background(), "ingest-test", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backups := map[string]int{}
+	for _, r := range records {
+		if r.BackupID == "" {
+			t.Errorf("empty inventory stored for %s, which returned a backup", r.RepositoryID)
+			continue
+		}
+		backups[r.RepositoryID]++
+	}
+	if backups["east"] != 1 || backups["west"] != 1 {
+		t.Fatalf("backups per repository=%v stderr=%s", backups, readFile(t, stderr.Name()))
+	}
+}
