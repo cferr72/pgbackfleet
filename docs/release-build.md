@@ -8,7 +8,7 @@ A version tag starts the [release workflow](../.github/workflows/release.yml). I
 
 | Job | Work | Extra permission |
 |---|---|---|
-| `test` | Module verification, vet, race and Python tests | none |
+| `release-test` | Module verification, vet, race and Python tests | none |
 | `build` | Builds twice, compares the results and runs the packaged binary | none |
 | `sign` | Signs `SHA256SUMS` with cosign and attests the archives | signing identity, attestations |
 | `draft` | Creates the draft release | repository contents |

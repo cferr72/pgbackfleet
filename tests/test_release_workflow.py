@@ -27,6 +27,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
             for reference in re.findall(r"uses: (\S+)", path.read_text()):
                 self.assertRegex(reference, r"@[0-9a-f]{40}$", path.name)
 
+    def test_job_names_do_not_collide_with_ci(self):
+        ci = jobs((WORKFLOWS / "ci.yml").read_text())
+        self.assertIn("test", ci)
+        self.assertEqual(set(ci) & set(self.jobs), set())
+
     def test_each_write_permission_belongs_to_one_job(self):
         self.assertIn("\npermissions: {}\n", self.text)
         owners = {
