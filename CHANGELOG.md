@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.0-alpha.4 — experimental public alpha
+
+Changes how releases are built and published. The program behaves as in alpha.3, with the same evaluation scope.
+
+- Build release archives in GitHub Actions from a tagged commit, with a cosign signature and build provenance attestations.
+- Add instructions to [verify a release](docs/verify-release.md) and to [build and publish one](docs/release-build.md).
+- Add a roadmap, open points, a contributor guide, issue forms and a pull request template; rewrite the architecture page.
+
+See [alpha.4 release notes](docs/release-notes/v0.5.0-alpha.4.md) and [known limitations](docs/known-limitations.md).
+
 ## v0.5.0-alpha.3 — experimental public alpha
 
 Completes Phase 6 scheduling research and acceptance while preserving the 50-configured-target Linux amd64 evaluation scope and the EDF compatibility default.
