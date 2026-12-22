@@ -8,6 +8,12 @@ Fixes a defect in v0.5.0-alpha.1 to v0.5.0-alpha.4 that affects histories with r
 - A target with more than one repository had the other repositories stored as empty on every query. Collection now stores only the queried repository.
 - After upgrading, run a new collection before relying on recommendations. A history written earlier by a target with more than one repository shows some repositories as `UNKNOWN` until then. Stored data and the database schema are not changed.
 
+  ```
+  pgbackfleet collect --config FILE --ingest-history --history-db FILE
+  ```
+
+  `collect` without `--ingest-history` does not update the history. If you build the history with `history import`, import a new inventory for every repository: use `--live` without `--repository`, or pass with `--file` the output of `pgbackrest info --output=json` run without `--repo`. A `--file` response for one repository stores the other configured repositories as empty.
+
 See [alpha.5 release notes](docs/release-notes/v0.5.0-alpha.5.md) and [known limitations](docs/known-limitations.md).
 
 ## v0.5.0-alpha.4 — experimental public alpha
