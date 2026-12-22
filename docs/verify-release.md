@@ -15,7 +15,7 @@ None of these checks says that the software is free of defects.
 Replace the version with the release you want:
 
 ```sh
-version=v0.5.0-alpha.4
+version=v0.5.0-alpha.5
 base="https://github.com/cferr72/pgbackfleet/releases/download/$version"
 archive="pgbackfleet-$version-linux-amd64.tar.gz"
 curl -fLO "$base/$archive"
