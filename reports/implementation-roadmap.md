@@ -1,5 +1,7 @@
 # Proposed 12-month roadmap (conditional on explicit Phase 1 approval)
 
+> Historical document from Phase 0. The current plan is in [ROADMAP.md](../ROADMAP.md).
+
 The original sequence starts a TUI before validating the normalized data and has remote execution before enough evidence about external-job coordination. Reorder around read-only correctness and customer validation. The hours below are incremental work packages; one 10h/week maintainer cannot finish every phase within 12 calendar months.
 
 | Phase | Scope and dependency | Acceptance criteria / required tests | Hours | Main risk | Gate |
