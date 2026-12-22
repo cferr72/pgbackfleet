@@ -6,11 +6,11 @@ Open work and undecided questions only. When a point is closed, delete it here a
 
 | ID | Point | What closes it |
 |---|---|---|
-| OP-1 | Scheduler memory grows with history: it peaked at 1,028.7 MiB in the Phase 7 soak | A fix with equivalent plans, and a measured peak within an agreed limit |
-| OP-2 | No agreed memory limit exists for the scheduler | A documented limit in the Phase 7 acceptance criteria |
-| OP-3 | The 24-hour Phase 7 soak contained no required scheduling jobs | A new run with a populated schedule and hard-constraint checks |
+| OP-1 | Scheduler memory still grows with history. Grouping history by target keeps plans identical and lowers median peak RSS at 250 targets from 1,060.9 to 681.7 MiB (706.7 MiB at 1,000 synthetic targets). Memory depends mainly on the retained history: at 250 targets, 123.3 MiB with 6 hours, 328.0 MiB with 12 hours (single runs) and 681.7 MiB with the complete history | A measured peak within the limit set by OP-2, with the amount of history used in the measurement declared |
+| OP-2 | No agreed memory limit exists for the scheduler; it is not established that the 250/500 MiB collection limits apply to it | A documented limit in the Phase 7 acceptance criteria, stating the number of targets and the amount of history it applies to |
+| OP-3 | The runner now requires a populated schedule and independent validation, but only a one-cycle smoke run has used it | A new 24-hour run with a populated schedule and hard-constraint checks |
 
-Evidence for OP-1 to OP-3 is in [PR #7](https://github.com/cferr72/pgbackfleet/pull/7).
+Evidence for OP-1 to OP-3 is in the [acceptance criteria](acceptance/phase7-acceptance-criteria.md), the [Phase 7 report](reports/phase7-enterprise-fleet-scalability.md) and [the Phase 7F logs](../reports/phase7f/).
 
 ## Work to do
 
@@ -25,6 +25,6 @@ Evidence for OP-1 to OP-3 is in [PR #7](https://github.com/cferr72/pgbackfleet/p
 
 | ID | Question | Why it matters |
 |---|---|---|
-| OP-8 | Should EDF remain the default algorithm? | It can cluster recurring jobs: 49 projected interval findings across 196 jobs in the reference reconstruction |
+| OP-8 | Should EDF remain the default algorithm? | It can cluster recurring jobs: 49 projected interval findings across 196 jobs in the reference reconstruction, and 500 `projected_policy_interval` findings across 2,000 jobs in the one-cycle Phase 7F smoke run |
 | OP-9 | How far should recovery evidence go? | WAL continuity and restore checks are out of scope today, so recoverability is not proven |
 | OP-10 | Which platforms come after Linux amd64? | It decides release builds, testing and packaging |

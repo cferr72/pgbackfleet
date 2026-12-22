@@ -20,7 +20,7 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 
 ## Next
 
-1. Finish Phase 7: reduce scheduler memory, then repeat the acceptance run with a workload that contains required jobs.
+1. Finish Phase 7: agree a scheduler memory limit, bring the peak within it, then repeat the 24-hour acceptance run with a workload that contains required jobs.
 2. Decide whether the evaluation ceiling can rise above 50 targets, based on that evidence.
 
 ## Later
