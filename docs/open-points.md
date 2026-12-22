@@ -30,6 +30,6 @@ Evidence for OP-1 and OP-3 is in the [acceptance criteria](acceptance/phase7-acc
 
 | ID | Question | Why it matters |
 |---|---|---|
-| OP-8 | Should EDF remain the default algorithm? | It can cluster recurring jobs: 49 projected interval findings across 196 jobs in the reference reconstruction, and 500 `projected_policy_interval` findings across 2,000 jobs in the one-cycle Phase 7F smoke run. On the preserved database, cadence-EDF produced 2,000 jobs with no findings (single run) |
+| OP-8 | Should EDF remain the default algorithm? | It can cluster recurring jobs: 49 projected interval findings across 196 jobs in the reference reconstruction, and 500 `projected_policy_interval` findings across 2,000 jobs in the one-cycle Phase 7F smoke run. On the preserved database, cadence-EDF produced 2,000 jobs with no findings (single run). These figures used the old base selection; after the fix, one run on the preserved database with a new collection gave 2,500 jobs, with 500 projected findings for EDF and none for cadence-EDF |
 | OP-9 | How far should recovery evidence go? | WAL continuity and restore checks are out of scope today, so recoverability is not proven |
 | OP-10 | Which platforms come after Linux amd64? | It decides release builds, testing and packaging |

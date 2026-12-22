@@ -296,6 +296,8 @@ setsid -f env SSH_AUTH_SOCK="$agent_socket" python3 scripts/phase7-soak.py \
 
 ### Phase 7D laboratory recovery and candidate continuation (2026-12-20)
 
+> Scheduler results in this section (jobs, findings, plan hashes, scheduler RSS) were obtained with the old base selection; see [the current ones](#base-selection-after-the-snapshot-identity-fix).
+
 The recorded SSH status 255 was caused by launching the collector without `SSH_AUTH_SOCK`. The saved socket at `lab/state/phase7-soak-agent.sock` was live and held one authorized identity, but the shell environment did not export it. Sanitized `ssh -vvv` against the configured emulator account with the pinned `phase7-known-hosts` file showed the client offering the host's default identity, receiving `Permission denied (publickey)`, and exiting 255. Repeating the same pinned connection with the saved agent socket succeeded. The lab's 11 containers were already running: eight emulators on loopback ports 2230–2237 and the pg15, pg17, and slow endpoints on 2222–2224. Their pinned host keys and disposable authorized key matched the existing configuration. No host-key or authentication policy was changed.
 
 The source of the earlier cycle 47 failure is separate: 500 history imports failed while the baseline full export held a rollback-journal read transaction, and the export reported `SQLITE_BUSY`. The local paired reproduction ran the preserved original executable and the candidate on independent copies of the same preserved database while each performed 250-target collection and a full export concurrently. Both collection and export commands exited 0 with state PASS and zero collection errors. The original copy remained in `delete` journal mode; the candidate copy persisted `wal`; both integrity checks returned `ok`. This reproduction did not repeat the cycle 47 failure and is not evidence that WAL alone resolves every possible contention timing.
@@ -312,11 +314,15 @@ The pushed recovery commit passed hosted CI run [50653494765](https://github.com
 
 ### Candidate soak checkpoint recovery (2026-12-21)
 
+> Scheduler results in this section (jobs, findings, plan hashes, scheduler RSS) were obtained with the old base selection; see [the current ones](#base-selection-after-the-snapshot-identity-fix).
+
 The runner completed cycle 288 at 86,187.25 active seconds and then exited after the five-minute interval crossed 24 hours, without recording the final checkpoint. The runner now requires every checkpoint within the requested duration before exiting; a regression test covers the deadline passing between cycles. The same candidate binary, configuration, database, and accumulated evidence were resumed without counting the interruption. Cycle 289 completed successfully. Cycle 290 recorded the 24-hour checkpoint at 86,583.45 active seconds; its collection returned the expected exit 3 for the scheduled controlled fault, while export, scheduler, and integrity returned 0.
 
 All five checkpoints (1, 4, 8, 12, and 24 hours) are present across 290 cycles. The 29 controlled-fault cycles had their expected exit 3, with no unexpected command exits and no SQLite lock errors in cycle stderr. Peak sampled RSS was 48.0 MiB for collection, 28.6 MiB for export, 1,028.7 MiB for scheduler, and 14.1 MiB for integrity. The final database was 831,827,968 bytes. The scheduler peak requires further assessment against the original resource acceptance criteria; completion of the checkpoints alone does not establish a fleet-size GO. The existing 250, 500, and 1,000 NO-GO decisions remain in effect pending that assessment.
 
 ### Scheduler history investigation (2026-12-21; incomplete)
+
+> Scheduler results in this section (jobs, findings, plan hashes, scheduler RSS) were obtained with the old base selection; see [the current ones](#base-selection-after-the-snapshot-identity-fix).
 
 The candidate soak evidence above is preserved. Analysis of all 290 scheduler RSS samples gives minimum 0.44 MiB, median 497.97 MiB, nearest-rank P95 938.10 MiB and maximum 1,028.73 MiB (cycle 280). Sampling is every 200 ms, so the minimum is not a reliable true process peak. Median sampled peaks in cycles 1–50, 51–100, 101–150, 151–200, 201–250 and 251–290 were 98.8, 267.3, 430.2, 600.7, 762.5 and 921.2 MiB. RSS and database size have Pearson correlation 0.999; a descriptive linear fit gives 1.22 MiB RSS per MiB database growth. This is progressive growth, not an isolated peak. Each invocation is a new `subprocess.Popen` process, so the progression does not demonstrate a persistent-process leak.
 
@@ -332,11 +338,15 @@ The later forced-GC profile after `planning.Build` identifies a more specific do
 
 ### Scheduler correction in progress (2026-12-21)
 
+> Scheduler results in this section (jobs, findings, plan hashes, scheduler RSS) were obtained with the old base selection; see [the current ones](#base-selection-after-the-snapshot-identity-fix).
+
 The working tree groups observations once by target and cluster, preserving input order and all repository inventory and conflict evidence, and sizes the estimator's qualifying-record slice by distinct backup identities rather than fleet history. At the time of this entry it was an unqualified candidate. Existing history loading still materializes the full history, and grouping creates additional record slices. The five-repetition isolated baseline/candidate comparisons at 50, 250, 500 and 1,000 targets, the history-size measurements and the output-equivalence fixtures were completed later; they are reported under [Phase 7F qualification](#phase-7f-qualification-in-progress), with process logs in [`reports/phase7f/`](../../reports/phase7f/).
 
 The 290-cycle workload used a 168-hour full-backup interval and a 24-hour recommendation horizon. Its observed full backups did not produce deadlines within that horizon, so the planner correctly emitted no jobs; the zero-job results are not meaningful scheduler acceptance evidence. An exploratory run against the preserved final database with the same configuration and a 7-day horizon produced 500 required and scheduled jobs with no validator findings. With a 30-day horizon, EDF produced 2,000 scheduled jobs (1,500 recurring occurrences) and 500 `projected_policy_interval` validator findings. The cadence-edf strategy produced 2,000 scheduled jobs, including 1,500 recurring occurrences, with no validator findings in that run. These exploratory runs overlapped other work; they are not isolated measurements or a completed acceptance workload. The runner did not yet enforce nonempty schedules and validation at that time; it does now (see [Phase 7F qualification](#phase-7f-qualification-in-progress)). A fresh 24-hour soak has not been started.
 
 ### Phase 7F qualification in progress
+
+> Scheduler results in this section (jobs, findings, plan hashes, scheduler RSS) were obtained with the old base selection; see [the current ones](#base-selection-after-the-snapshot-identity-fix).
 
 The recovered original criteria and their provenance are recorded in [the acceptance audit](../acceptance/phase7-acceptance-criteria.md); they do not establish that the collection RSS limits apply to scheduler processes. A separate decision of 2026-12-22, recorded there, sets 250 MiB at 250 targets and 500 MiB at 1,000 targets for the scheduler. The corrected runner requires a 30-day EDF plan with at least 2,000 required and scheduled decisions, including at least 1,500 recurring decisions, rejects unresolved planning issues and hard-constraint findings, and invokes the validator in a separate process at the plan's original as-of time. Projected interval findings are counted separately. A fresh-database one-cycle smoke run completed 2,000 scheduled jobs with 1,500 recurring jobs, 500 projected interval findings, and no hard findings; it is not the required 24-hour soak. A separate 30-day cadence-EDF run against the preserved final database produced 2,000 scheduled jobs and no validator findings. EDF remains the default.
 
