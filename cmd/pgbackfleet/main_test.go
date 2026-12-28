@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"pgbackfleet/internal/app"
 	"pgbackfleet/internal/scheduler"
+	"pgbackfleet/internal/version"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,7 @@ func TestVersionAndFixtureStatusJSON(t *testing.T) {
 	}
 	out.Seek(0, 0)
 	buf, _ := os.ReadFile(out.Name())
-	if strings.TrimSpace(string(buf)) != "0.5.0-alpha.6" {
+	if strings.TrimSpace(string(buf)) != version.Version {
 		t.Fatalf("version output %q", buf)
 	}
 	dir := t.TempDir()
@@ -162,7 +163,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	}
 	out.Seek(0, 0)
 	legacy, _ := os.ReadFile(out.Name())
-	if strings.TrimSpace(string(legacy)) != "0.5.0-alpha.6" {
+	if strings.TrimSpace(string(legacy)) != version.Version {
 		t.Fatalf("legacy output changed: %s", legacy)
 	}
 	out, err = commandFiles(t)

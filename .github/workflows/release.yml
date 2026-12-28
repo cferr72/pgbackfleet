@@ -11,7 +11,7 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - 'scripts/build-release.sh'
-      - 'cmd/pgbackfleet/main.go'
+      - 'internal/version/version.go'
       - 'go.mod'
       - 'go.sum'
 
@@ -65,7 +65,7 @@ jobs:
               exit 1
             fi
           else
-            version="v$(sed -n 's/^const version = "\(.*\)"$/\1/p' cmd/pgbackfleet/main.go)"
+            version="v$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/version/version.go)"
           fi
           if [ ! -f "docs/release-notes/$version.md" ]; then
             echo "error: docs/release-notes/$version.md is missing" >&2

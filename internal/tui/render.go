@@ -16,6 +16,7 @@ import (
 	"pgbackfleet/internal/policy"
 	"pgbackfleet/internal/scheduler"
 	"pgbackfleet/internal/simulation"
+	"pgbackfleet/internal/version"
 )
 
 func renderModel(m Model) string {
@@ -41,7 +42,7 @@ func renderModel(m Model) string {
 	if m.LiveEnabled {
 		mode = "LIVE · READ ONLY"
 	}
-	head := []string{" pgBackFleet  v0.5.0-alpha.6   " + mode, fleetSummary(m)}
+	head := []string{" pgBackFleet  v" + version.Version + "   " + mode, fleetSummary(m)}
 	context := strings.ToUpper(m.Screen)
 	if m.Screen == "Fleet" {
 		context += "   group " + m.Group + " · sort " + m.Sort + " ↑"

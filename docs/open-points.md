@@ -19,7 +19,6 @@ Evidence for OP-1 to OP-3 is in [PR #7](https://github.com/cferr72/pgbackfleet/p
 | OP-4 | Few PostgreSQL and pgBackRest pairs are tested, and only PostgreSQL 15 and 17 over live SSH | New rows with evidence in the [compatibility matrix](compatibility-matrix.md) |
 | OP-5 | History backup, retention and cleanup are manual | A documented procedure, automated where it is safe |
 | OP-6 | Backup windows support only daily local times | A design for calendars and holidays |
-| OP-7 | The version is written separately in `cmd/pgbackfleet/main.go` and `internal/tui/render.go` | One definition used by both |
 
 ## Questions to decide
 
