@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- After a live refresh in the TUI, a repository whose new inventory is empty kept the backups of the earlier inventory as current, so jobs were still planned from them. The empty inventory now replaces the earlier one and the recommendation is `UNKNOWN`.
+- A live refresh in the TUI that did find backups could not be used for planning, and the recommendations of the refreshed repositories became `UNKNOWN`. Backups found by the refresh are now accepted under the same rules as stored history.
+- A cluster whose collected inventories are all empty now shows the missing duration evidence diagnostic.
+
 ## v0.5.0-alpha.6 — experimental public alpha
 
 Includes the fixes listed under v0.5.0-alpha.5, which was tagged but not published as a release.
