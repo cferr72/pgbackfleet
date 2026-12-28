@@ -427,17 +427,20 @@ func currentSnapshotFull(rs []history.Record, t config.Target, repo config.Repos
 	if !generationKnown {
 		return "", false
 	}
+	// A warning can follow the full in row order, so read the whole snapshot
+	// before accepting a base.
+	evidence := ""
 	for _, r := range rs {
 		inLatest := r.TargetID == t.ID && r.ClusterID == t.ClusterID && r.RepositoryID == repo.ID && r.SourceID == sourceID && r.ObservedAt.Equal(latest)
 		if inLatest && r.Warning != "" {
 			return "", false
 		}
 		backupMajor, ok := postgresMajor(r.PGVersion)
-		if inLatest && r.BackupType == "full" && r.CollectionState == "VALUE" && r.SystemID == t.SystemID && ok && backupMajor == major && r.ErrorValue != nil && !*r.ErrorValue && r.Warning == "" && r.CompletedAt != nil && !r.CompletedAt.After(asOf) && !r.CompletedAt.After(r.ObservedAt) {
-			return fmt.Sprintf("full backup %s observed at %s", r.BackupID, r.ObservedAt.UTC().Format(time.RFC3339)), true
+		if evidence == "" && inLatest && r.BackupType == "full" && r.CollectionState == "VALUE" && r.SystemID == t.SystemID && ok && backupMajor == major && r.ErrorValue != nil && !*r.ErrorValue && r.Warning == "" && r.CompletedAt != nil && !r.CompletedAt.After(asOf) && !r.CompletedAt.After(r.ObservedAt) {
+			evidence = fmt.Sprintf("full backup %s observed at %s", r.BackupID, r.ObservedAt.UTC().Format(time.RFC3339))
 		}
 	}
-	return "", false
+	return evidence, evidence != ""
 }
 
 // latestRepositorySnapshot identifies the newest inventory by source ID and
