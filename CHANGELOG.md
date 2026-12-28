@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `history import --file` stored a response for one repository, obtained with `pgbackrest info --repo=N`, as an empty inventory for the other configured repositories of the target. Only the repositories listed in the response are stored now. The import is rejected when the response lists no configured repository, or when it has no repository list and the target has more than one repository. Histories written by earlier versions are not changed: import a new inventory for the affected repositories.
+
 ## v0.5.0-alpha.6 — experimental public alpha
 
 Includes the fixes listed under v0.5.0-alpha.5, which was tagged but not published as a release.
