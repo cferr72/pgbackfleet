@@ -20,8 +20,6 @@ Evidence for OP-1 and OP-3 is in the [acceptance criteria](acceptance/phase7-acc
 | OP-6 | Backup windows support only daily local times | A design for calendars and holidays |
 | OP-7 | The version is written separately in `cmd/pgbackfleet/main.go` and `internal/tui/render.go` | One definition used by both |
 | OP-11 | The TUI still loads the complete history with `Store.List`, for the demo and for a configured history (`internal/tui/data.go`); the planning history reader is used only by configured scheduling | TUI memory that does not grow with repeated observations of the same backups, shown by a measurement |
-| OP-12 | `history import --file` imports the response for every configured repository of the target. A response obtained with `--repo=N` therefore stores the other repositories as empty | The import takes the repository the file answers, or rejects a partial response |
-| OP-13 | A live TUI refresh with an empty inventory adds no record (`mergeLiveRecords` in `internal/tui/data.go`), so backups from an earlier inventory stay current | An empty inventory replaces the earlier one after a refresh, shown by a test |
 | OP-15 | `schedule` with `--history` and a scenario still estimates from the complete history read with `Store.List` (`cmd/pgbackfleet/schedule.go`) | Memory that does not grow with repeated observations, or a documented limit |
 | OP-16 | `main` still lets `synthetic*` rows prove or veto a base in `currentSnapshotFull`; the exclusion exists only on the Phase 7 branch | The exclusion and its tests are merged into `main` |
 

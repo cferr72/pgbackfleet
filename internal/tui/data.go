@@ -625,13 +625,23 @@ func mergeLiveRecords(existing []history.Record, report app.Report) []history.Re
 	}
 	for _, tr := range report.Targets {
 		for _, o := range tr.Observations {
+			// Like Store.List, keep an empty inventory visible. Without this row
+			// the backups of an earlier inventory would still count as current.
+			if len(o.Backups) == 0 {
+				key := tr.Target.ID + "\x00" + o.RepositoryID + "\x00\x00" + o.ID
+				if !seen[key] {
+					seen[key] = true
+					out = append(out, history.Record{FleetID: report.FleetID, TargetID: tr.Target.ID, ClusterID: tr.Target.ClusterID, SystemID: tr.Target.SystemID, RepositoryID: o.RepositoryID, ObservedAt: o.ObservedAt, Provenance: "live-in-memory", CollectionState: string(o.BackupCollectionState), Source: "live-refresh:" + o.Source, SourceID: o.ID, RawSHA256: o.RawSHA256})
+				}
+				continue
+			}
 			for _, b := range o.Backups {
 				key := tr.Target.ID + "\x00" + o.RepositoryID + "\x00" + b.ID + "\x00" + o.ID
 				if seen[key] {
 					continue
 				}
 				seen[key] = true
-				r := history.Record{FleetID: report.FleetID, TargetID: tr.Target.ID, ClusterID: tr.Target.ClusterID, SystemID: b.SystemID, PGVersion: b.PGVersion, RepositoryID: o.RepositoryID, BackupID: b.ID, BackupType: b.Type, Label: b.Label, ObservedAt: o.ObservedAt, Provenance: "live-in-memory", Source: "live-refresh:" + o.Source, SourceID: o.ID, RawSHA256: o.RawSHA256, ErrorState: string(b.ErrorState), Warning: strings.Join(b.ChainIssues, "; ")}
+				r := history.Record{FleetID: report.FleetID, TargetID: tr.Target.ID, ClusterID: tr.Target.ClusterID, SystemID: b.SystemID, PGVersion: b.PGVersion, RepositoryID: o.RepositoryID, BackupID: b.ID, BackupType: b.Type, Label: b.Label, ObservedAt: o.ObservedAt, Provenance: "live-in-memory", CollectionState: string(o.BackupCollectionState), Source: "live-refresh:" + o.Source, SourceID: o.ID, RawSHA256: o.RawSHA256, ErrorState: string(b.ErrorState), Warning: strings.Join(b.ChainIssues, "; ")}
 				if b.Start != nil {
 					x := *b.Start
 					r.StartedAt = &x
@@ -706,7 +716,9 @@ func collectDiagnostics(d *Dataset, snap *ScheduleSnapshot) []Diagnostic {
 		}
 		historyClusters := map[string]bool{}
 		for _, record := range d.Records {
-			historyClusters[record.ClusterID] = true
+			if record.BackupID != "" {
+				historyClusters[record.ClusterID] = true
+			}
 		}
 		for _, target := range d.Config.Targets {
 			if !historyClusters[target.ClusterID] {
