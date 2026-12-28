@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.5.0-alpha.6 — experimental public alpha
+
+Includes the fixes listed under v0.5.0-alpha.5, which was tagged but not published as a release.
 
 - A quality warning in the newest collection of a repository could be missed when it was on a row read after a usable full backup, so a differential or incremental job reserved less time than a full. The whole collection is now checked before a base backup is accepted; with any warning in it, the job reserves the full duration.
+
+See [alpha.6 release notes](docs/release-notes/v0.5.0-alpha.6.md) and [known limitations](docs/known-limitations.md).
 
 ## v0.5.0-alpha.5 — experimental public alpha
 
