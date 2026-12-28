@@ -5,6 +5,14 @@
 - On this branch, `synthetic*` rows no longer prove or veto a current base backup, so `schedule` and the planning history reader agree with a read of the complete history.
 - Set the scheduler memory limit for Phase 7 acceptance: peak RSS below 250 MiB at 250 targets (at least 286,404 observations) and below 500 MiB at 1,000 targets (at least 1,145,616 observations). Decided on 2026-12-22; closes open point OP-2. The fleet decisions remain NO-GO.
 
+## v0.5.0-alpha.6 — experimental public alpha
+
+Includes the fixes listed under v0.5.0-alpha.5, which was tagged but not published as a release.
+
+- A quality warning in the newest collection of a repository could be missed when it was on a row read after a usable full backup, so a differential or incremental job reserved less time than a full. The whole collection is now checked before a base backup is accepted; with any warning in it, the job reserves the full duration.
+
+See [alpha.6 release notes](docs/release-notes/v0.5.0-alpha.6.md) and [known limitations](docs/known-limitations.md).
+
 ## v0.5.0-alpha.5 — experimental public alpha
 
 Fixes a defect in v0.5.0-alpha.1 to v0.5.0-alpha.4 that affects histories with repeated collections under one source ID: those written by `pgbackfleet collect --ingest-history`, and by repeated `history import` with the same `--source-id`.

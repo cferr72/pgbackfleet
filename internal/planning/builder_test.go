@@ -169,6 +169,9 @@ func TestCurrentSnapshotFullRequiresFreshConsistentRepositoryGenerationEvidence(
 	target, repo := c.Targets[0], c.Targets[0].Repositories[0]
 	policy := config.Policy{ObservationMaxAge: "24h"}
 	full := successfulRecord("east", "full", now.Add(-time.Hour), now)
+	flagged := successfulRecord("east", "diff", now.Add(-30*time.Minute), now)
+	flagged.SourceID = full.SourceID
+	flagged.Warning = "missing dependency"
 	tests := []struct {
 		name    string
 		records []history.Record
@@ -179,6 +182,8 @@ func TestCurrentSnapshotFullRequiresFreshConsistentRepositoryGenerationEvidence(
 		{"stale observation", []history.Record{func() history.Record { x := full; x.ObservedAt = now.Add(-48 * time.Hour); return x }()}, false},
 		{"ambiguous snapshot identity", []history.Record{full, func() history.Record { x := full; x.SourceID = "other"; return x }()}, false},
 		{"inconsistent metadata", []history.Record{func() history.Record { x := full; x.Warning = "missing dependency"; return x }()}, false},
+		{"warning on a row before the base", []history.Record{flagged, full}, false},
+		{"warning on a row after the base", []history.Record{full, flagged}, false},
 		{"generation conflict", []history.Record{full, func() history.Record { x := full; x.BackupID = "new-generation"; x.PGVersion = "18"; return x }()}, false},
 	}
 	for _, tt := range tests {
