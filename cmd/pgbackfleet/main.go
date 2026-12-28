@@ -19,7 +19,7 @@ import (
 	"pgbackfleet/internal/policy"
 )
 
-const version = "0.5.0-alpha.4"
+const version = "0.5.0-alpha.5"
 const compatibilityVersion = "0.1.0-phase1"
 
 func main() {
