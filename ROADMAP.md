@@ -4,7 +4,7 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 
 ## Where the project is
 
-- **Released:** `v0.5.0-alpha.4`, an experimental pre-release for up to 50 configured targets on Linux amd64.
+- **Released:** `v0.5.0-alpha.6`, an experimental pre-release for up to 50 configured targets on Linux amd64.
 - **In progress:** Phase 7, collection and history at larger fleet sizes ([PR #7](https://github.com/cferr72/pgbackfleet/pull/7)).
 
 | Phase | Outcome | Status |
