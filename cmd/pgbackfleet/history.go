@@ -11,6 +11,7 @@ import (
 
 	"pgbackfleet/internal/config"
 	"pgbackfleet/internal/history"
+	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/pgbr"
 )
 
@@ -117,6 +118,21 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 				fmt.Fprintln(stderr, e)
 				return 1
 			}
+			// Reject input that cannot be read before looking at its repositories,
+			// so the operator sees the actual reason.
+			if _, e := metadata.Normalize(b, *target, observed); e != nil {
+				fmt.Fprintln(stderr, "import failed:", e)
+				return 1
+			}
+			answered, skipped, e := answeredRepositories(b, *target)
+			if e != nil {
+				fmt.Fprintln(stderr, "import failed:", e)
+				return 1
+			}
+			if len(skipped) > 0 {
+				fmt.Fprintln(stderr, "not in the response, left unchanged:", strings.Join(skipped, ", "))
+			}
+			target.Repositories = answered
 			inputs = append(inputs, struct {
 				data   []byte
 				repo   *config.Repository
@@ -218,6 +234,30 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 		fmt.Fprintln(stderr, "unknown history action:", action)
 		return 1
 	}
+}
+
+// answeredRepositories splits the configured repositories of a target into those
+// that a pgBackRest response covers and the IDs of the others. Importing the
+// response for a repository it does not cover would record that one as empty.
+func answeredRepositories(data []byte, t config.Target) (answered []config.Repository, skipped []string, err error) {
+	keys := metadata.RepositoryKeys(data, t.Stanza)
+	if len(keys) == 0 {
+		if len(t.Repositories) > 1 {
+			return nil, nil, fmt.Errorf("the response does not state its repositories and target %q has more than one", t.ID)
+		}
+		return t.Repositories, nil, nil
+	}
+	for _, r := range t.Repositories {
+		if keys[r.Index] {
+			answered = append(answered, r)
+		} else {
+			skipped = append(skipped, r.ID)
+		}
+	}
+	if len(answered) == 0 {
+		return nil, nil, fmt.Errorf("the response covers no configured repository of target %q", t.ID)
+	}
+	return answered, skipped, nil
 }
 
 func runEstimate(args []string, stdout, stderr *os.File) int {

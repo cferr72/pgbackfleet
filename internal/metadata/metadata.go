@@ -222,6 +222,34 @@ func Normalize(data []byte, t config.Target, observed time.Time) ([]Observation,
 	}
 	return out, nil
 }
+
+// RepositoryKeys returns the pgBackRest repository indexes that a response
+// lists for a stanza. A response obtained with --repo=N lists only N. The
+// result is empty when the response does not state its repositories, or when it
+// cannot be read; Normalize reports the reason for the latter.
+func RepositoryKeys(data []byte, stanza string) map[int]bool {
+	keys := map[int]bool{}
+	var stanzas []rawStanza
+	if json.Unmarshal(data, &stanzas) != nil {
+		return keys
+	}
+	for _, s := range stanzas {
+		if rawString(s.Name) != stanza {
+			continue
+		}
+		var repos []rawRepo
+		if arrayField(s.Repo, &repos) == Value {
+			for _, r := range repos {
+				if r.Key != nil {
+					keys[*r.Key] = true
+				}
+			}
+		}
+		break
+	}
+	return keys
+}
+
 func normalizeBackup(r rawBackup, dbs []rawDB, repo int, obs, targetID, repoID string) Backup {
 	b := Backup{ChainState: "UNKNOWN", ObservationID: obs, IdentityState: "UNKNOWN"}
 	b.TypeState = stringValue(r.Type, &b.Type)
