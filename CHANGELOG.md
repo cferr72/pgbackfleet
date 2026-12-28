@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rows from a `synthetic*` source no longer count when planning looks for a current base backup: they could prove a base that was not collected, or veto a real one with a warning. The other planning selections already ignored them. No command writes such rows to a configured history; only the demo generates them.
 - `history import --file` stored a response for one repository, obtained with `pgbackrest info --repo=N`, as an empty inventory for the other configured repositories of the target. Only the repositories listed in the response are stored now. The import is rejected when the response lists no configured repository, or when it has no repository list and the target has more than one repository. Histories written by earlier versions are not changed: import a new inventory for the affected repositories.
 - After a live refresh in the TUI, a repository whose new inventory is empty kept the backups of the earlier inventory as current, so jobs were still planned from them. The empty inventory now replaces the earlier one and the recommendation is `UNKNOWN`.
 - A live refresh in the TUI that did find backups could not be used for planning, and the recommendations of the refreshed repositories became `UNKNOWN`. Backups found by the refresh are now accepted under the same rules as stored history.
