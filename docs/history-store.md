@@ -24,6 +24,8 @@ pgbackfleet estimate --database history.db --fleet fleet-a --cluster cluster042 
 
 `history import --file` stores only the configured repositories listed in the `repo` field of the response. The output of `pgbackrest info --output=json --repo=N` therefore updates repository `N` only; the others are named on standard error and left unchanged. The import is rejected when the response lists no configured repository, or when it has no repository list and the target has more than one repository.
 
+`--repository ID` limits an import to one configured repository, with `--file` and with `--live`. The import is rejected when the target has no such repository, or when the response in the file does not cover it.
+
 Optional `history import --live` is an explicit, local, read-only `pgbackrest info --output=json` collection through the existing adapter, intended only for disposable environments. It was not used for Phase 3 results. There is no remote collection. Operators should inspect source and destination paths and retain the original fixture for provenance.
 
 ## Estimation semantics

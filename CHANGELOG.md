@@ -11,6 +11,7 @@
 - After a live refresh in the TUI, a repository whose new inventory is empty kept the backups of the earlier inventory as current, so jobs were still planned from them. The empty inventory now replaces the earlier one and the recommendation is `UNKNOWN`.
 - A live refresh in the TUI that did find backups could not be used for planning, and the recommendations of the refreshed repositories became `UNKNOWN`. Backups found by the refresh are now accepted under the same rules as stored history.
 - A cluster whose collected inventories are all empty now shows the missing duration evidence diagnostic.
+- `history import --file` ignored `--repository` and stored every repository in the response. It now stores only the selected one, and is rejected when the response does not cover it. `history import` with a repository that the target does not have is rejected; with `--live` it did nothing and reported success.
 
 ## v0.5.0-alpha.6 — experimental public alpha
 
