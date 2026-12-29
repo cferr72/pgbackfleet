@@ -17,9 +17,9 @@ import (
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/policy"
+	"pgbackfleet/internal/version"
 )
 
-const version = "0.5.0-alpha.6"
 const compatibilityVersion = "0.1.0-phase1"
 
 func main() {
@@ -42,10 +42,10 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 			return 0
 		}
 		if len(args) > 1 && args[1] == "--details" {
-			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":6,\"module_go_version\":\"1.25.6\"}\n", version, compatibilityVersion)
+			fmt.Fprintf(stdout, "{\"version\":\"%s\",\"compatibility_version\":\"%s\",\"implemented_phase\":6,\"module_go_version\":\"1.25.6\"}\n", version.Version, compatibilityVersion)
 			return 0
 		}
-		fmt.Fprintln(stdout, version)
+		fmt.Fprintln(stdout, version.Version)
 		return 0
 	}
 	if args[0] == "tui" {

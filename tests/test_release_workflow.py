@@ -46,6 +46,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertNotIn("actions/checkout", self.jobs[name])
         self.assertIn("--draft", self.jobs["draft"])
 
+    def test_version_is_defined_once(self):
+        version = re.compile(r"\d+\.\d+\.\d+-alpha\.\d+")
+        found = [
+            path.relative_to(ROOT).as_posix()
+            for folder in ("cmd", "internal")
+            for path in sorted((ROOT / folder).rglob("*.go"))
+            for _ in version.findall(path.read_text())
+        ]
+        self.assertEqual(found, ["internal/version/version.go"])
+
+    def test_workflow_reads_the_version_the_code_declares(self):
+        command = re.search(r'version="v\$\((sed .*)\)"', self.jobs["build"]).group(1)
+        result = subprocess.run(command, shell=True, cwd=ROOT, capture_output=True, text=True, check=True)
+        self.assertRegex(result.stdout.strip(), r"^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$")
+        self.assertIn("'internal/version/version.go'", self.text)
+
     def test_build_script_rejects_a_version_the_code_does_not_declare(self):
         for version in ("v99.0.0", "not-a-version"):
             with tempfile.TemporaryDirectory() as output:
