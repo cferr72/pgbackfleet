@@ -232,13 +232,13 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 			fmt.Fprintln(stderr, e)
 			return 1
 		}
-		records, e := store.List(context.Background(), *fleetID, "", "")
+		at := scenario.GeneratedAt
+		records, e := store.ListForEstimates(context.Background(), *fleetID, at)
 		store.Close()
 		if e != nil {
 			fmt.Fprintln(stderr, e)
 			return 1
 		}
-		at := scenario.GeneratedAt
 		for i := range scenario.Jobs {
 			j := &scenario.Jobs[i]
 			est := history.EstimateFromRecords(records, j.ClusterID, j.RepositoryID, string(j.Type), at, history.Method(*estimateMethod), *fallback, j.DatabaseSizeBytes)

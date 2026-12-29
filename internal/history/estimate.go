@@ -40,15 +40,31 @@ type Estimate struct {
 	SafetyMargin     time.Duration `json:"safety_margin_ns,omitempty"`
 }
 
+// generationEvidence reports the PostgreSQL major version that a row proves at
+// the as-of cut. ListForEstimates keeps rows by the same rule.
+func generationEvidence(r Record, asOf time.Time) (int, bool) {
+	if r.SystemID == "" || r.PGVersion == "" || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+		return 0, false
+	}
+	return postgresMajor(r.PGVersion)
+}
+
+// durationEvidence reports whether a row that already is generation evidence
+// takes part in the choice of the latest observation of its backup. Failures
+// and warnings do: they are rejected only after that choice.
+func durationEvidence(r Record, asOf time.Time) bool {
+	return r.BackupID != "" && r.Duration > 0 && r.CompletedAt != nil && !r.CompletedAt.After(asOf)
+}
+
 // EstimateFromRecords uses one latest observation per stable backup identity.
 // Future-completed or future-observed records are excluded at the as-of cut.
 func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.Time, method Method, fallback time.Duration, targetSize int64) Estimate {
 	currentMajor, generationObserved, generationConflict := 0, time.Time{}, false
 	for _, r := range records {
-		if r.ClusterID != cluster || r.RepositoryID != repo || r.SystemID == "" || r.PGVersion == "" || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+		if r.ClusterID != cluster || r.RepositoryID != repo {
 			continue
 		}
-		major, ok := postgresMajor(r.PGVersion)
+		major, ok := generationEvidence(r, asOf)
 		if !ok {
 			continue
 		}
@@ -61,10 +77,10 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 	latest := map[string]Record{}
 	conflicted := map[string]bool{}
 	for _, r := range records {
-		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || r.BackupID == "" || r.SystemID == "" || generationConflict || generationObserved.IsZero() || r.Duration <= 0 || r.CompletedAt == nil || r.CompletedAt.After(asOf) || r.ObservedAt.IsZero() || r.ObservedAt.After(asOf) {
+		if r.ClusterID != cluster || r.RepositoryID != repo || r.BackupType != typ || generationConflict || !durationEvidence(r, asOf) {
 			continue
 		}
-		major, ok := postgresMajor(r.PGVersion)
+		major, ok := generationEvidence(r, asOf)
 		if !ok || major != currentMajor {
 			continue
 		}
