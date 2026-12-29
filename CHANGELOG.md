@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `schedule` with `--history` and a scenario no longer loads the complete history. Memory follows the number of distinct backups instead of the number of observations, and the plans do not change. On a preserved history with 118,512 backup observations and 500 jobs, peak RSS went from 263–284 MiB to 23 MiB; with the same observations repeated to 355,536 rows it went from 662–756 MiB to 24 MiB (3 runs each). Closes open point OP-15.
 - Rows from a `synthetic*` source no longer count when planning looks for a current base backup: they could prove a base that was not collected, or veto a real one with a warning. The other planning selections already ignored them. No command writes such rows to a configured history; only the demo generates them.
 - Set the scheduler memory limit for Phase 7 acceptance: peak RSS below 250 MiB at 250 targets (at least 286,404 observations) and below 500 MiB at 1,000 targets (at least 1,145,616 observations). Decided on 2026-12-22; closes open point OP-2. The fleet decisions remain NO-GO.
 - `history import --file` stored a response for one repository, obtained with `pgbackrest info --repo=N`, as an empty inventory for the other configured repositories of the target. Only the repositories listed in the response are stored now. The import is rejected when the response lists no configured repository, or when it has no repository list and the target has more than one repository. Histories written by earlier versions are not changed: import a new inventory for the affected repositories.

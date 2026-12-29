@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"pgbackfleet/internal/app"
+	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/scheduler"
 	"strings"
 	"testing"
@@ -245,6 +246,49 @@ func TestHistoryImportEstimateAndCheckCLI(t *testing.T) {
 	out, err = commandFiles(t)
 	if code := run([]string{"history", "check", "--database", db}, out, err); code != 0 {
 		t.Fatalf("integrity check: %s", readFile(t, err.Name()))
+	}
+}
+
+// Without --config, schedule takes the durations of a scenario from the history.
+func TestScheduleScenarioUsesHistoryEstimates(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "history.db")
+	for _, observed := range []string{"2026-12-16T15:00:00Z", "2026-12-16T16:00:00Z"} {
+		out, err := commandFiles(t)
+		if code := run([]string{"history", "import", "--database", db, "--config", "../../docs/examples/pgbackfleet.example.yaml", "--target", "demo-main", "--file", "../../testdata/fixtures/default.json", "--observed-at", observed}, out, err); code != 0 {
+			t.Fatalf("import: %s", readFile(t, err.Name()))
+		}
+	}
+	at := time.Date(2026, 12, 16, 17, 0, 0, 0, time.UTC)
+	raw, e := json.Marshal(scheduler.Scenario{Name: "history", GeneratedAt: at, Horizon: 24 * time.Hour,
+		Resources: []scheduler.Resource{{ID: "pool", Kind: "repository", Capacity: 1}},
+		Jobs:      []scheduler.Job{{ID: "job", ClusterID: "cluster01", ExecutionHostID: "host", Stanza: "main", RepositoryID: "repo-east", Type: scheduler.Full, Release: at, Deadline: at.Add(23 * time.Hour), Duration: 9 * time.Hour, Requirements: []scheduler.Requirement{{ResourceID: "pool", Units: 1}}}}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	scenario := filepath.Join(dir, "scenario.json")
+	if e := os.WriteFile(scenario, raw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	decode := func(args []string, value any) {
+		t.Helper()
+		out, err := commandFiles(t)
+		if code := run(args, out, err); code != 0 {
+			t.Fatalf("%v: %s", args, readFile(t, err.Name()))
+		}
+		if e := json.Unmarshal([]byte(readFile(t, out.Name())), value); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var want history.Estimate
+	decode([]string{"estimate", "--database", db, "--fleet", "lab-fleet", "--cluster", "cluster01", "--repository", "repo-east", "--type", "full", "--as-of", at.Format(time.RFC3339), "--json"}, &want)
+	var got comparison
+	decode([]string{"schedule", "recommend", "--scenario", scenario, "--history", db, "--fleet", "lab-fleet", "--json"}, &got)
+	if want.Observations == 0 || len(got.Plan.Decisions) != 1 {
+		t.Fatalf("weak fixture: estimate %+v, plan %+v", want, got.Plan)
+	}
+	if d := got.Plan.Decisions[0]; d.EstimatedDuration != want.Duration || d.EstimateEvidence != want.Observations {
+		t.Fatalf("schedule used %s from %d observations, estimate gives %s from %d", d.EstimatedDuration, d.EstimateEvidence, want.Duration, want.Observations)
 	}
 }
 
