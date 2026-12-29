@@ -102,7 +102,20 @@ func EstimateFromRecords(records []Record, cluster, repo, typ string, asOf time.
 		}
 		xs = append(xs, r)
 	}
-	sort.Slice(xs, func(i, j int) bool { return xs[i].CompletedAt.Before(*xs[j].CompletedAt) })
+	// Order ties too: xs comes from a map, and the last element decides
+	// last_successful, ewma and freshness. The longest of the tied is last.
+	sort.Slice(xs, func(i, j int) bool {
+		a, b := xs[i], xs[j]
+		switch {
+		case !a.CompletedAt.Equal(*b.CompletedAt):
+			return a.CompletedAt.Before(*b.CompletedAt)
+		case a.Duration != b.Duration:
+			return a.Duration < b.Duration
+		case !a.ObservedAt.Equal(b.ObservedAt):
+			return a.ObservedAt.Before(b.ObservedAt)
+		}
+		return a.BackupID < b.BackupID
+	})
 	if len(xs) == 0 {
 		if fallback <= 0 {
 			fallback = time.Hour

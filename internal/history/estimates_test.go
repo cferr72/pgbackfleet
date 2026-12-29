@@ -18,7 +18,7 @@ func TestListForEstimatesDoesNotGrowWithRepeatedObservations(t *testing.T) {
 		if _, err := s.DB.Exec(`UPDATE metadata_observations SET source_id=observation_id`); err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.ListForEstimates(context.Background(), "f", asOf)
+		got, err := s.ListForEstimates(context.Background(), "f", "", "", asOf)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func assertSameEstimates(t *testing.T, s *Store, asOf time.Time) (full, reduced,
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := s.ListForEstimates(context.Background(), "f", asOf)
+	kept, err := s.ListForEstimates(context.Background(), "f", "", "", asOf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +100,15 @@ func assertSameEstimates(t *testing.T, s *Store, asOf time.Time) (full, reduced,
 	}
 	for _, cluster := range []string{"c", "d"} {
 		for _, repo := range []string{"r", "q"} {
+			one, err := s.ListForEstimates(context.Background(), "f", cluster, repo, asOf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range one {
+				if r.ClusterID != cluster || r.RepositoryID != repo {
+					t.Fatalf("%s/%s: filter returned %+v", cluster, repo, r)
+				}
+			}
 			for _, typ := range []string{"full", "diff", "incr"} {
 				for _, method := range allMethods {
 					want := EstimateFromRecords(all, cluster, repo, typ, asOf, method, 7*time.Hour, 5000)
@@ -109,6 +118,9 @@ func assertSameEstimates(t *testing.T, s *Store, asOf time.Time) (full, reduced,
 					}
 					if got := EstimateFromRecords(review, cluster, repo, typ, asOf, method, 7*time.Hour, 5000); want != got {
 						t.Fatalf("%s/%s/%s/%s: complete history %+v, review %+v", cluster, repo, typ, method, want, got)
+					}
+					if got := EstimateFromRecords(one, cluster, repo, typ, asOf, method, 7*time.Hour, 5000); want != got {
+						t.Fatalf("%s/%s/%s/%s: complete history %+v, one repository %+v", cluster, repo, typ, method, want, got)
 					}
 					if want.Observations > 0 {
 						withEvidence++
@@ -151,7 +163,7 @@ func TestListForEstimatesKeepsTheEvidenceOfEachRule(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			// Distinct completions: the estimator does not order ties.
+			// Distinct completions, so that every method sees two samples in order.
 			if tc.newer.BackupID != old.BackupID && tc.newer.CompletedAt != nil {
 				later := now.Add(-8 * time.Hour)
 				tc.newer.CompletedAt = &later
@@ -160,7 +172,7 @@ func TestListForEstimatesKeepsTheEvidenceOfEachRule(t *testing.T) {
 			for _, asOf := range []time.Time{now, now.Add(-2 * time.Hour), now.Add(-20 * time.Hour)} {
 				assertSameEstimates(t, s, asOf)
 			}
-			kept, err := s.ListForEstimates(context.Background(), "f", now)
+			kept, err := s.ListForEstimates(context.Background(), "f", "", "", now)
 			if err != nil {
 				t.Fatal(err)
 			}
