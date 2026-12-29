@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- On this branch, `synthetic*` rows no longer prove or veto a current base backup, so `schedule` and the planning history reader agree with a read of the complete history.
+- Rows from a `synthetic*` source no longer count when planning looks for a current base backup: they could prove a base that was not collected, or veto a real one with a warning. The other planning selections already ignored them. No command writes such rows to a configured history; only the demo generates them.
 - Set the scheduler memory limit for Phase 7 acceptance: peak RSS below 250 MiB at 250 targets (at least 286,404 observations) and below 500 MiB at 1,000 targets (at least 1,145,616 observations). Decided on 2026-12-22; closes open point OP-2. The fleet decisions remain NO-GO.
 - `history import --file` stored a response for one repository, obtained with `pgbackrest info --repo=N`, as an empty inventory for the other configured repositories of the target. Only the repositories listed in the response are stored now. The import is rejected when the response lists no configured repository, or when it has no repository list and the target has more than one repository. Histories written by earlier versions are not changed: import a new inventory for the affected repositories.
 - After a live refresh in the TUI, a repository whose new inventory is empty kept the backups of the earlier inventory as current, so jobs were still planned from them. The empty inventory now replaces the earlier one and the recommendation is `UNKNOWN`.

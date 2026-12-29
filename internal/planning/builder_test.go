@@ -172,6 +172,12 @@ func TestCurrentSnapshotFullRequiresFreshConsistentRepositoryGenerationEvidence(
 	flagged := successfulRecord("east", "diff", now.Add(-30*time.Minute), now)
 	flagged.SourceID = full.SourceID
 	flagged.Warning = "missing dependency"
+	diff := flagged
+	diff.Warning = ""
+	syntheticFull := full
+	syntheticFull.Source = "synthetic-demo"
+	syntheticWarning := flagged
+	syntheticWarning.Source = "Synthetic-demo"
 	tests := []struct {
 		name    string
 		records []history.Record
@@ -184,6 +190,9 @@ func TestCurrentSnapshotFullRequiresFreshConsistentRepositoryGenerationEvidence(
 		{"inconsistent metadata", []history.Record{func() history.Record { x := full; x.Warning = "missing dependency"; return x }()}, false},
 		{"warning on a row before the base", []history.Record{flagged, full}, false},
 		{"warning on a row after the base", []history.Record{full, flagged}, false},
+		{"synthetic full in a collected snapshot", []history.Record{diff, syntheticFull}, false},
+		{"synthetic warning before the base", []history.Record{syntheticWarning, full}, true},
+		{"synthetic warning after the base", []history.Record{full, syntheticWarning}, true},
 		{"generation conflict", []history.Record{full, func() history.Record { x := full; x.BackupID = "new-generation"; x.PGVersion = "18"; return x }()}, false},
 	}
 	for _, tt := range tests {
