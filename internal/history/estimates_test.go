@@ -94,6 +94,10 @@ func assertSameEstimates(t *testing.T, s *Store, asOf time.Time) (full, reduced,
 	if err != nil {
 		t.Fatal(err)
 	}
+	review, err := s.ListForReview(context.Background(), "f", asOf)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, cluster := range []string{"c", "d"} {
 		for _, repo := range []string{"r", "q"} {
 			for _, typ := range []string{"full", "diff", "incr"} {
@@ -102,6 +106,9 @@ func assertSameEstimates(t *testing.T, s *Store, asOf time.Time) (full, reduced,
 					got := EstimateFromRecords(kept, cluster, repo, typ, asOf, method, 7*time.Hour, 5000)
 					if want != got {
 						t.Fatalf("%s/%s/%s/%s: complete history %+v, reduced %+v", cluster, repo, typ, method, want, got)
+					}
+					if got := EstimateFromRecords(review, cluster, repo, typ, asOf, method, 7*time.Hour, 5000); want != got {
+						t.Fatalf("%s/%s/%s/%s: complete history %+v, review %+v", cluster, repo, typ, method, want, got)
 					}
 					if want.Observations > 0 {
 						withEvidence++

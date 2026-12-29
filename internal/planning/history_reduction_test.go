@@ -130,6 +130,10 @@ func assertReductionEquivalent(t *testing.T, name string, s *history.Store, c co
 	if err != nil {
 		t.Fatal(err)
 	}
+	review, err := s.ListForReview(context.Background(), "fleet", asOf)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, method := range estimatorNames {
 		p := c.Policies["daily"]
 		p.Estimator = method
@@ -137,6 +141,8 @@ func assertReductionEquivalent(t *testing.T, name string, s *history.Store, c co
 		// Plan metrics contain no wall-clock values, so outputs must match.
 		if want, got := planningOutput(t, c, full, asOf), planningOutput(t, c, reduced, asOf); want != got {
 			t.Fatalf("%s/%s: reduced history changes planning\nfull:    %s\nreduced: %s", name, method, want, got)
+		} else if got := planningOutput(t, c, review, asOf); want != got {
+			t.Fatalf("%s/%s: review history changes planning\nfull:   %s\nreview: %s", name, method, want, got)
 		}
 	}
 	return full, reduced

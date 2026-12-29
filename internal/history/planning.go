@@ -18,43 +18,60 @@ const (
 // ListForPlanning returns the subset of List(ctx, fleet, "", "") from which
 // planning.Build derives the same result as from the whole list, for this as-of
 // time only. Rows are reduced while they are scanned, so memory follows the
-// number of distinct backup identities and sources, not of observations.
+// number of distinct backup identities, not of observations.
 //
 // The retention rules mirror the selections in internal/planning/builder.go.
 // Changing what Build reads from history requires changing them too.
 func (s *Store) ListForPlanning(ctx context.Context, fleet string, asOf time.Time) ([]Record, error) {
-	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
+	reducer := newPlanningReducer(asOf)
+	if err := s.scanHistory(ctx, fleet, reducer.add); err != nil {
 		return nil, err
 	}
+	return reducer.records(), nil
+}
+
+// scanHistory passes the rows of List(ctx, fleet, "", "") to add, one at a time
+// and in the same order.
+func (s *Store) scanHistory(ctx context.Context, fleet string, add func(Record)) error {
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
 	defer tx.Rollback()
-	reducer := newPlanningReducer(asOf)
 	for _, query := range []string{planningBackupQuery, planningEmptyQuery} {
 		rows, err := tx.QueryContext(ctx, query, fleet, fleet)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for rows.Next() {
 			record, err := scanExportRecord(rows)
 			if err != nil {
 				rows.Close()
-				return nil, err
+				return err
 			}
-			reducer.add(record)
+			add(record)
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
-			return nil, err
+			return err
 		}
 		if err := rows.Close(); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return reducer.records(), tx.Commit()
+	return tx.Commit()
 }
 
+// planningKey leaves the source out, because a source ID can be new at every
+// collection. Planning reads it only within the newest snapshot, whose rows are
+// all kept as ties, but skips rows without one: those must not hide the others.
 type planningKey struct {
-	target, cluster, repository, source, sourceID, collectionState, systemID, pgVersion, backupType, backupID string
+	target, cluster, repository, collectionState, systemID, pgVersion, backupType, backupID string
+	sourced, synthetic                                                                      bool
+}
+
+func planningKeyOf(r Record) planningKey {
+	return planningKey{r.TargetID, r.ClusterID, r.RepositoryID, r.CollectionState, r.SystemID, r.PGVersion, r.BackupType, r.BackupID, r.Source != "" && r.SourceID != "", strings.HasPrefix(strings.ToLower(r.Source), "synthetic")}
 }
 
 type planningRow struct {
@@ -82,10 +99,10 @@ func (p *planningReducer) add(r Record) {
 		}
 		return row
 	}
-	key := planningKey{r.TargetID, r.ClusterID, r.RepositoryID, r.Source, r.SourceID, r.CollectionState, r.SystemID, r.PGVersion, r.BackupType, r.BackupID}
+	key := planningKeyOf(r)
 
 	// Latest snapshot, current PostgreSQL generation and qualifying backups.
-	if !strings.HasPrefix(strings.ToLower(r.Source), "synthetic") && !r.ObservedAt.After(p.asOf) {
+	if !key.synthetic && !r.ObservedAt.After(p.asOf) {
 		newest := func(rows map[planningKey][]*planningRow) {
 			old := rows[key]
 			switch {

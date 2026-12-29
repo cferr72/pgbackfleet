@@ -226,7 +226,7 @@ func LoadConfigured(path, fixtureDir, historyPath string) (*Dataset, error) {
 		}
 		d.Store = st
 		d.Close = st.Close
-		d.Records, err = st.List(context.Background(), c.Fleet.ID, "", "")
+		d.Records, err = st.ListForReview(context.Background(), c.Fleet.ID, now)
 		if err != nil {
 			st.Close()
 			return nil, err
@@ -617,6 +617,9 @@ func applyPolicyIntervalFindings(metrics *scheduler.Metrics, validation []schedu
 	}
 }
 
+// mergeLiveRecords adds the observations of a live refresh and drops those they
+// supersede. Every refresh observes the whole inventory again, so without the
+// reduction a session that refreshes periodically would grow without limit.
 func mergeLiveRecords(existing []history.Record, report app.Report) []history.Record {
 	out := append([]history.Record(nil), existing...)
 	seen := make(map[string]bool, len(out))
@@ -664,7 +667,7 @@ func mergeLiveRecords(existing []history.Record, report app.Report) []history.Re
 			}
 		}
 	}
-	return out
+	return history.ReduceForReview(out, report.GeneratedAt)
 }
 
 func inputFingerprint(d *Dataset) string {
