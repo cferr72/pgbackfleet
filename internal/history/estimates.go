@@ -6,18 +6,18 @@ import (
 	"time"
 )
 
-// ListForEstimates returns the subset of List(ctx, fleet, "", "") from which
+// ListForEstimates returns the subset of List(ctx, fleet, cluster, repo) from which
 // EstimateFromRecords derives the same estimate as from the whole list, for
-// every cluster, repository, backup type and method, at this as-of time only.
+// every listed cluster, repository, backup type and method, at this as-of time only.
 // Rows are reduced while they are scanned, so memory follows the number of
 // distinct backups, not of observations.
 //
 // ListForPlanning does not fit here: it drops synthetic sources, which
 // EstimateFromRecords accepts.
-func (s *Store) ListForEstimates(ctx context.Context, fleet string, asOf time.Time) ([]Record, error) {
+func (s *Store) ListForEstimates(ctx context.Context, fleet, cluster, repo string, asOf time.Time) ([]Record, error) {
 	// Empty inventories carry no PostgreSQL version, so they are never evidence
 	// for an estimate and only the backup rows are read.
-	rows, err := s.DB.QueryContext(ctx, planningBackupQuery, fleet, fleet)
+	rows, err := s.DB.QueryContext(ctx, planningBackupQuery, fleet, fleet, cluster, cluster, repo, repo)
 	if err != nil {
 		return nil, err
 	}

@@ -233,7 +233,7 @@ func runSchedule(args []string, stdout, stderr *os.File) int {
 			return 1
 		}
 		at := scenario.GeneratedAt
-		records, e := store.ListForEstimates(context.Background(), *fleetID, at)
+		records, e := store.ListForEstimates(context.Background(), *fleetID, "", "", at)
 		store.Close()
 		if e != nil {
 			fmt.Fprintln(stderr, e)

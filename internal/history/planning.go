@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// The queries and their ordering are those of List with no cluster or
+// The queries and their ordering are those of List; the second has no cluster or
 // repository filter. Planning resolves ties by row order, so keep them in step.
 const (
-	planningBackupQuery = `SELECT bo.fleet_id,bo.cluster_id,bo.system_id,bo.pg_version,bo.repository_id,bo.backup_id,bo.backup_type,b.label,bo.started_at,bo.completed_at,bo.duration_ns,bo.size_bytes,bo.observed_at,bo.provenance,bo.quality_warning,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,bo.error_state,bo.error_value,mo.collection_state FROM backup_observations bo JOIN backups b USING(fleet_id,cluster_id,system_id,pg_version,repository_id,backup_id) JOIN metadata_observations mo USING(observation_id) WHERE (?='' OR bo.fleet_id=?) ORDER BY bo.observed_at,bo.backup_id`
+	planningBackupQuery = `SELECT bo.fleet_id,bo.cluster_id,bo.system_id,bo.pg_version,bo.repository_id,bo.backup_id,bo.backup_type,b.label,bo.started_at,bo.completed_at,bo.duration_ns,bo.size_bytes,bo.observed_at,bo.provenance,bo.quality_warning,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,bo.error_state,bo.error_value,mo.collection_state FROM backup_observations bo JOIN backups b USING(fleet_id,cluster_id,system_id,pg_version,repository_id,backup_id) JOIN metadata_observations mo USING(observation_id) WHERE (?='' OR bo.fleet_id=?) AND (?='' OR bo.cluster_id=?) AND (?='' OR bo.repository_id=?) ORDER BY bo.observed_at,bo.backup_id`
 	planningEmptyQuery  = `SELECT mo.fleet_id,t.cluster_id,t.configured_system_id,'',mo.repository_id,'','','',NULL,NULL,NULL,NULL,mo.observed_at,'',mo.collection_state,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,'',NULL,mo.collection_state FROM metadata_observations mo JOIN targets t USING(fleet_id,target_id) WHERE (?='' OR mo.fleet_id=?) AND NOT EXISTS (SELECT 1 FROM backup_observations bo WHERE bo.observation_id=mo.observation_id) ORDER BY mo.observed_at`
 )
 
@@ -38,8 +38,11 @@ func (s *Store) scanHistory(ctx context.Context, fleet string, add func(Record))
 		return err
 	}
 	defer tx.Rollback()
-	for _, query := range []string{planningBackupQuery, planningEmptyQuery} {
-		rows, err := tx.QueryContext(ctx, query, fleet, fleet)
+	for _, query := range []struct {
+		text string
+		args []any
+	}{{planningBackupQuery, []any{fleet, fleet, "", "", "", ""}}, {planningEmptyQuery, []any{fleet, fleet}}} {
+		rows, err := tx.QueryContext(ctx, query.text, query.args...)
 		if err != nil {
 			return err
 		}

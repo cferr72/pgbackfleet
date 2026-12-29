@@ -302,7 +302,7 @@ func runEstimate(args []string, stdout, stderr *os.File) int {
 		return 1
 	}
 	defer s.Close()
-	records, e := s.List(context.Background(), *fleet, *cluster, *repo)
+	records, e := s.ListForEstimates(context.Background(), *fleet, *cluster, *repo, at)
 	if e != nil {
 		fmt.Fprintln(stderr, e)
 		return 1
