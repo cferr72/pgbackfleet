@@ -42,6 +42,7 @@ flowchart LR
 | `internal/scheduler` | Deterministic placement, independent plan validation, synthetic scenarios | none |
 | `internal/simulation` | Simulates admission of a plan at run time | `scheduler` |
 | `internal/tui` | Interactive screens and background tasks | all except `pgbr` |
+| `internal/version` | The release version, defined once | none |
 
 `scheduler` and `config` import no other internal package. Keep it that way: it is what makes planning testable without a fleet, a database or a network.
 

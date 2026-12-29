@@ -25,13 +25,8 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "error: tracked files have uncommitted changes" >&2
   exit 1
 fi
-# The version is written in two places; a release must not ship them out of step.
-if ! grep -qF "const version = \"${version#v}\"" cmd/pgbackfleet/main.go; then
-  echo "error: cmd/pgbackfleet/main.go does not declare version ${version#v}" >&2
-  exit 1
-fi
-if ! grep -qF "pgBackFleet  $version " internal/tui/render.go; then
-  echo "error: internal/tui/render.go does not show version $version" >&2
+if ! grep -qxF "const Version = \"${version#v}\"" internal/version/version.go; then
+  echo "error: internal/version/version.go does not declare version ${version#v}" >&2
   exit 1
 fi
 

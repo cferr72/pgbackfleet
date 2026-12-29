@@ -13,6 +13,7 @@ import (
 	"pgbackfleet/internal/policy"
 	"pgbackfleet/internal/scheduler"
 	"pgbackfleet/internal/simulation"
+	"pgbackfleet/internal/version"
 )
 
 func TestDemoDataFlowsThroughDomainAndScreens(t *testing.T) {
@@ -31,7 +32,7 @@ func TestDemoDataFlowsThroughDomainAndScreens(t *testing.T) {
 		t.Fatal("demo omitted stored historical policy assessments")
 	}
 	m := NewDatasetModel(d)
-	if len(m.Rows) != 150 || !strings.Contains(m.View(), "SYNTHETIC DATA") {
+	if len(m.Rows) != 150 || !strings.Contains(m.View(), "pgBackFleet  v"+version.Version+"   SYNTHETIC DATA") {
 		t.Fatalf("fleet projection missing domain rows: rows=%d", len(m.Rows))
 	}
 	for _, screen := range []string{"Backups", "Scheduler", "Resources", "History", "Policy", "PITR", "Diagnostics"} {
