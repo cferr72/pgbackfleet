@@ -27,7 +27,6 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 
 - More tested PostgreSQL and pgBackRest version pairs, and more repository backends.
 - Backup windows that understand calendars and holidays.
-- Documented backup, retention and cleanup for the history database.
 - A decision on the default scheduling algorithm.
 
 ## Not planned

@@ -16,6 +16,8 @@ Collection controls include `--max-concurrency`, `--per-host-concurrency`, and `
 - `tui`: offline, demo, or explicitly enabled live read-only interaction.
 - `history list|inspect|export|check`: inspect an existing database in read-only mode.
 - `history import`: explicitly import supplied JSON, or explicitly collect local info with its existing `--live` option.
+- `history backup`: write a consistent copy of the database to a new file.
+- `history prune --older-than AGE`: report the superseded observations that can be removed; `--apply --backup FILE` removes them after a complete backup. See [history store](history-store.md#backup-retention-and-cleanup).
 - `estimate`: repository-scoped duration evidence.
 - `schedule recommend|compare|explain|validate`: advisory scheduling. Older named synthetic scenarios remain available only for demo and explicit synthetic comparison commands.
 

@@ -81,7 +81,7 @@ Times are UTC instants, and intervals include their start but not their end. The
 
 History is one local SQLite file, opened with a single connection, foreign keys and a five-second busy timeout. It must be a regular file with mode `0600` or stricter; symlinks are refused.
 
-Only explicit imports and `--ingest-history` write to it. Read-only access never creates or migrates a database. There is no automatic retention or deletion. See [history store](history-store.md).
+Only explicit imports and `--ingest-history` write to it. Read-only access never creates or migrates a database. Nothing is deleted automatically; `history prune --apply` removes superseded observations on request. See [history store](history-store.md).
 
 ## Exit codes
 

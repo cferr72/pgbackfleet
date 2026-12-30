@@ -12,6 +12,6 @@
 - Backup windows use daily local wall-clock schedules. Nonexistent spring-forward times and ambiguous fall-back times are rejected; complex cron calendars and holidays are unsupported.
 - Configured execution-time simulation uses estimates, not observed future runtime. It is illustrative and must not be interpreted as a guarantee.
 - Adaptive replanning remains experimental and disabled by default.
-- Periodic refresh is optional and only available with explicit live mode. Automatic history retention/deletion, alerting, restore verification, PITR proof, and operational backup execution are out of scope.
+- Periodic refresh is optional and only available with explicit live mode. Automatic history retention/deletion (see [`history prune`](history-store.md#backup-retention-and-cleanup) for the manual command), alerting, restore verification, PITR proof, and operational backup execution are out of scope.
 - Compatibility claims remain limited to the fixture/live-test evidence in the compatibility matrix.
 - Published alpha releases are GitHub pre-releases for evaluation only. Publishing any further release remains a separate owner decision.
