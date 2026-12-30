@@ -1,6 +1,6 @@
 # ADR 0013: Prune superseded history observations on request
 
-- Status: Proposed. Answers open point OP-5 and changes the append-only rule of [ADR 0005](0005-persistent-history-store.md).
+- Status: Accepted on 2026-12-30. Answers open point OP-5 and changes the append-only rule of [ADR 0005](0005-persistent-history-store.md).
 - Context:
   - Every collection stores one observation per target and repository, even when no backup changed. Readers scan all rows, so in the [24-hour soak](../reports/phase7-enterprise-fleet-scalability.md#24-hour-soak-with-a-populated-schedule-2026-12-30) scheduler CPU time grew from 3.7 to 9.6 s.
   - Planning, estimates and the TUI use only the newest observation of each backup and inventory at their as-of time.
