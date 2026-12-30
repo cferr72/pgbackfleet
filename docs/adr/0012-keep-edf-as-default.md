@@ -27,3 +27,14 @@
   - Lab backups last 2 to 4 seconds, so the soak history says little about overruns.
   - The comparison was not run at 1,000 targets or on a collected history with varied durations.
 - Reproduce: `TestOP8ConfiguredHistoryReport` in `internal/planning/algorithm_comparison_test.go`, with a copy of a collected history.
+- Update, 2026-12-30: `flexible-target` now starts from the EDF placement and moves jobs towards their target, so it schedules every job that EDF schedules. The table above describes the earlier version. In the same comparison it now has:
+
+  | Median (worst) | EDF | flexible-target, before | flexible-target, now |
+  |---|---:|---:|---:|
+  | Generated: unscheduled jobs | 0 (0) | 17.5 (31) | 0 (0) |
+  | Generated: policy findings | 282.5 (312) | 243 (394) | 63 (111) |
+  | Generated: deadline misses at +50% | 0 (2) | 5 (27) | 0 (2) |
+  | Generated: uncovered time, days over all obligations | 4,459 (4,791) | 101 (226) | 48 (93) |
+  | Generated: backups outside their window at +10%, all ten fleets | 21 | 945 | 1,171 |
+
+  The condition in the decision is met on this evidence. The default does not change; OP-18 in the [open points](../open-points.md) tracks that question. Planning now takes about as long as EDF: 16 s against 0.3 s before for 1,000 targets and 3,000 jobs in the Phase 6B synthetic workload (12 seeds, 3 at a time), where EDF takes 24 s.

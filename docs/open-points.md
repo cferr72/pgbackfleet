@@ -17,11 +17,11 @@ Evidence for OP-1 is in the [acceptance criteria](acceptance/phase7-acceptance-c
 | OP-4 | Few PostgreSQL and pgBackRest pairs are tested, and only PostgreSQL 15 and 17 over live SSH | New rows with evidence in the [compatibility matrix](compatibility-matrix.md) |
 | OP-5 | History backup, retention and cleanup are manual. Command time grows with the history: in the [24-hour soak](reports/phase7-enterprise-fleet-scalability.md#24-hour-soak-with-a-populated-schedule-2026-12-30) scheduler CPU time went from 3.7 s to 9.6 s as the history grew from 118,512 to 404,040 backup observations | A documented procedure, automated where it is safe |
 | OP-6 | Backup windows support only daily local times | A design for calendars and holidays |
-| OP-17 | `flexible-target` leaves required jobs unscheduled that EDF can plan, and one unscheduled occurrence blocks the later ones of its obligation ([ADR 0012](adr/0012-keep-edf-as-default.md)) | No more unscheduled jobs and deadline misses than EDF in the ADR 0012 comparison |
 
 ## Questions to decide
 
 | ID | Question | Why it matters |
 |---|---|---|
+| OP-18 | Should `flexible-target` replace EDF as the default? | It now meets the condition in [ADR 0012](adr/0012-keep-edf-as-default.md), but only on the lab history and on generated fleets. A decision needs a collected history with varied durations and intervals, and a soak of its own |
 | OP-9 | How far should recovery evidence go? | WAL continuity and restore checks are out of scope today, so recoverability is not proven |
 | OP-10 | Which platforms come after Linux amd64? | It decides release builds, testing and packaging |

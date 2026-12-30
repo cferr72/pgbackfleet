@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `flexible-target` could leave required jobs unscheduled that EDF could plan, because jobs placed near their target broke up the free time that longer jobs needed. It now starts from the EDF placement and moves jobs towards their target, so it schedules every job that EDF schedules. Plans made with `--algorithm flexible-target` change, and planning takes about as long as with EDF. The default does not change. Closes open point OP-17; see the update in [ADR 0012](docs/adr/0012-keep-edf-as-default.md).
 - EDF stays the default algorithm. In a comparison on configured history, `flexible-target` left required jobs unscheduled that EDF could plan on generated fleets. No behavior change. Closes open point OP-8; see [ADR 0012](docs/adr/0012-keep-edf-as-default.md).
 - A 24-hour soak at 250 targets passed with a populated schedule and independent validation: 289 cycles, no hard-constraint violation, scheduler peak RSS 34.7 MiB (limit 250 MiB). Closes open point OP-3 and the 250-target part of OP-1. The fleet decisions remain NO-GO. See the [Phase 7 report](docs/reports/phase7-enterprise-fleet-scalability.md#24-hour-soak-with-a-populated-schedule-2026-12-30).
 - When backups of one repository completed at the same time, the `last_successful` and `ewma` estimates, and the freshness reported with every method, could change from one run to the next on the same history. Freshness also affects evidence quality and confidence. Ties are now ordered, and the longest of the tied backups counts as the last one.

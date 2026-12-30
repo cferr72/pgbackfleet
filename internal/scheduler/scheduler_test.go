@@ -996,3 +996,70 @@ func BenchmarkScheduleStress10k(b *testing.B) {
 		}
 	}
 }
+
+// An early job placed near its target must not take the only gap that is long
+// enough for a later job: EDF runs both, so flexible-target has to as well.
+func TestFlexibleTargetSchedulesEveryJobThatEDFSchedules(t *testing.T) {
+	base := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	hour := func(n int) time.Time { return base.Add(time.Duration(n) * time.Hour) }
+	job := func(id string, previous, deadline, duration int) Job {
+		return Job{ID: id + "/01", ObligationID: id, Occurrence: 1, ClusterID: id, ExecutionHostID: "host", Stanza: "main", RepositoryID: "repo", Type: Full,
+			Required: true, Priority: 50, Release: base, PreviousCompletionAt: hour(previous), MaxCompletionInterval: time.Duration(deadline-previous) * time.Hour,
+			Deadline: hour(deadline), Duration: time.Duration(duration) * time.Hour, Requirements: []Requirement{{ResourceID: "host", Units: 1}}}
+	}
+	s := Scenario{Name: "fragmented", GeneratedAt: base, Horizon: 10 * time.Hour, Resources: []Resource{{ID: "host", Kind: "host", Capacity: 1}},
+		Jobs: []Job{job("short", -1, 9, 2), job("long", 0, 10, 6)}}
+	for _, algorithm := range []Algorithm{EDF, FlexibleTarget} {
+		plan, err := Schedule(s, algorithm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := scheduledCount(plan); got != 2 {
+			t.Errorf("%s scheduled %d of 2 jobs: %+v", algorithm, got, plan.Decisions)
+		}
+		if countCode(plan.Validation, "resource_capacity") != 0 {
+			t.Errorf("%s exceeds capacity: %+v", algorithm, plan.Validation)
+		}
+	}
+}
+
+func TestFlexibleTargetKeepsHardConstraintsAndEveryEDFJob(t *testing.T) {
+	for seed := int64(20261216); seed < 20261226; seed++ {
+		for name, s := range map[string]Scenario{"recurring": phase6BPolicyScenario(50, seed), "heterogeneous": phase6BHeterogeneousScenario(50, seed)} {
+			edf, err := Schedule(s, EDF)
+			if err != nil {
+				t.Fatal(err)
+			}
+			flexible, err := Schedule(s, FlexibleTarget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if violations := independentNominalHardChecks(s, flexible); len(violations) != 0 {
+				t.Fatalf("%s seed=%d: hard-constraint violations: %v", name, seed, violations)
+			}
+			finishes := map[string]time.Time{}
+			for _, d := range flexible.Decisions {
+				finishes[d.JobID] = d.Finish
+			}
+			jobs := map[string]Job{}
+			for _, job := range s.Jobs {
+				jobs[job.ID] = job
+			}
+			for i, d := range flexible.Decisions {
+				if d.Scheduled != edf.Decisions[i].Scheduled {
+					t.Fatalf("%s seed=%d job=%s: scheduled=%t, EDF %t", name, seed, d.JobID, d.Scheduled, edf.Decisions[i].Scheduled)
+				}
+				if !d.Scheduled {
+					continue
+				}
+				release := jobs[d.JobID].Release
+				for _, dependency := range jobs[d.JobID].Dependencies {
+					release = maxTime(release, finishes[dependency])
+				}
+				if !d.Release.Equal(release) || d.Slack != d.Deadline.Sub(d.Finish) {
+					t.Fatalf("%s seed=%d job=%s: release or slack does not match the final placement: %+v", name, seed, d.JobID, d)
+				}
+			}
+		}
+	}
+}
