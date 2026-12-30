@@ -15,7 +15,7 @@ Evidence for OP-1 is in the [acceptance criteria](acceptance/phase7-acceptance-c
 | ID | Point | What closes it |
 |---|---|---|
 | OP-4 | Few PostgreSQL and pgBackRest pairs are tested, and only PostgreSQL 15 and 17 over live SSH | New rows with evidence in the [compatibility matrix](compatibility-matrix.md) |
-| OP-5 | History backup, retention and cleanup are manual. Command time grows with the history: in the [24-hour soak](reports/phase7-enterprise-fleet-scalability.md#24-hour-soak-with-a-populated-schedule-2026-12-30) scheduler CPU time went from 3.7 s to 9.6 s as the history grew from 118,512 to 404,040 backup observations | A documented procedure, automated where it is safe |
+| OP-19 | `history list`, `inspect`, `export`, `backup` and `check`, and `estimate`, open the database for writing. With a mistyped `--database` path they create an empty history, and `history check` reports it as `ok`. The [CLI reference](cli-reference.md) says the history commands are read-only | These commands open an existing database read-only and fail when it is missing |
 | OP-6 | Backup windows support only daily local times | A design for calendars and holidays |
 
 ## Questions to decide

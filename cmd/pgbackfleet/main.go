@@ -216,7 +216,7 @@ func (s *stringsFlag) Set(v string) error {
 	return nil
 }
 func usage(w *os.File) {
-	fmt.Fprintln(w, "pgbackfleet version [--details|--compat] | tui [--demo [--clusters N] | --config FILE] | config validate --config FILE | collect --config FILE [--ingest-history --history-db FILE] | status|explain|inventory --config FILE [--fixture FILE | --fixture-dir DIR | --live] [--json] | history import|list|inspect|export|check | estimate | schedule recommend|compare|explain|validate --scenario NAME|FILE | simulate [adaptive] --scenario NAME")
+	fmt.Fprintln(w, "pgbackfleet version [--details|--compat] | tui [--demo [--clusters N] | --config FILE] | config validate --config FILE | collect --config FILE [--ingest-history --history-db FILE] | status|explain|inventory --config FILE [--fixture FILE | --fixture-dir DIR | --live] [--json] | history import|list|inspect|export|backup|prune|check | estimate | schedule recommend|compare|explain|validate --scenario NAME|FILE | simulate [adaptive] --scenario NAME")
 }
 func filterTargets(in []config.Target, host, cluster, stanza, repo string) []config.Target {
 	out := []config.Target{}

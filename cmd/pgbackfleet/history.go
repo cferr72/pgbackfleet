@@ -18,8 +18,11 @@ import (
 
 func runHistory(args []string, stdout, stderr *os.File) int {
 	if len(args) < 2 {
-		fmt.Fprintln(stderr, "usage: history import|list|inspect|export|check")
+		fmt.Fprintln(stderr, "usage: history import|list|inspect|export|backup|prune|check")
 		return 1
+	}
+	if args[1] == "prune" {
+		return runHistoryPrune(args[2:], stdout, stderr)
 	}
 	action := args[1]
 	fs := flag.NewFlagSet("history "+action, flag.ContinueOnError)
