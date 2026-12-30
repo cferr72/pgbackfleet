@@ -3,12 +3,15 @@
 package history
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -47,6 +50,13 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	// WAL lets a long, consistent read transaction coexist with ingestion from
+	// another process. Without it SQLite's rollback journal would hold writers
+	// behind a full-history export.
+	if _, err = db.ExecContext(context.Background(), `PRAGMA journal_mode=WAL`); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("enable SQLite WAL for concurrent history readers: %w", err)
+	}
 	s := &Store{DB: db}
 	if err = s.Migrate(context.Background()); err != nil {
 		db.Close()
@@ -425,16 +435,27 @@ func (s *Store) List(ctx context.Context, fleet, cluster, repo string) ([]Record
 	return out, rows.Err()
 }
 
+// Export retains the historical byte-returning API. Call ExportTo when the
+// caller can stream to a file or other writer and wants bounded memory use.
 func (s *Store) Export(ctx context.Context, fleet string) ([]byte, error) {
-	r, err := s.List(ctx, fleet, "", "")
-	if err != nil {
+	var out bytes.Buffer
+	if err := s.ExportTo(ctx, fleet, &out); err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT observation_id,target_id,repository_id,observed_at,ingested_at,source,source_id,raw_sha256,payload_json FROM metadata_observations WHERE (?='' OR fleet_id=?) ORDER BY observed_at`, fleet, fleet)
+	return out.Bytes(), nil
+}
+
+// ExportTo writes the logical history export incrementally. All sections are
+// read through one SQLite transaction so the exported evidence is a single
+// consistent snapshot while other connections may continue ingesting in WAL
+// mode. The writer is not closed by this method.
+func (s *Store) ExportTo(ctx context.Context, fleet string, w io.Writer) error {
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
+	defer tx.Rollback()
+	buffered := bufio.NewWriterSize(w, 64*1024)
 	type Snapshot struct {
 		ID           string          `json:"observation_id"`
 		TargetID     string          `json:"target_id"`
@@ -446,19 +467,125 @@ func (s *Store) Export(ctx context.Context, fleet string) ([]byte, error) {
 		RawSHA256    string          `json:"raw_sha256"`
 		Payload      json.RawMessage `json:"normalized_payload"`
 	}
-	snapshots := []Snapshot{}
+	write := func(v string) error { _, e := io.WriteString(buffered, v); return e }
+	if err = write("{\n  \"schema_version\": 1,\n  \"records\": ["); err != nil {
+		return err
+	}
+	first := true
+	var itemBuffer bytes.Buffer
+	itemEncoder := json.NewEncoder(&itemBuffer)
+	itemEncoder.SetIndent("    ", "  ")
+	writeItem := func(v any) error {
+		itemBuffer.Reset()
+		if e := itemEncoder.Encode(v); e != nil {
+			return e
+		}
+		b := itemBuffer.Bytes()
+		b = b[:len(b)-1]
+		if !first {
+			if e := write(",\n"); e != nil {
+				return e
+			}
+		} else if e := write("\n"); e != nil {
+			return e
+		}
+		if e := write("    "); e != nil {
+			return e
+		}
+		first = false
+		_, e := buffered.Write(b)
+		return e
+	}
+	closeItems := func() error {
+		if first {
+			return write("]")
+		}
+		return write("\n  ]")
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT bo.fleet_id,bo.cluster_id,bo.system_id,bo.pg_version,bo.repository_id,bo.backup_id,bo.backup_type,b.label,bo.started_at,bo.completed_at,bo.duration_ns,bo.size_bytes,bo.observed_at,bo.provenance,bo.quality_warning,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,bo.error_state,bo.error_value,mo.collection_state FROM backup_observations bo JOIN backups b USING(fleet_id,cluster_id,system_id,pg_version,repository_id,backup_id) JOIN metadata_observations mo USING(observation_id) WHERE (?='' OR bo.fleet_id=?) ORDER BY bo.observed_at,bo.backup_id`, fleet, fleet)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		x, scanErr := scanExportRecord(rows)
+		if scanErr != nil {
+			rows.Close()
+			return scanErr
+		}
+		if err = writeItem(x); err != nil {
+			rows.Close()
+			return err
+		}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	// Match List's established ordering: backup observations first, then
+	// metadata-only sentinels in their observed-at order.
+	rows, err = tx.QueryContext(ctx, `SELECT mo.fleet_id,t.cluster_id,t.configured_system_id,'',mo.repository_id,'','','',NULL,NULL,NULL,NULL,mo.observed_at,'',mo.collection_state,mo.target_id,mo.source,mo.source_id,mo.raw_sha256,'',NULL,mo.collection_state FROM metadata_observations mo JOIN targets t USING(fleet_id,target_id) WHERE (?='' OR mo.fleet_id=?) AND NOT EXISTS (SELECT 1 FROM backup_observations bo WHERE bo.observation_id=mo.observation_id) ORDER BY mo.observed_at`, fleet, fleet)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		x, scanErr := scanExportRecord(rows)
+		if scanErr != nil {
+			rows.Close()
+			return scanErr
+		}
+		if err = writeItem(x); err != nil {
+			rows.Close()
+			return err
+		}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	if err = closeItems(); err != nil {
+		return err
+	}
+	if err = write(",\n  \"snapshots\": ["); err != nil {
+		return err
+	}
+	first = true
+	rows, err = tx.QueryContext(ctx, `SELECT observation_id,target_id,repository_id,observed_at,ingested_at,source,source_id,raw_sha256,payload_json FROM metadata_observations WHERE (?='' OR fleet_id=?) ORDER BY observed_at`, fleet, fleet)
+	if err != nil {
+		return err
+	}
 	for rows.Next() {
 		var x Snapshot
 		var payload string
 		if err = rows.Scan(&x.ID, &x.TargetID, &x.RepositoryID, &x.ObservedAt, &x.IngestedAt, &x.Source, &x.SourceID, &x.RawSHA256, &payload); err != nil {
-			return nil, err
+			rows.Close()
+			return err
 		}
 		x.Payload = json.RawMessage(payload)
-		snapshots = append(snapshots, x)
+		if err = writeItem(x); err != nil {
+			rows.Close()
+			return err
+		}
 	}
 	if err = rows.Err(); err != nil {
-		return nil, err
+		rows.Close()
+		return err
 	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	if err = closeItems(); err != nil {
+		return err
+	}
+	if err = write(",\n  \"import_history\": ["); err != nil {
+		return err
+	}
+	first = true
 	type Ledger struct {
 		ID           string `json:"import_id"`
 		SourcePath   string `json:"source_path"`
@@ -469,22 +596,35 @@ func (s *Store) Export(ctx context.Context, fleet string) ([]byte, error) {
 		Warnings     int    `json:"warnings"`
 		Result       string `json:"result"`
 	}
-	lrs, err := s.DB.QueryContext(ctx, `SELECT import_id,source_path,source_id,imported_at,observations,backups,warnings,result FROM import_history WHERE (?='' OR fleet_id=?) ORDER BY imported_at`, fleet, fleet)
+	lrs, err := tx.QueryContext(ctx, `SELECT import_id,source_path,source_id,imported_at,observations,backups,warnings,result FROM import_history WHERE (?='' OR fleet_id=?) ORDER BY imported_at`, fleet, fleet)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer lrs.Close()
-	ledger := []Ledger{}
 	for lrs.Next() {
 		var x Ledger
 		if err = lrs.Scan(&x.ID, &x.SourcePath, &x.SourceID, &x.ImportedAt, &x.Observations, &x.Backups, &x.Warnings, &x.Result); err != nil {
-			return nil, err
+			lrs.Close()
+			return err
 		}
-		ledger = append(ledger, x)
+		if err = writeItem(x); err != nil {
+			lrs.Close()
+			return err
+		}
 	}
 	if err = lrs.Err(); err != nil {
-		return nil, err
+		lrs.Close()
+		return err
 	}
+	if err = lrs.Close(); err != nil {
+		return err
+	}
+	if err = closeItems(); err != nil {
+		return err
+	}
+	if err = write(",\n  \"data_quality_warnings\": ["); err != nil {
+		return err
+	}
+	first = true
 	type Warning struct {
 		ID            string `json:"warning_id"`
 		ObservationID string `json:"observation_id"`
@@ -493,29 +633,75 @@ func (s *Store) Export(ctx context.Context, fleet string) ([]byte, error) {
 		Message       string `json:"message"`
 		CreatedAt     string `json:"created_at"`
 	}
-	wrs, err := s.DB.QueryContext(ctx, `SELECT w.warning_id,w.observation_id,w.backup_id,w.code,w.message,w.created_at FROM data_quality_warnings w JOIN metadata_observations m USING(observation_id) WHERE (?='' OR m.fleet_id=?)`, fleet, fleet)
+	wrs, err := tx.QueryContext(ctx, `SELECT w.warning_id,w.observation_id,w.backup_id,w.code,w.message,w.created_at FROM data_quality_warnings w JOIN metadata_observations m USING(observation_id) WHERE (?='' OR m.fleet_id=?)`, fleet, fleet)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer wrs.Close()
-	warnings := []Warning{}
 	for wrs.Next() {
 		var x Warning
 		if err = wrs.Scan(&x.ID, &x.ObservationID, &x.BackupID, &x.Code, &x.Message, &x.CreatedAt); err != nil {
-			return nil, err
+			wrs.Close()
+			return err
 		}
-		warnings = append(warnings, x)
+		if err = writeItem(x); err != nil {
+			wrs.Close()
+			return err
+		}
 	}
 	if err = wrs.Err(); err != nil {
-		return nil, err
+		wrs.Close()
+		return err
 	}
-	return json.MarshalIndent(struct {
-		SchemaVersion int        `json:"schema_version"`
-		Records       []Record   `json:"records"`
-		Snapshots     []Snapshot `json:"snapshots"`
-		ImportHistory []Ledger   `json:"import_history"`
-		Warnings      []Warning  `json:"data_quality_warnings"`
-	}{SchemaVersion, r, snapshots, ledger, warnings}, "", "  ")
+	if err = wrs.Close(); err != nil {
+		return err
+	}
+	if err = closeItems(); err != nil {
+		return err
+	}
+	if err = write("\n}"); err != nil {
+		return err
+	}
+	if err = buffered.Flush(); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func scanExportRecord(rows *sql.Rows) (Record, error) {
+	var x Record
+	var start, stop sql.NullString
+	var dur, size, errorVal sql.NullInt64
+	var observed string
+	err := rows.Scan(&x.FleetID, &x.ClusterID, &x.SystemID, &x.PGVersion, &x.RepositoryID, &x.BackupID, &x.BackupType, &x.Label, &start, &stop, &dur, &size, &observed, &x.Provenance, &x.Warning, &x.TargetID, &x.Source, &x.SourceID, &x.RawSHA256, &x.ErrorState, &errorVal, &x.CollectionState)
+	if err != nil {
+		return Record{}, err
+	}
+	if start.Valid {
+		t, e := time.Parse(time.RFC3339Nano, start.String)
+		if e != nil {
+			return Record{}, e
+		}
+		x.StartedAt = &t
+	}
+	if stop.Valid {
+		t, e := time.Parse(time.RFC3339Nano, stop.String)
+		if e != nil {
+			return Record{}, e
+		}
+		x.CompletedAt = &t
+	}
+	if dur.Valid {
+		x.Duration = time.Duration(dur.Int64)
+	}
+	if size.Valid {
+		x.SizeBytes = size.Int64
+	}
+	if errorVal.Valid {
+		v := errorVal.Int64 != 0
+		x.ErrorValue = &v
+	}
+	x.ObservedAt, err = time.Parse(time.RFC3339Nano, observed)
+	return x, err
 }
 
 func (s *Store) RecordPolicyAssessment(ctx context.Context, id, fleet, target, policy string, at time.Time, result any) error {

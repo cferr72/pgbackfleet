@@ -1,0 +1,10 @@
+#!/bin/bash
+# usage: run.sh RUNS NAME DB CONFIG   (alternates before/after)
+S=$WORKDIR
+cd $REPO
+mkdir -p $S/out
+for i in $(seq $1); do for v in before after; do
+  o=$S/out/$2-$v-$i
+  /usr/bin/time -v -o $o.log $S/$v schedule recommend --config $4 --history $3 --horizon 30d --as-of 2026-12-21T19:00:00Z --format json > $o.json 2> $o.err
+  echo "$2 $v $i exit=$? rss=$(awk '/Maximum resident/{print $NF}' $o.log) wall=$(awk '/Elapsed/{print $NF}' $o.log) sha=$(sha256sum $o.json | cut -c1-16)"
+done; done

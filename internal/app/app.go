@@ -62,7 +62,7 @@ type Options struct {
 	SSHBinary            string
 	PreviousObservations map[string][]metadata.Observation
 	OnProgress           func(Progress)
-	OnCollected          func(config.Target, config.Repository, []byte, time.Time) error
+	OnCollected          func(context.Context, config.Target, config.Repository, []byte, time.Time) error
 }
 
 type Progress struct {

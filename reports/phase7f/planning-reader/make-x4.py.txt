@@ -1,0 +1,25 @@
+import sqlite3, sys, yaml
+src_cfg, out_cfg, db = sys.argv[1:4]
+c = yaml.safe_load(open(src_cfg))
+clusters, targets = list(c['clusters']), list(c['targets'])
+for n in (1, 2, 3):
+    s = f'-q{n}'
+    c['clusters'] += [dict(x, id=x['id'] + s) for x in clusters]
+    c['targets'] += [dict(x, id=x['id'] + s, cluster_id=x['cluster_id'] + s) for x in targets]
+yaml.safe_dump(c, open(out_cfg, 'w'), sort_keys=False)
+d = sqlite3.connect(db)
+def clone(table, suffixed):
+    cols = [r[1] for r in d.execute(f'pragma table_info({table})')]
+    maxrow = d.execute(f'select max(rowid) from {table}').fetchone()[0]
+    for n in (1, 2, 3):
+        sel = ','.join(f"{k}||'-q{n}'" if k in suffixed else k for k in cols)
+        d.execute(f'insert into {table}({",".join(cols)}) select {sel} from {table} where rowid<=?', (maxrow,))
+clone('targets', {'target_id', 'cluster_id'})
+clone('cluster_generations', {'cluster_id'})
+clone('backups', {'cluster_id'})
+clone('metadata_observations', {'observation_id', 'target_id'})
+clone('backup_observations', {'observation_id', 'cluster_id'})
+d.commit()
+print('targets', len(c['targets']), 'observations', d.execute('select count(*) from backup_observations').fetchone()[0],
+      'backup identities', d.execute('select count(*) from (select distinct cluster_id,repository_id,backup_id from backup_observations)').fetchone()[0],
+      'fk', d.execute('pragma foreign_key_check').fetchall()[:3], d.execute('pragma quick_check').fetchone())

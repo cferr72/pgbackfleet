@@ -82,13 +82,19 @@ func TestHistoryImportFileStoresOnlyTheAnsweredRepositories(t *testing.T) {
 		name, repositories, response string
 		want                         []string // repository and backup label of every stored row
 		code                         int
+		repository                   string // --repository
 	}{
-		{"one of two", two, `[{"name":"main",` + db + `,"repo":[{"key":2}],"backup":[` + backup + `]}]`, []string{"west 20261217-090000F"}, 0},
-		{"all, one is empty", two, `[{"name":"main",` + db + `,"repo":[{"key":1},{"key":2}],"backup":[` + backup + `]}]`, []string{"west 20261217-090000F", "east "}, 0},
-		{"one of two, empty", two, `[{"name":"main","db":[],"repo":[{"key":1}],"backup":[]}]`, []string{"east "}, 0},
-		{"none configured", one, `[{"name":"main",` + db + `,"repo":[{"key":2}],"backup":[` + backup + `]}]`, nil, 1},
-		{"not stated, two configured", two, `[{"name":"main",` + db + `,"backup":[` + backup + `]}]`, nil, 1},
-		{"not stated, one configured", one, `[{"name":"main","db":[],"backup":[]}]`, []string{"east "}, 0},
+		{"one of two", two, `[{"name":"main",` + db + `,"repo":[{"key":2}],"backup":[` + backup + `]}]`, []string{"west 20261217-090000F"}, 0, ""},
+		{"all, one is empty", two, `[{"name":"main",` + db + `,"repo":[{"key":1},{"key":2}],"backup":[` + backup + `]}]`, []string{"west 20261217-090000F", "east "}, 0, ""},
+		{"one of two, empty", two, `[{"name":"main","db":[],"repo":[{"key":1}],"backup":[]}]`, []string{"east "}, 0, ""},
+		{"none configured", one, `[{"name":"main",` + db + `,"repo":[{"key":2}],"backup":[` + backup + `]}]`, nil, 1, ""},
+		{"not stated, two configured", two, `[{"name":"main",` + db + `,"backup":[` + backup + `]}]`, nil, 1, ""},
+		{"not stated, one configured", one, `[{"name":"main","db":[],"backup":[]}]`, []string{"east "}, 0, ""},
+		{"selected of two", two, `[{"name":"main",` + db + `,"repo":[{"key":1},{"key":2}],"backup":[` + backup + `]}]`, []string{"west 20261217-090000F"}, 0, "west"},
+		{"selected is empty", two, `[{"name":"main",` + db + `,"repo":[{"key":1},{"key":2}],"backup":[` + backup + `]}]`, []string{"east "}, 0, "east"},
+		{"selected not in the response", two, `[{"name":"main",` + db + `,"repo":[{"key":2}],"backup":[` + backup + `]}]`, nil, 1, "east"},
+		{"selected not configured", two, `[{"name":"main",` + db + `,"repo":[{"key":1},{"key":2}],"backup":[` + backup + `]}]`, nil, 1, "north"},
+		{"selected, repositories not stated", two, `[{"name":"main",` + db + `,"backup":[` + backup + `]}]`, nil, 1, "west"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -115,7 +121,7 @@ policies: {p: {}}
 				t.Fatal(err)
 			}
 			out, stderr := commandFiles(t)
-			code := run([]string{"history", "import", "--config", cfg, "--target", "target-a", "--file", file, "--observed-at", "2026-12-17T12:00:00Z", "--database", dbPath}, out, stderr)
+			code := run([]string{"history", "import", "--config", cfg, "--target", "target-a", "--file", file, "--observed-at", "2026-12-17T12:00:00Z", "--repository", tt.repository, "--database", dbPath}, out, stderr)
 			if code != tt.code {
 				t.Fatalf("exit code %d, want %d", code, tt.code)
 			}
@@ -136,5 +142,24 @@ policies: {p: {}}
 				t.Fatalf("stored rows %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHistoryImportLiveRejectsUnknownRepository(t *testing.T) {
+	root := t.TempDir()
+	cfg := filepath.Join(root, "fleet.yaml")
+	content := `schema_version: 2
+fleet: {id: ingest-test}
+hosts: [{id: host-a, address: host.invalid, transport: ssh, user: collector}]
+clusters: [{id: cluster-a, host_id: host-a, system_id: "12345"}]
+targets: [{id: target-a, execution_host: host-a, cluster_id: cluster-a, stanza: main, config_path: /etc/pgbackrest.conf, policy: p, repositories: [{id: east, pgbackrest_index: 1}]}]
+policies: {p: {}}
+`
+	if err := os.WriteFile(cfg, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr := commandFiles(t)
+	if code := run([]string{"history", "import", "--config", cfg, "--target", "target-a", "--live", "--repository", "north", "--database", filepath.Join(root, "h.sqlite")}, out, stderr); code != 1 {
+		t.Fatalf("exit code %d for a repository that is not configured, want 1", code)
 	}
 }

@@ -1,6 +1,7 @@
 package planning
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -8,6 +9,32 @@ import (
 	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/scheduler"
 )
+
+func TestGroupHistoryPreservesTargetEvidence(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	c := baseConfig()
+	target, repo := c.Targets[0], c.Targets[0].Repositories[0]
+	first := successfulRecord(repo.ID, "full", now.Add(-3*time.Hour), now)
+	conflict := first
+	conflict.Duration += time.Minute
+	other := first
+	other.TargetID = "another-target"
+	sentinel := history.Record{TargetID: target.ID, ClusterID: target.ClusterID, RepositoryID: repo.ID, Source: "operator-json", SourceID: "inventory", ObservedAt: now}
+	records := []history.Record{other, first, conflict, sentinel}
+	grouped := groupHistory(records)[historyIdentity{target.ID, target.ClusterID}]
+	if !reflect.DeepEqual(grouped, records[1:]) {
+		t.Fatalf("grouping changed observation order or dropped evidence: %+v", grouped)
+	}
+	for _, method := range []string{"last_successful", "rolling_median", "p75", "p80", "p90", "p95", "adaptive", "ewma", "size_adjusted"} {
+		policy := c.Policies[target.Policy]
+		policy.Estimator = method
+		a, aErr := estimateDuration(records, target, repo, "full", now, policy)
+		b, bErr := estimateDuration(grouped, target, repo, "full", now, policy)
+		if !reflect.DeepEqual(a, b) || (aErr == nil) != (bErr == nil) || (aErr != nil && aErr.Error() != bErr.Error()) {
+			t.Fatalf("%s: full=%+v %v grouped=%+v %v", method, a, aErr, b, bErr)
+		}
+	}
+}
 
 func hasProjectedIntervalViolation(violations []scheduler.Violation) bool {
 	for _, violation := range violations {

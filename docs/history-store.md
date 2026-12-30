@@ -1,6 +1,6 @@
 # Historical evidence store
 
-Phase 3 stores imported pgBackRest metadata in a local SQLite database through `database/sql` and `modernc.org/sqlite` v1.34.5. The selected driver is pure Go and does not require CGO, which preserves single-binary builds. The module requires Go 1.25.6; the Phase 5C candidate is tested with Go 1.27.5. `modernc.org/sqlite` is BSD-3-Clause. `mattn/go-sqlite3` is MIT but requires CGO and a C toolchain. Pin and review the full transitive license inventory before distribution.
+Phase 3 stores imported pgBackRest metadata in a local SQLite database through `database/sql` and `modernc.org/sqlite` v1.34.5. The selected driver is pure Go and does not require CGO, which preserves single-binary builds. The module requires Go 1.26.12; the Phase 5C candidate is tested with Go 1.27.5. `modernc.org/sqlite` is BSD-3-Clause. `mattn/go-sqlite3` is MIT but requires CGO and a C toolchain. Pin and review the full transitive license inventory before distribution.
 
 History is not automatically deleted. Operators who need retention should stop pgBackFleet, make a private backup/export of the SQLite database, and remove old evidence only through an explicitly reviewed database maintenance process. Keep an untouched backup before manual cleanup; do not edit a database while the application is using it. Live advisory refresh can operate with in-memory evidence and does not require persistence.
 
@@ -23,6 +23,8 @@ pgbackfleet estimate --database history.db --fleet fleet-a --cluster cluster042 
 ```
 
 `history import --file` stores only the configured repositories listed in the `repo` field of the response. The output of `pgbackrest info --output=json --repo=N` therefore updates repository `N` only; the others are named on standard error and left unchanged. The import is rejected when the response lists no configured repository, or when it has no repository list and the target has more than one repository.
+
+`--repository ID` limits an import to one configured repository, with `--file` and with `--live`. The import is rejected when the target has no such repository, or when the response in the file does not cover it.
 
 Optional `history import --live` is an explicit, local, read-only `pgbackrest info --output=json` collection through the existing adapter, intended only for disposable environments. It was not used for Phase 3 results. There is no remote collection. Operators should inspect source and destination paths and retain the original fixture for provenance.
 

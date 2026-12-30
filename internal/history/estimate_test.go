@@ -61,3 +61,25 @@ func TestAdaptiveEstimateUsesConservativeFallbackWithInsufficientEvidence(t *tes
 		t.Fatalf("insufficient history did not choose a conservative fallback: %+v", est)
 	}
 }
+
+// Backups completed at the same time come out of a map in random order, so the
+// estimate must order them itself. The longest counts as the last one.
+func TestEstimateIsStableForBackupsCompletedTogether(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	records := []Record{}
+	for i := 0; i < 8; i++ {
+		records = append(records, estimateRow(string(rune('a'+i)), now.Add(-time.Duration(i+1)*time.Hour), now.Add(-9*time.Hour), 10*(i+1)))
+	}
+	for _, method := range allMethods {
+		want := EstimateFromRecords(records, "c", "r", "full", now, method, time.Hour, 5000)
+		if method == LastSuccessful && want.Duration != 80*time.Minute {
+			t.Errorf("last_successful = %s, want the longest of the tied backups", want.Duration)
+		}
+		for i := 0; i < 50; i++ {
+			if got := EstimateFromRecords(records, "c", "r", "full", now, method, time.Hour, 5000); got != want {
+				t.Errorf("%s: the same history gave %+v and %+v", method, want, got)
+				break
+			}
+		}
+	}
+}

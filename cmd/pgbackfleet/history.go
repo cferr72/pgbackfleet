@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,6 +70,10 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 			fmt.Fprintln(stderr, "target not found in config")
 			return 1
 		}
+		if *repo != "" && !slices.ContainsFunc(target.Repositories, func(r config.Repository) bool { return r.ID == *repo }) {
+			fmt.Fprintf(stderr, "repository %q is not configured for target %q\n", *repo, target.ID)
+			return 1
+		}
 		var observed time.Time
 		if *observedRaw != "" {
 			observed, e = time.Parse(time.RFC3339, *observedRaw)
@@ -128,6 +133,15 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 			if e != nil {
 				fmt.Fprintln(stderr, "import failed:", e)
 				return 1
+			}
+			if *repo != "" {
+				if slices.Contains(skipped, *repo) {
+					fmt.Fprintf(stderr, "import failed: the response does not cover repository %q\n", *repo)
+					return 1
+				}
+				// The others were not asked for, so they are not reported either.
+				answered = slices.DeleteFunc(answered, func(r config.Repository) bool { return r.ID != *repo })
+				skipped = nil
 			}
 			if len(skipped) > 0 {
 				fmt.Fprintln(stderr, "not in the response, left unchanged:", strings.Join(skipped, ", "))
@@ -192,20 +206,27 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 		}
 		return 0
 	case "export":
-		b, e := s.Export(ctx, *fleet)
-		if e != nil {
-			fmt.Fprintln(stderr, e)
-			return 1
-		}
 		if *outPath != "" {
-			if e = os.WriteFile(*outPath, b, 0600); e != nil {
+			out, e := os.OpenFile(*outPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+			if e == nil {
+				e = s.ExportTo(ctx, *fleet, out)
+				closeErr := out.Close()
+				if e == nil {
+					e = closeErr
+				}
+			}
+			if e != nil {
 				fmt.Fprintln(stderr, e)
 				return 1
 			}
 			fmt.Fprintln(stdout, "export written")
 			return 0
 		}
-		_, _ = stdout.Write(append(b, '\n'))
+		if e := s.ExportTo(ctx, *fleet, stdout); e != nil {
+			fmt.Fprintln(stderr, e)
+			return 1
+		}
+		_, _ = fmt.Fprintln(stdout)
 		return 0
 	case "backup":
 		if *outPath == "" {
@@ -295,7 +316,7 @@ func runEstimate(args []string, stdout, stderr *os.File) int {
 		return 1
 	}
 	defer s.Close()
-	records, e := s.List(context.Background(), *fleet, *cluster, *repo)
+	records, e := s.ListForEstimates(context.Background(), *fleet, *cluster, *repo, at)
 	if e != nil {
 		fmt.Fprintln(stderr, e)
 		return 1

@@ -1,0 +1,37 @@
+{
+  "emulated_endpoint_faults": [
+    {
+      "case": "malformed JSON over pinned OpenSSH",
+      "expected_result": "UNKNOWN / exit 3",
+      "repository_errors": 2,
+      "successful_observations": 0
+    },
+    {
+      "case": "16 MiB + 1 byte response over pinned OpenSSH",
+      "expected_result": "UNKNOWN / exit 3",
+      "repository_errors": 2,
+      "successful_observations": 0
+    }
+  ],
+  "real_ssh_faults": [
+    {
+      "case": "authentication failure",
+      "exit_code": 3,
+      "repository_errors": 2,
+      "successful_observations": 0
+    },
+    {
+      "case": "pinned host-key mismatch",
+      "exit_code": 3,
+      "repository_errors": 2,
+      "successful_observations": 0
+    },
+    {
+      "case": "paused disposable SSH endpoint with 2 second timeout",
+      "exit_code": 3,
+      "other_targets": "pg15 and pg17 each completed both repositories",
+      "successful_peer_observations": 4,
+      "interrupted_target_observations": 0
+    }
+  ]
+}

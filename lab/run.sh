@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 go_bin="${GO:-$(command -v go || true)}"
-if [[ -z "$go_bin" ]]; then echo "Go 1.25.6+ is required to run pgBackFleet against the disposable lab"; exit 1; fi
+if [[ -z "$go_bin" ]]; then echo "Go 1.26.12+ is required to run pgBackFleet against the disposable lab"; exit 1; fi
 state="$PWD/state"
 mkdir -p "$state"
 chmod 700 "$state"

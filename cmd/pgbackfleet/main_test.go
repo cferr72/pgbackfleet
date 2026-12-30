@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"pgbackfleet/internal/app"
+	"pgbackfleet/internal/history"
 	"pgbackfleet/internal/scheduler"
 	"pgbackfleet/internal/version"
 	"strings"
@@ -188,7 +189,7 @@ func TestPhaseAwareVersionPreservesLegacyOutput(t *testing.T) {
 	if details["implemented_phase"] != float64(6) {
 		t.Fatalf("phase details: %v", details)
 	}
-	if details["module_go_version"] != "1.25.6" {
+	if details["module_go_version"] != "1.26.12" {
 		t.Fatalf("module Go minimum details: %v", details)
 	}
 }
@@ -246,6 +247,49 @@ func TestHistoryImportEstimateAndCheckCLI(t *testing.T) {
 	out, err = commandFiles(t)
 	if code := run([]string{"history", "check", "--database", db}, out, err); code != 0 {
 		t.Fatalf("integrity check: %s", readFile(t, err.Name()))
+	}
+}
+
+// Without --config, schedule takes the durations of a scenario from the history.
+func TestScheduleScenarioUsesHistoryEstimates(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "history.db")
+	for _, observed := range []string{"2026-12-16T15:00:00Z", "2026-12-16T16:00:00Z"} {
+		out, err := commandFiles(t)
+		if code := run([]string{"history", "import", "--database", db, "--config", "../../docs/examples/pgbackfleet.example.yaml", "--target", "demo-main", "--file", "../../testdata/fixtures/default.json", "--observed-at", observed}, out, err); code != 0 {
+			t.Fatalf("import: %s", readFile(t, err.Name()))
+		}
+	}
+	at := time.Date(2026, 12, 16, 17, 0, 0, 0, time.UTC)
+	raw, e := json.Marshal(scheduler.Scenario{Name: "history", GeneratedAt: at, Horizon: 24 * time.Hour,
+		Resources: []scheduler.Resource{{ID: "pool", Kind: "repository", Capacity: 1}},
+		Jobs:      []scheduler.Job{{ID: "job", ClusterID: "cluster01", ExecutionHostID: "host", Stanza: "main", RepositoryID: "repo-east", Type: scheduler.Full, Release: at, Deadline: at.Add(23 * time.Hour), Duration: 9 * time.Hour, Requirements: []scheduler.Requirement{{ResourceID: "pool", Units: 1}}}}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	scenario := filepath.Join(dir, "scenario.json")
+	if e := os.WriteFile(scenario, raw, 0600); e != nil {
+		t.Fatal(e)
+	}
+	decode := func(args []string, value any) {
+		t.Helper()
+		out, err := commandFiles(t)
+		if code := run(args, out, err); code != 0 {
+			t.Fatalf("%v: %s", args, readFile(t, err.Name()))
+		}
+		if e := json.Unmarshal([]byte(readFile(t, out.Name())), value); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var want history.Estimate
+	decode([]string{"estimate", "--database", db, "--fleet", "lab-fleet", "--cluster", "cluster01", "--repository", "repo-east", "--type", "full", "--as-of", at.Format(time.RFC3339), "--json"}, &want)
+	var got comparison
+	decode([]string{"schedule", "recommend", "--scenario", scenario, "--history", db, "--fleet", "lab-fleet", "--json"}, &got)
+	if want.Observations == 0 || len(got.Plan.Decisions) != 1 {
+		t.Fatalf("weak fixture: estimate %+v, plan %+v", want, got.Plan)
+	}
+	if d := got.Plan.Decisions[0]; d.EstimatedDuration != want.Duration || d.EstimateEvidence != want.Observations {
+		t.Fatalf("schedule used %s from %d observations, estimate gives %s from %d", d.EstimatedDuration, d.EstimateEvidence, want.Duration, want.Observations)
 	}
 }
 
@@ -372,6 +416,47 @@ func TestScheduleRecommendUsesConfiguredFleetAndDoesNotCreateHistoryDB(t *testin
 	}
 	if !strings.Contains(readFile(t, textOut.Name()), "schedule validator findings=") {
 		t.Fatalf("configured advisory text omitted independent validator status: %s", readFile(t, textOut.Name()))
+	}
+}
+
+func TestConfiguredScheduleValidationRejectsMissingPlanAndEvidence(t *testing.T) {
+	config := "../../docs/examples/real-fleet.example.yaml"
+	out, errOut := commandFiles(t)
+	if code := run([]string{"schedule", "validate", "--config", config, "--json"}, out, errOut); code == 0 || !strings.Contains(readFile(t, errOut.Name()), "requires --plan") {
+		t.Fatalf("missing plan accepted: exit=%d stderr=%s", code, readFile(t, errOut.Name()))
+	}
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"generated_at":"2026-12-21T00:00:00Z","decisions":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut = commandFiles(t)
+	if code := run([]string{"schedule", "validate", "--config", config, "--plan", plan, "--json"}, out, errOut); code == 0 || !strings.Contains(readFile(t, errOut.Name()), "unresolved planning evidence") {
+		t.Fatalf("unresolved evidence accepted: exit=%d stderr=%s", code, readFile(t, errOut.Name()))
+	}
+}
+
+func TestConfiguredScheduleFixedAsOf(t *testing.T) {
+	config := "../../docs/examples/real-fleet.example.yaml"
+	out, errOut := commandFiles(t)
+	const asOf = "2026-12-21T00:00:00Z"
+	if code := run([]string{"schedule", "recommend", "--config", config, "--as-of", asOf, "--json"}, out, errOut); code != 0 {
+		t.Fatalf("fixed as-of failed: %s", readFile(t, errOut.Name()))
+	}
+	var report struct {
+		Results []struct {
+			GeneratedAt time.Time `json:"generated_at"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, out.Name())), &report); err != nil || len(report.Results) != 1 || report.Results[0].GeneratedAt.Format(time.RFC3339) != asOf {
+		t.Fatalf("fixed as-of was not retained: %+v %v", report, err)
+	}
+	out, errOut = commandFiles(t)
+	if code := run([]string{"schedule", "recommend", "--config", config, "--as-of", "invalid", "--json"}, out, errOut); code == 0 {
+		t.Fatal("invalid as-of was accepted")
+	}
+	out, errOut = commandFiles(t)
+	if code := run([]string{"schedule", "recommend", "--as-of", asOf}, out, errOut); code == 0 {
+		t.Fatal("synthetic as-of was silently ignored")
 	}
 }
 

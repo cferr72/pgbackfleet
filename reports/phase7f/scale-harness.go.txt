@@ -1,0 +1,46 @@
+package main
+
+import (
+ "fmt"
+ "sort"
+ "time"
+ "pgbackfleet/internal/config"
+ "pgbackfleet/internal/history"
+)
+
+// expandQualification partitions observed snapshots across synthetic target clones.
+func expandQualification(c config.Config, records []history.Record, factor int) (config.Config, []history.Record) {
+ if factor < 2 { return c, records }
+ originalTargets := append([]config.Target(nil), c.Targets...)
+ originalClusters := append([]config.Cluster(nil), c.Clusters...)
+ for lane := 1; lane < factor; lane++ {
+  suffix := fmt.Sprintf("-q%d", lane)
+  for _, cluster := range originalClusters { cluster.ID += suffix; c.Clusters = append(c.Clusters, cluster) }
+  for _, target := range originalTargets {
+   target.ID += suffix; target.ClusterID += suffix
+   target.Repositories = append([]config.Repository(nil), target.Repositories...)
+   for i := range target.Repositories { target.Repositories[i].ID += suffix }
+   c.Targets = append(c.Targets, target)
+  }
+ }
+ snapshots := make(map[string]map[time.Time]int)
+ for _, r := range records {
+  key := r.TargetID
+  if snapshots[key] == nil { snapshots[key] = make(map[time.Time]int) }
+  snapshots[key][r.ObservedAt] = 0
+ }
+ for _, times := range snapshots {
+  ordered := make([]time.Time, 0, len(times))
+  for t := range times { ordered = append(ordered, t) }
+  sort.Slice(ordered, func(i, j int) bool { return ordered[i].Before(ordered[j]) })
+  group := 0
+  for i, t := range ordered { if i > 0 && t.Sub(ordered[i-1]) > time.Minute { group++ }; times[t] = group % factor }
+ }
+ out := make([]history.Record, len(records))
+ for i, record := range records {
+  lane := snapshots[record.TargetID][record.ObservedAt]
+  if lane > 0 { suffix := fmt.Sprintf("-q%d", lane); record.TargetID += suffix; record.ClusterID += suffix; record.RepositoryID += suffix }
+  out[i] = record
+ }
+ return c, out
+}
