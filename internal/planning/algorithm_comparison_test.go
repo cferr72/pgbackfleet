@@ -248,6 +248,16 @@ func TestComparedAlgorithmsOnVariedConfiguredHistory(t *testing.T) {
 			t.Errorf("%s breaks hard constraints without overruns: %+v", row.Algorithm, row)
 		}
 	}
+	// ADR 0012: flexible-target may not be worse than EDF.
+	for i := range comparedOverruns {
+		edf, flexible := rows[i], rows[2*len(comparedOverruns)+i]
+		if edf.Algorithm != scheduler.EDF || flexible.Algorithm != scheduler.FlexibleTarget {
+			t.Fatalf("unexpected row order: %s, %s", edf.Algorithm, flexible.Algorithm)
+		}
+		if flexible.Unscheduled > edf.Unscheduled || flexible.DeadlineMisses > edf.DeadlineMisses || flexible.PolicyFindings > edf.PolicyFindings || flexible.UncoveredSeconds >= edf.UncoveredSeconds {
+			t.Errorf("flexible-target is worse than EDF at +%d%%:\n%+v\n%+v", edf.OverrunPercent, flexible, edf)
+		}
+	}
 	again := compareAlgorithms(t, mustBuild(t, c, records, asOf))
 	if a, b := mustJSON(t, rows), mustJSON(t, again); a != b {
 		t.Fatalf("comparison is not repeatable:\n%s\n%s", a, b)

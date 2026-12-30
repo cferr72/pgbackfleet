@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -87,7 +88,7 @@ func scheduleContextWithTargetPercent(ctx context.Context, input Scenario, alg A
 		e.reserve(r.ID, r.Start.UTC(), r.End.UTC(), r.Requirements)
 	}
 	planningAlg := alg
-	if alg == LocalRepair {
+	if alg == LocalRepair || alg == FlexibleTarget {
 		planningAlg = EDF
 	}
 	jobs := orderedJobs(s.Jobs, planningAlg)
@@ -98,6 +99,11 @@ func scheduleContextWithTargetPercent(ctx context.Context, input Scenario, alg A
 			}
 		}
 		if err := e.place(j, index, planningAlg); err != nil {
+			return Plan{}, err
+		}
+	}
+	if alg == FlexibleTarget {
+		if err := e.moveToTargets(jobs); err != nil {
 			return Plan{}, err
 		}
 	}
@@ -360,14 +366,14 @@ func (e *engine) place(j Job, index int, alg Algorithm) error {
 		if dd.Finish.After(j.Release) {
 			j.Release = dd.Finish
 			d.Release = dd.Finish.UTC()
-			d.Reasons = append(d.Reasons, "dependency "+dep+" sets earliest legal start at "+dd.Finish.UTC().Format(time.RFC3339))
+			d.Reasons = append(d.Reasons, dependencyStartReason(dep, dd.Finish))
 		}
 	}
 	start := j.Release.UTC()
 	cadenceShifted := false
 	cadenceShiftReason := ""
 	cadenceTargetFinish := time.Time{}
-	backward := alg == DependencyBackward || alg == FlexibleTarget
+	backward := alg == DependencyBackward
 	if backward || ((alg == CadenceEDF || alg == BufferedCadenceEDF) && j.MaxCompletionInterval > 0 && j.Occurrence > 0) {
 		// Place as late as possible before the policy boundary. This leaves a
 		// flexible window for resource conflicts, windows, and blackouts.
@@ -377,16 +383,6 @@ func (e *engine) place(j Job, index int, alg Algorithm) error {
 		}
 		if targetDeadline.After(e.end) {
 			targetDeadline = e.end
-		}
-		if alg == FlexibleTarget && j.MaxCompletionInterval > 0 {
-			anchor := j.PreviousCompletionAt.UTC()
-			if anchor.IsZero() {
-				anchor = j.Deadline.Add(-j.MaxCompletionInterval).UTC()
-			}
-			flexibleTarget := anchor.Add(j.MaxCompletionInterval * time.Duration(e.targetPercent) / 100)
-			if flexibleTarget.Before(targetDeadline) {
-				targetDeadline = flexibleTarget
-			}
 		}
 		if bound := e.latestCompletion[j.ID]; !bound.IsZero() && bound.Before(targetDeadline) {
 			targetDeadline = bound
@@ -485,11 +481,7 @@ func (e *engine) place(j Job, index int, alg Algorithm) error {
 				if cadenceShifted {
 					d.Reasons = append(d.Reasons, "cadence target shifted earlier because "+cadenceShiftReason)
 				} else if d.Finish.Equal(cadenceTargetFinish) {
-					if alg == FlexibleTarget && e.targetPercent < 100 {
-						d.Reasons = append(d.Reasons, "flexible target completion time reached; reserved completion is the planning finish")
-					} else {
-						d.Reasons = append(d.Reasons, "policy deadline completion target reached; reserved completion is the planning finish")
-					}
+					d.Reasons = append(d.Reasons, "policy deadline completion target reached; reserved completion is the planning finish")
 				} else {
 					d.Reasons = append(d.Reasons, "cadence target unresolved: earliest feasible placement does not reach the policy interval deadline")
 				}
@@ -539,6 +531,129 @@ func (e *engine) place(j Job, index int, alg Algorithm) error {
 	}
 	e.decisions[j.ID] = d
 	return nil
+}
+
+// moveToTargets turns the EDF placement into the flexible-target plan. Going
+// backwards through the jobs, it moves each one to the latest feasible start
+// that completes by its target and before its dependents start. Going forwards,
+// it then moves an occurrence earlier when the time since the previous
+// completion exceeds the policy interval. A job without a feasible move stays
+// where it is, so every job that EDF schedules stays scheduled.
+func (e *engine) moveToTargets(ordered []Job) error {
+	childStart := map[string]time.Time{}
+	for i := len(ordered) - 1; i >= 0; i-- {
+		job := ordered[i]
+		d := e.decisions[job.ID]
+		if !d.Scheduled {
+			continue
+		}
+		finish := minTime(e.flexibleTarget(job), e.end)
+		if start, ok := childStart[job.ID]; ok {
+			finish = minTime(finish, start)
+		}
+		if finish.After(d.Finish) {
+			if err := e.move(job, d.Start, finish); err != nil {
+				return err
+			}
+		}
+		for _, dependency := range job.Dependencies {
+			start := e.decisions[job.ID].Start
+			if current, ok := childStart[dependency]; !ok || start.Before(current) {
+				childStart[dependency] = start
+			}
+		}
+	}
+	completed := map[string]time.Time{}
+	for _, job := range ordered {
+		d := e.decisions[job.ID]
+		if !d.Scheduled {
+			continue
+		}
+		release := job.Release.UTC()
+		dependencyReasons := []string{}
+		for _, dependency := range job.Dependencies {
+			if finish := e.decisions[dependency].Finish; finish.After(release) {
+				release = finish.UTC()
+				dependencyReasons = append(dependencyReasons, dependencyStartReason(dependency, finish))
+			}
+		}
+		if job.ObligationID != "" && job.MaxCompletionInterval > 0 {
+			previous := job.PreviousCompletionAt.UTC()
+			if previous.IsZero() {
+				previous = completed[job.ObligationID]
+			}
+			if limit := previous.Add(job.MaxCompletionInterval); !previous.IsZero() && d.Finish.After(limit) {
+				if err := e.move(job, maxTime(release, e.scenario.GeneratedAt), limit); err != nil {
+					return err
+				}
+				d = e.decisions[job.ID]
+			}
+			completed[job.ObligationID] = d.Finish
+		}
+		// The dependencies may have moved since EDF placed this job.
+		d.Release = release
+		for _, reason := range d.Reasons {
+			if !strings.HasPrefix(reason, "dependency ") {
+				dependencyReasons = append(dependencyReasons, reason)
+			}
+		}
+		d.Reasons = dependencyReasons
+		switch target := e.flexibleTarget(job); {
+		case d.Finish.Equal(target):
+			d.Reasons = append(d.Reasons, "flexible target completion time reached; reserved completion is the planning finish")
+		case d.Finish.Before(target):
+			d.Reasons = append(d.Reasons, "completion placed before the flexible target because of the policy interval, dependencies, resource capacity, backup windows or blackouts")
+		default:
+			d.Reasons = append(d.Reasons, "flexible target not reachable; earliest feasible placement kept")
+		}
+		e.decisions[job.ID] = d
+	}
+	return nil
+}
+
+// move gives a scheduled job the latest feasible start that is not before
+// earliest and completes by finish. Without one, the job keeps its placement.
+func (e *engine) move(job Job, earliest, finish time.Time) error {
+	if err := e.ctx.Err(); err != nil {
+		return err
+	}
+	d := e.decisions[job.ID]
+	for _, q := range job.Requirements {
+		e.calendars[q.ResourceID].remove(allocation{start: d.Start, end: d.Finish, units: q.Units, id: job.ID})
+	}
+	start, ok, err := e.latestCadenceStart(job, earliest, finish.Add(-d.ReservedDuration), d.ReservedDuration)
+	if err != nil {
+		return err
+	}
+	if ok {
+		d.Start = start
+		d.Finish = start.Add(d.ReservedDuration)
+		d.Slack = job.Deadline.Sub(d.Finish)
+		e.decisions[job.ID] = d
+	}
+	e.reserve(job.ID, d.Start, d.Finish, job.Requirements)
+	return nil
+}
+
+// flexibleTarget is the completion time that flexible-target aims for: a
+// percentage of the policy interval, or the deadline without a policy interval.
+func (e *engine) flexibleTarget(j Job) time.Time {
+	target := j.Deadline.UTC()
+	if !target.After(e.scenario.GeneratedAt) {
+		target = e.end
+	}
+	if j.MaxCompletionInterval > 0 {
+		anchor := j.PreviousCompletionAt.UTC()
+		if anchor.IsZero() {
+			anchor = j.Deadline.Add(-j.MaxCompletionInterval).UTC()
+		}
+		target = minTime(target, anchor.Add(j.MaxCompletionInterval*time.Duration(e.targetPercent)/100))
+	}
+	return target
+}
+
+func dependencyStartReason(dependency string, finish time.Time) string {
+	return "dependency " + dependency + " sets earliest legal start at " + finish.UTC().Format(time.RFC3339)
 }
 
 // repairPolicySchedule performs a deterministic reverse sweep over the EDF
