@@ -2,6 +2,8 @@
 
 ## Status
 
+**Update (2026-12-30): a new 24-hour soak at 250 targets, with a populated schedule and independent validation, passed. Scheduler RSS peaked at 34.7 MiB.** See [24-hour soak with a populated schedule (2026-12-30)](#24-hour-soak-with-a-populated-schedule-2026-12-30). The fleet decisions remain NO-GO until they are reviewed. The status below describes the earlier candidate.
+
 **Status (2026-12-21): evidence gate INCOMPLETE. The 250-target candidate soak recorded all five checkpoints through 24 hours, but scheduler RSS peaked at 1,028.7 MiB and still requires assessment against the resource acceptance criteria. Decisions at 250, 500 and 1,000 targets remain NO-GO.** See [Candidate soak checkpoint recovery (2026-12-21)](#candidate-soak-checkpoint-recovery-2026-12-21).
 
 This report preserves the original baseline measurements and appends current validation evidence. It does not claim incomplete acceptance targets have passed. Evidence separates synthetic measurements from transport and real-deployment evidence.
@@ -424,4 +426,51 @@ The old collection stored the repository it had not queried as empty, which expl
 
 At 1,000 targets one run reading with `List` gave the same output (SHA-256 prefix `f4521baf030503c6`) with a peak of 2,880.5 MiB and 45.76 s. Validation of that plan reported 2,000 `projected_policy_interval` findings and no other violation. These figures are not comparable one to one with the earlier ones: the inputs differ, the plans have more jobs and the Go version differs.
 
-No 24-hour soak has used this reader. The fleet decisions remain NO-GO.
+At the time of these measurements no 24-hour soak had used this reader; the [soak of 2026-12-30](#24-hour-soak-with-a-populated-schedule-2026-12-30) now has. The fleet decisions remain NO-GO.
+
+### 24-hour soak with a populated schedule (2026-12-30)
+
+**Result: passed.** All 289 cycles met the runner's acceptance checks, and all five checkpoints were recorded. [Cycle and checkpoint records](../../reports/phase7g/soak-250-checkpoints.jsonl).
+
+**Setup.** Binary built from commit `5e3cc04` (SHA-256 `0689e49e…c382ae`). 250 configured targets with two repositories each, mapped over SSH to two disposable containers (PostgreSQL 15 and 17). The history started as a copy of a preserved database with 118,512 backup observations. Each repository in the containers received a new full backup before the run, because the previous ones were older than the 168-hour policy and made the first jobs overdue. A cycle started every 300 s: `collect --ingest-history` with a parallel `history export`, then `schedule recommend` (EDF, 30 days), `schedule validate` and `history check`. Every tenth cycle used a configuration with a deliberate fault. `scripts/phase7-soak-compress.py` compressed the exports of finished cycles, which would otherwise not have fitted on the disk.
+
+**Run.** From 2026-12-29 09:59:10 UTC to 2026-12-30 09:59:56 UTC, 86,446 s active, without interruption or resume.
+
+| Checkpoint | Cycle | Backup observations | Database bytes |
+|---:|---:|---:|---:|
+| 1 h | 13 | 131,388 | 831,827,968 |
+| 4 h | 49 | 167,016 | 831,827,968 |
+| 8 h | 97 | 214,396 | 831,827,968 |
+| 12 h | 145 | 261,776 | 831,827,968 |
+| 24 h | 289 | 404,040 | 1,144,487,936 |
+
+The file size stayed constant at first because SQLite reused free pages of the copied database.
+
+| Check | Result |
+|---|---|
+| Jobs scheduled | 2,000 of 2,000 in every cycle, 1,500 of them recurring |
+| Hard-constraint violations | 0 in every cycle, confirmed by `schedule validate` |
+| `projected_policy_interval` findings | 500 in every cycle; reported separately, see OP-8 in [open points](../open-points.md) |
+| Collection exit codes | 0 in 261 cycles; 3 in the 28 cycles with the deliberate fault, and only there |
+| Database integrity | `ok` in every cycle |
+
+| Command | Peak RSS MiB, highest | Mean peak RSS MiB, first / last 20 cycles | Mean CPU s, first / last 20 cycles |
+|---|---:|---:|---:|
+| `schedule recommend` | 34.7 | 25.6 / 26.1 | 3.67 / 9.62 |
+| `schedule validate` | 31.7 | 29.6 / 29.5 | 3.06 / 8.65 |
+| `collect` | 49.4 | 29.7 / 30.2 | 1.13 / 1.23 |
+| `history export` | 29.6 | 25.3 / 27.9 | 6.68 / 19.25 |
+| `history check` | 15.2 | 14.7 / 14.6 | 2.31 / 6.50 |
+
+The scheduler limit is 250 MiB with at least 286,404 backup observations. The history reached that size at cycle 170; in the 120 cycles from there on, the scheduler peak was 33.9 MiB. Collection together with the parallel export took at most 46.6 s.
+
+**CPU time grows with the history.** Memory does not follow the number of observations, but every reader still scans all rows. Without retention (OP-5) this time keeps growing.
+
+**What this run does not show.**
+
+- The 250 targets share two real containers. It is not evidence for 250 separate hosts, nor for 500 or 1,000 targets.
+- Every command is a new process, so the run says nothing about a long-lived process such as the TUI. Threads were sampled (at most 17), goroutines were not.
+- RSS was sampled every 0.2 s, so a shorter peak can be missed.
+- Only EDF was used.
+
+The fleet decisions remain NO-GO until they are reviewed against this evidence.
