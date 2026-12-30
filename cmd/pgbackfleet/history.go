@@ -43,7 +43,12 @@ func runHistory(args []string, stdout, stderr *os.File) int {
 	if err := fs.Parse(args[2:]); err != nil {
 		return 1
 	}
-	s, err := history.Open(*dbPath)
+	// Only an import may create or migrate the database.
+	open := history.OpenReadOnly
+	if action == "import" {
+		open = history.Open
+	}
+	s, err := open(*dbPath)
 	if err != nil {
 		fmt.Fprintln(stderr, "history database:", err)
 		return 1
@@ -313,7 +318,7 @@ func runEstimate(args []string, stdout, stderr *os.File) int {
 			return 1
 		}
 	}
-	s, e := history.Open(*dbPath)
+	s, e := history.OpenReadOnly(*dbPath)
 	if e != nil {
 		fmt.Fprintln(stderr, e)
 		return 1
