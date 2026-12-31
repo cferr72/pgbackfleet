@@ -1,6 +1,9 @@
+import os
 import pathlib
 import re
+import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -13,7 +16,7 @@ SCRIPT = ROOT / "scripts/build-release.sh"
 def jobs(text):
     """Split a workflow into job blocks by their two-space indentation."""
     body = text.split("\njobs:\n", 1)[1]
-    parts = re.split(r"(?m)^  ([a-z][a-z-]*):\n", body)
+    parts = re.split(r"(?m)^  ([a-z][a-z0-9-]*):\n", body)
     return dict(zip(parts[1::2], parts[2::2]))
 
 
@@ -70,6 +73,66 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(list(pathlib.Path(output).iterdir()), [])
+
+    def test_build_script_packages_each_architecture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = pathlib.Path(folder)
+            repo, tools, output = base / "repo", base / "tools", base / "dist"
+            (repo / "scripts").mkdir(parents=True)
+            shutil.copy(SCRIPT, repo / "scripts")
+            (repo / "internal/version").mkdir(parents=True)
+            (repo / "internal/version/version.go").write_text('const Version = "1.2.3"\n')
+            (repo / "LICENSE").write_text("license\n")
+            (repo / "THIRD_PARTY_LICENSES").mkdir()
+            (repo / "THIRD_PARTY_LICENSES/notice").write_text("notice\n")
+            # A stand-in compiler: the "binary" records the platform it was built for.
+            tools.mkdir()
+            (tools / "go").write_text(
+                "#!/usr/bin/env bash\n"
+                'if [ "$1" = version ]; then echo "go version test"; exit; fi\n'
+                'while [ "$1" != -o ]; do shift; done\n'
+                'echo "$GOOS/$GOARCH cgo=$CGO_ENABLED" > "$2"\n'
+            )
+            (tools / "go").chmod(0o755)
+            env = dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}")
+            git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                   "-c", "commit.gpgsign=false"]
+            for command in (["init", "-q"], ["add", "."], ["commit", "-q", "-m", "test"]):
+                subprocess.run(git + command, cwd=repo, check=True)
+            subprocess.run(
+                [str(repo / "scripts/build-release.sh"), "v1.2.3", str(output)],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            archives = [f"pgbackfleet-v1.2.3-linux-{arch}.tar.gz" for arch in ("amd64", "arm64")]
+            expected = archives + ["pgbackfleet-v1.2.3-source.tar.gz"]
+            self.assertEqual(sorted(p.name for p in output.iterdir()), sorted(expected + ["SHA256SUMS"]))
+            sums = (output / "SHA256SUMS").read_text().splitlines()
+            self.assertEqual([line.split()[1] for line in sums], expected)
+            for arch, name in zip(("amd64", "arm64"), archives):
+                with tarfile.open(output / name) as archive:
+                    root = "pgbackfleet-v1.2.3/"
+                    self.assertEqual(
+                        archive.extractfile(root + "pgbackfleet").read().decode(),
+                        f"linux/{arch} cgo=0\n",
+                    )
+                    readme = archive.extractfile(root + "README.txt").read().decode()
+                    self.assertIn(f"Linux {arch}\n", readme)
+                    self.assertIn(root + "THIRD_PARTY_LICENSES/notice", archive.getnames())
+
+    def test_nothing_is_signed_before_tests_and_binaries_ran_on_each_architecture(self):
+        runners = "os: [ubuntu-latest, ubuntu-24.04-arm]"
+        for name in ("release-test", "run-binary"):
+            self.assertIn(runners, self.jobs[name])
+            self.assertIn("runs-on: ${{ matrix.os }}", self.jobs[name])
+        self.assertIn("needs: [release-test, run-binary]", self.jobs["sign"])
+        self.assertIn("needs: build", self.jobs["run-binary"])
+
+    def test_ci_tests_arm64_and_keeps_the_required_check_name(self):
+        ci = jobs((WORKFLOWS / "ci.yml").read_text())
+        self.assertIn("runs-on: ubuntu-latest", ci["test"])
+        self.assertIn("runs-on: ubuntu-24.04-arm", ci["test-arm64"])
+        steps = [body.split("steps:\n", 1)[1].strip() for body in (ci["test"], ci["test-arm64"])]
+        self.assertEqual(steps[0], steps[1])
 
 
 if __name__ == "__main__":

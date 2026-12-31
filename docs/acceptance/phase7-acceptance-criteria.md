@@ -16,7 +16,7 @@ The user recovered these criteria from the 19 December 2026 ChatGPT kickoff, “
 | Fault injection, SQLite and TUI validation | Prior evidence includes SSH fault matrix, SQLite rollback/recovery and contention tests, and PTY interaction checks. [Report](../reports/phase7-enterprise-fleet-scalability.md) | PENDING current-candidate regression |
 | 250-target soak, 24 actual active hours, checkpoints at 1, 4, 8, 12, 24 h | Prior candidate recorded all five across 290 cycles, but its 24-hour planning horizon produced no jobs. The [soak of 2026-12-30](../reports/phase7-enterprise-fleet-scalability.md#24-hour-soak-with-a-populated-schedule-2026-12-30) repeated the run with the corrected workload: 86,446 s active, 289 cycles, all five checkpoints. | MET |
 
-The continuation also requests five isolated repetitions per fleet size, history-size scaling, fixed-as-of equivalence, a 30-day populated schedule, default EDF and cadence-EDF, independent validation during the soak, regression/security checks, and exact-head hosted CI. These are additional qualification requirements from the continuation, not recovered claims about the original kickoff. Projected policy-interval findings must be reported separately from hard-constraint violations. Until all applicable evidence is qualified, the existing fleet decisions remain NO-GO.
+The continuation also requests five isolated repetitions per fleet size, history-size scaling, fixed-as-of equivalence, a 30-day populated schedule, default EDF and cadence-EDF, independent validation during the soak, regression/security checks, and exact-head hosted CI. These are additional qualification requirements from the continuation, not recovered claims about the original kickoff. Projected policy-interval findings must be reported separately from hard-constraint violations. Until all applicable evidence is qualified for a fleet size, its decision remains NO-GO; see the [fleet decisions of 2026-12-31](#fleet-decisions-of-2026-12-31).
 
 ## Decisions after recovery
 
@@ -30,4 +30,19 @@ These are decisions made after the kickoff. They are not recovered criteria.
 | 2026-12-22 | Same 1,000-target threshold, measured again after the base-selection fix | 1,149,616 observations, 10,000 jobs, 3 runs: median 98.2 MiB, highest 105.0 MiB. Synthetic (cloned targets) | Met on synthetic input only; not evidence for a real fleet |
 | 2026-12-30 | Same 250-target threshold, measured in the 24-hour soak | 120 cycles with 286,404 to 404,040 observations, 2,000 jobs each: highest 33.9 MiB; highest of all 289 cycles 34.7 MiB. [Records](../../reports/phase7g/soak-250-checkpoints.jsonl) | Met in a 24-hour soak |
 
-These results do not change the fleet decisions, which remain NO-GO.
+### Fleet decisions of 2026-12-31
+
+| Targets | Decision | Basis |
+|---:|---|---|
+| 250 | **GO for evaluation** | Collection, memory, TUI response and cancellation are within their limits at 250 targets, and the 24-hour soak passed |
+| 500 | **NO-GO** | Nothing was requalified at this size |
+| 1,000 | **NO-GO** | Nothing was requalified at this size; the scheduler memory limit is met on synthetic input only, which was not accepted as sufficient (OP-1) |
+
+The owner took the 250-target decision knowing that this evidence is incomplete:
+
+- The SSH endpoints were eight local containers that emulate pgBackRest responses, not 250 hosts. Real PostgreSQL and pgBackRest were tested only with a few targets.
+- No TUI session longer than 30 refreshes was measured.
+- The fault-injection campaign was not repeated on the current code.
+- The soak used EDF only.
+
+It is not production certification. It applies to the code after `v0.5.0-alpha.6`, which contains the corrections these results depend on; the scope of `v0.5.0-alpha.6` stays at 50 targets.

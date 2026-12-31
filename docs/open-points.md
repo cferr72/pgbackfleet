@@ -6,18 +6,17 @@ Open work and undecided questions only. When a point is closed, delete it here a
 
 | ID | Point | What closes it |
 |---|---|---|
-| OP-1 | The scheduler memory limit of 500 MiB at 1,000 targets ([decision of 2026-12-22](acceptance/phase7-acceptance-criteria.md#decisions-after-recovery)) is met only with synthetic input: highest peak RSS 105.0 MiB with 1,149,616 observations (3 runs). The limit at 250 targets is met, also in a 24-hour soak | A measurement at 1,000 targets on collected history, or a decision that synthetic evidence is enough |
+| OP-1 | The scheduler memory limit of 500 MiB at 1,000 targets ([decision of 2026-12-22](acceptance/phase7-acceptance-criteria.md#decisions-after-recovery)) is met only with synthetic input: highest peak RSS 105.0 MiB with 1,149,616 observations (3 runs). The limit at 250 targets is met, also in a 24-hour soak | A measurement at 1,000 targets on collected history. On 2026-12-31 the owner decided that synthetic evidence is not enough |
 
 Evidence for OP-1 is in the [acceptance criteria](acceptance/phase7-acceptance-criteria.md), the [Phase 7 report](reports/phase7-enterprise-fleet-scalability.md) and [the Phase 7F logs](../reports/phase7f/).
 
 ## Work to do
 
-None at the moment.
+| ID | Work | What closes it |
+|---|---|---|
+| OP-9 | Recovery evidence starts with WAL continuity. Restore checks stay out of scope | An accepted ADR on how continuity is read and reported, then its implementation |
+| OP-18 | EDF stays the default. `flexible-target` meets the condition in [ADR 0012](adr/0012-keep-edf-as-default.md) only on the lab history and on generated fleets | A comparison on a collected history with varied durations and intervals, and a soak of its own; then a new decision |
 
 ## Questions to decide
 
-| ID | Question | Why it matters |
-|---|---|---|
-| OP-18 | Should `flexible-target` replace EDF as the default? | It now meets the condition in [ADR 0012](adr/0012-keep-edf-as-default.md), but only on the lab history and on generated fleets. A decision needs a collected history with varied durations and intervals, and a soak of its own |
-| OP-9 | How far should recovery evidence go? | WAL continuity and restore checks are out of scope today, so recoverability is not proven |
-| OP-10 | Which platforms come after Linux amd64? | It decides release builds, testing and packaging |
+None at the moment.

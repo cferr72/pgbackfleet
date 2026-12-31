@@ -37,4 +37,4 @@
   | Generated: uncovered time, days over all obligations | 4,459 (4,791) | 101 (226) | 48 (93) |
   | Generated: backups outside their window at +10%, all ten fleets | 21 | 945 | 1,171 |
 
-  The condition in the decision is met on this evidence. The default does not change; OP-18 in the [open points](../open-points.md) tracks that question. Planning now takes about as long as EDF: 16 s against 0.3 s before for 1,000 targets and 3,000 jobs in the Phase 6B synthetic workload (12 seeds, 3 at a time), where EDF takes 24 s.
+  The condition in the decision is met on this evidence. The default does not change (confirmed by the owner on 2026-12-31); OP-18 in the [open points](../open-points.md) lists the evidence a new decision needs. Planning now takes about as long as EDF: 16 s against 0.3 s before for 1,000 targets and 3,000 jobs in the Phase 6B synthetic workload (12 seeds, 3 at a time), where EDF takes 24 s.
