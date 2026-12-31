@@ -40,17 +40,17 @@ func (a SSHAdapter) ListArchive(ctx context.Context, host config.Host, target co
 
 func (a SSHAdapter) run(ctx context.Context, host config.Host, target config.Target, repo config.Repository, command []string) (Result, error) {
 	if host.Transport != "ssh" || !config.ValidID(host.ID) || !safeSSHAddress(host.Address) || !safeSSHUser(host.User) {
-		return Result{}, errors.New("explicit SSH execution host is required")
+		return Result{}, RefusedError("explicit SSH execution host is required")
 	}
 	if !safeRemoteToken(host.Address) || !safeRemoteToken(host.User) || target.ID == "" || target.Stanza == "" || !config.ValidID(target.Stanza) || target.ConfigPath == "" || strings.ContainsAny(target.ConfigPath, "\x00\r\n") || repo.Index < 1 {
-		return Result{}, errors.New("explicit target, stanza, config path, and positive repository index are required")
+		return Result{}, RefusedError("explicit target, stanza, config path, and positive repository index are required")
 	}
 	exe := target.Executable
 	if exe == "" {
 		exe = "pgbackrest"
 	}
 	if exe != "pgbackrest" {
-		return Result{}, errors.New("remote executable must be pgbackrest")
+		return Result{}, RefusedError("remote executable must be pgbackrest")
 	}
 	args := []string{"--config=" + target.ConfigPath}
 	include := target.ConfigIncludePath
@@ -58,7 +58,7 @@ func (a SSHAdapter) run(ctx context.Context, host config.Host, target config.Tar
 		include = filepath.Join(filepath.Dir(target.ConfigPath), "conf.d")
 	}
 	if strings.ContainsAny(include, "\x00\r\n") {
-		return Result{}, errors.New("invalid remote config include path")
+		return Result{}, RefusedError("invalid remote config include path")
 	}
 	args = append(args, "--config-include-path="+include, "--stanza="+target.Stanza, fmt.Sprintf("--repo=%d", repo.Index), "--log-level-file=off", "--log-level-console=off")
 	args = append(args, command...)
@@ -69,7 +69,7 @@ func (a SSHAdapter) run(ctx context.Context, host config.Host, target config.Tar
 	sshArgs := []string{"-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "-o", "RequestTTY=no", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "ControlPersist=no", "-o", "ConnectTimeout=10"}
 	if host.KnownHostsFile != "" {
 		if strings.ContainsAny(host.KnownHostsFile, "\x00\r\n") {
-			return Result{}, errors.New("invalid known-hosts path")
+			return Result{}, RefusedError("invalid known-hosts path")
 		}
 		sshArgs = append(sshArgs, "-o", "UserKnownHostsFile="+host.KnownHostsFile, "-o", "GlobalKnownHostsFile=/dev/null")
 	}

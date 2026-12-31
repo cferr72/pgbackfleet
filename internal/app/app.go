@@ -248,6 +248,10 @@ func safeError(e error) string {
 	if errors.As(e, &ce) {
 		return ce.Error()
 	}
+	var refused pgbr.RefusedError
+	if errors.As(e, &refused) {
+		return refused.Error()
+	}
 	return "collection or metadata normalization failed"
 }
 func JSON(r Report) ([]byte, error) { return json.MarshalIndent(r, "", "  ") }

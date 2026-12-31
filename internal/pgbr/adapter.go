@@ -35,6 +35,13 @@ type Adapter struct {
 	Timeout     time.Duration
 	OutputLimit int64
 }
+
+// RefusedError says why a command was not started. Its text is shown in reports,
+// so it is always a constant, without paths or values from a configuration.
+type RefusedError string
+
+func (e RefusedError) Error() string { return string(e) }
+
 type CommandError struct {
 	Command             string
 	ExitCode            int
@@ -64,37 +71,40 @@ func (e *CommandError) Unwrap() error { return e.Cause }
 var remoteHostKey = regexp.MustCompile(`^(pg[0-9]+|repo[0-9]+|pg|repo)-host$`)
 
 func validateLocalConfig(configPath, includePath string) error {
-	for _, path := range []string{configPath, includePath} {
+	for i, path := range []string{configPath, includePath} {
 		info, err := os.Lstat(path)
+		if err != nil && i == 0 {
+			return RefusedError("the pgBackRest config file is unavailable")
+		}
 		if err != nil {
-			return errors.New("explicit local pgBackRest config or include path is unavailable")
+			return RefusedError("the pgBackRest config include directory is unavailable; without config_include_path it is conf.d beside the config file")
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("symlinked pgBackRest config paths are not supported for live collection")
+			return RefusedError("symlinked pgBackRest config paths are not supported for live collection")
 		}
 	}
 	info, err := os.Stat(includePath)
 	if err != nil || !info.IsDir() {
-		return errors.New("pgBackRest config include path must be a readable local directory")
+		return RefusedError("pgBackRest config include path must be a readable local directory")
 	}
 	files := []string{configPath}
 	entries, err := os.ReadDir(includePath)
 	if err != nil {
-		return errors.New("pgBackRest config include path is not readable")
+		return RefusedError("pgBackRest config include path is not readable")
 	}
 	for _, entry := range entries {
 		if filepath.Ext(entry.Name()) != ".conf" {
 			continue
 		}
 		if entry.Type()&os.ModeSymlink != 0 || !entry.Type().IsRegular() {
-			return errors.New("non-regular pgBackRest include is not supported")
+			return RefusedError("non-regular pgBackRest include is not supported")
 		}
 		files = append(files, filepath.Join(includePath, entry.Name()))
 	}
 	for _, path := range files {
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return errors.New("pgBackRest config could not be inspected")
+			return RefusedError("pgBackRest config could not be inspected")
 		}
 		for _, line := range strings.Split(string(data), "\n") {
 			line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
@@ -104,7 +114,7 @@ func validateLocalConfig(configPath, includePath string) error {
 			}
 			key = strings.TrimSpace(key)
 			if remoteHostKey.MatchString(key) || strings.HasSuffix(key, "-cmd") {
-				return errors.New("remote-host and helper-command pgBackRest settings are not permitted for live collection")
+				return RefusedError("remote-host and helper-command pgBackRest settings are not permitted for live collection")
 			}
 		}
 	}
@@ -127,7 +137,7 @@ func infoCommand() []string { return []string{"info", "--output=json"} }
 
 func archiveListCommand(t config.Target) ([]string, error) {
 	if !config.ValidID(t.Stanza) || t.Stanza == "." || t.Stanza == ".." {
-		return nil, errors.New("the stanza name cannot be used in an archive path")
+		return nil, RefusedError("the stanza name cannot be used in an archive path")
 	}
 	return []string{"repo-ls", "archive/" + t.Stanza, "--recurse", "--output=json"}, nil
 }
@@ -147,11 +157,11 @@ func (a Adapter) ListArchive(ctx context.Context, t config.Target, r config.Repo
 
 func (a Adapter) run(ctx context.Context, t config.Target, r config.Repository, command []string) (Result, error) {
 	if t.ID == "" || t.Stanza == "" || t.ConfigPath == "" || r.Index < 1 {
-		return Result{}, errors.New("explicit target, stanza, config path, and positive repository index are required")
+		return Result{}, RefusedError("explicit target, stanza, config path, and positive repository index are required")
 	}
 	includePath := t.ConfigIncludePath
 	if strings.Contains(includePath, string(os.PathListSeparator)) {
-		return Result{}, errors.New("multiple pgBackRest include paths are not supported for live collection")
+		return Result{}, RefusedError("multiple pgBackRest include paths are not supported for live collection")
 	}
 	if includePath == "" {
 		includePath = filepath.Join(filepath.Dir(t.ConfigPath), "conf.d")
