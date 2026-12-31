@@ -2,4 +2,4 @@
 // shows it. The release workflow and scripts/build-release.sh read this file.
 package version
 
-const Version = "0.5.0-alpha.6"
+const Version = "0.5.0-alpha.7"
