@@ -474,3 +474,31 @@ The scheduler limit is 250 MiB with at least 286,404 backup observations. The hi
 - Only EDF was used.
 
 The fleet decisions remain NO-GO until they are reviewed against this evidence.
+
+### 250-target requalification (2026-12-31)
+
+The [acceptance criteria](../acceptance/phase7-acceptance-criteria.md) still marked as pending were measured again at 250 targets, on commit `e1e4149` for the collection and with the corrections below for the TUI. Hardware: 4 cores, 8 threads, 31 GiB RAM.
+
+| Criterion | Limit | Result |
+|---|---:|---:|
+| Collection, clean LAN and Regional profiles, 8 runs | 60 s | 9.1–24.4 s |
+| Collection peak RSS | 250 MiB | 28.0 MiB |
+| TUI interaction P95, 54 key presses | 50 ms | 33.9 ms (highest 34.2 ms) |
+| Cancellation until no SSH process is left, 10 cycles | 1 s | 17.0 ms |
+| Goroutines after 2 / 30 completed refreshes | no growth | 24 / 24 |
+| Goroutines after 2 / 20 cancelled refreshes | no growth | 24 / 24 |
+
+**The TUI did not meet its limit at first.** The earlier TUI measurements had no scheduled jobs. With the history of the 24-hour soak and a 30-day horizon (2,000 jobs), P95 was 100 ms. For every drawing the Scheduler and Diagnostics screens searched the job list once for each decision, and compared the plan with its input several times. Both are corrected.
+
+**Two more defects were found and corrected.** After each live refresh of a TUI opened with a history, the integrity check of the whole database ran on the event loop, so keys had no effect until it ended; on the soak history (1.1 GB) the check takes about 6 s. It now runs only when the history is loaded. The result of that check was also ignored, so Diagnostics never showed a damaged history.
+
+**Method.** `scripts/phase7-transport-campaign.py --targets 250 --profile LAN --profile Regional` and `scripts/phase7-tui-acceptance.py`. Records: [collection](../../reports/phase7h/ssh-250.jsonl), [TUI](../../reports/phase7h/tui-250.json). The collections ended with exit code 2, not 0, because the emulated backup is now older than the 168-hour policy; all 500 repositories answered in every run.
+
+**What this does not show.**
+
+- The SSH endpoints are eight local containers that emulate pgBackRest responses. It is not evidence for 250 separate hosts.
+- Goroutines after completed refreshes were counted with 8 targets, and after cancelled ones with 250.
+- A TUI on this history needs about 15 s to start, and about 7.6 s to calculate a plan each time the Scheduler or Resources screen is opened. Keys work during the calculation. There is no limit for these times.
+- Nothing was measured at 500 or 1,000 targets.
+
+The fleet decisions remain NO-GO until they are reviewed against this evidence.
