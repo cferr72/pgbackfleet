@@ -11,6 +11,7 @@ import (
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/pgbr"
 	"pgbackfleet/internal/policy"
+	"pgbackfleet/internal/walcheck"
 )
 
 type liveTask struct {
@@ -23,6 +24,7 @@ type liveResult struct {
 	observations []metadata.Observation
 	err          error
 	ingestErr    error
+	wal          *walcheck.Report
 	startedAt    time.Time
 	completedAt  time.Time
 }
@@ -73,8 +75,14 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 			defer wg.Done()
 			for task := range work {
 				started := time.Now().UTC()
-				raw, err := collectOne(ctx, hosts[task.target.HostID], task.target, task.repo, opt)
-				results <- liveResult{task: task, raw: raw, err: err, startedAt: started, completedAt: time.Now().UTC()}
+				host := hosts[task.target.HostID]
+				raw, err := collectOne(ctx, host, task.target, task.repo, opt)
+				result := liveResult{task: task, raw: raw, err: err, startedAt: started, completedAt: time.Now().UTC()}
+				if err == nil && opt.WALContinuity {
+					report := checkWAL(ctx, host, task.target, task.repo, raw, opt)
+					result.wal = &report
+				}
+				results <- result
 			}
 		}()
 	}
@@ -171,6 +179,9 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 			if x.ingestErr != nil {
 				report.CollectionErrors = append(report.CollectionErrors, CollectionError{TargetID: target.ID, RepositoryID: repo.ID, Message: "history ingestion failed"})
 			}
+			if x.wal != nil {
+				tr.WALContinuity = append(tr.WALContinuity, *x.wal)
+			}
 			for _, o := range x.observations {
 				o.CollectionStartedAt = x.startedAt
 				o.CollectionCompletedAt = x.completedAt
@@ -230,7 +241,34 @@ func collectionError(t config.Target, r config.Repository, x liveResult, message
 	return CollectionError{TargetID: t.ID, RepositoryID: r.ID, Message: message, StartedAt: x.startedAt, CompletedAt: x.completedAt, Duration: x.completedAt.Sub(x.startedAt), SourceID: collectionSourceID(t, r, x), Outcome: "error"}
 }
 
+// checkWAL lists the archive and reads info again, so that a change made in the
+// meantime is noticed. A failure makes the result UNKNOWN; it is not a collection
+// error, because the metadata was collected.
+func checkWAL(ctx context.Context, h config.Host, t config.Target, r config.Repository, before []byte, opt Options) walcheck.Report {
+	size, err := t.WALSegmentBytes()
+	var report walcheck.Report
+	var list, after []byte
+	if err == nil {
+		list, err = runReadOnly(ctx, h, t, r, opt, true)
+	}
+	if err == nil {
+		after, err = collectOne(ctx, h, t, r, opt)
+	}
+	if err != nil {
+		report = walcheck.NotEvaluated(t.Stanza, r.Index, size, before, "the check did not complete: "+safeError(err))
+	} else {
+		report = walcheck.Evaluate(t.Stanza, r.Index, size, before, list, after)
+	}
+	report.RepositoryID = r.ID
+	return report
+}
+
 func collectOne(ctx context.Context, h config.Host, t config.Target, r config.Repository, opt Options) ([]byte, error) {
+	return runReadOnly(ctx, h, t, r, opt, false)
+}
+
+// runReadOnly runs info, or the archive list, with the configured retries.
+func runReadOnly(ctx context.Context, h config.Host, t config.Target, r config.Repository, opt Options, listArchive bool) ([]byte, error) {
 	attempts := opt.Retries
 	if attempts < 0 {
 		attempts = 0
@@ -243,10 +281,20 @@ func collectOne(ctx context.Context, h config.Host, t config.Target, r config.Re
 		var err error
 		timeout := opt.TargetTimeout
 		if h.Transport == "ssh" {
-			out, err = (pgbr.SSHAdapter{Binary: opt.SSHBinary, Timeout: timeout}).Info(ctx, h, t, r)
+			adapter := pgbr.SSHAdapter{Binary: opt.SSHBinary, Timeout: timeout}
+			if listArchive {
+				out, err = adapter.ListArchive(ctx, h, t, r)
+			} else {
+				out, err = adapter.Info(ctx, h, t, r)
+			}
 		} else if h.Transport == "" || h.Transport == "local" {
 			t.Executable = ""
-			out, err = (pgbr.Adapter{Timeout: timeout}).Info(ctx, t, r)
+			adapter := pgbr.Adapter{Timeout: timeout}
+			if listArchive {
+				out, err = adapter.ListArchive(ctx, t, r)
+			} else {
+				out, err = adapter.Info(ctx, t, r)
+			}
 		} else {
 			return nil, fmt.Errorf("unsupported execution transport")
 		}

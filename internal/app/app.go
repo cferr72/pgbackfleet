@@ -11,6 +11,7 @@ import (
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/pgbr"
 	"pgbackfleet/internal/policy"
+	"pgbackfleet/internal/walcheck"
 	"strings"
 	"time"
 )
@@ -33,6 +34,8 @@ type TargetReport struct {
 	Assessments       []policy.Assessment    `json:"assessments"`
 	State             policy.State           `json:"state"`
 	StaleRepositories []string               `json:"stale_repositories,omitempty"`
+	// WALContinuity is set only when the check was requested.
+	WALContinuity []walcheck.Report `json:"wal_continuity,omitempty"`
 }
 type Report struct {
 	SchemaVersion    int               `json:"schema_version"`
@@ -60,6 +63,7 @@ type Options struct {
 	TargetTimeout        time.Duration
 	Retries              int
 	SSHBinary            string
+	WALContinuity        bool // also list the WAL archive of each repository
 	PreviousObservations map[string][]metadata.Observation
 	OnProgress           func(Progress)
 	OnCollected          func(context.Context, config.Target, config.Repository, []byte, time.Time) error

@@ -33,11 +33,12 @@ flowchart LR
 |---|---|---|
 | `cmd/pgbackfleet` | Command-line parsing, output, exit codes | all of the below |
 | `internal/config` | YAML schema versions 1 and 2, strict decoding, identity and reference checks | none |
-| `internal/pgbr` | Runs the one allowed command, locally or over SSH; timeouts, output caps, redaction | `config` |
+| `internal/pgbr` | Runs the two allowed commands, locally or over SSH; timeouts, output caps, redaction | `config` |
 | `internal/metadata` | Turns pgBackRest JSON into observations | `config` |
 | `internal/policy` | Produces PASS, WARNING, FAIL, UNKNOWN or NOT_APPLICABLE assessments | `config`, `metadata` |
 | `internal/history` | SQLite store, migrations, export, duration estimates | `config`, `metadata` |
-| `internal/app` | Orchestrates collection and assembles the report | `config`, `metadata`, `pgbr`, `policy` |
+| `internal/app` | Orchestrates collection and assembles the report | `config`, `metadata`, `pgbr`, `policy`, `walcheck` |
+| `internal/walcheck` | Compares archive file names with the WAL range of each backup | none |
 | `internal/planning` | Builds a scheduler scenario from configuration and history | `config`, `history`, `policy`, `scheduler` |
 | `internal/scheduler` | Deterministic placement, independent plan validation, synthetic scenarios | none |
 | `internal/simulation` | Simulates admission of a plan at run time | `scheduler` |
@@ -96,7 +97,7 @@ For `status`, `explain` and `collect`:
 
 ## Rules that must not be broken
 
-- **Read-only:** `pgbackrest info --output=json` is the only pgBackRest operation. There is no generic remote command interface. ([ADR 0001](adr/0001-read-only-info-adapter.md), [ADR 0008](adr/0008-system-openssh-transport.md))
+- **Read-only:** `pgbackrest info --output=json` and, only with `--wal`, `pgbackrest repo-ls archive/<stanza> --recurse --output=json` are the only pgBackRest operations. There is no generic remote command interface. ([ADR 0001](adr/0001-read-only-info-adapter.md), [ADR 0008](adr/0008-system-openssh-transport.md), [ADR 0015](adr/0015-wal-continuity-evidence.md))
 - **Explicit scope:** hosts and targets come from configuration, never from discovery. ([ADR 0002](adr/0002-explicit-fleet-identities.md))
 - **Unknown stays unknown:** missing, stale or conflicting evidence cannot become PASS. ([ADR 0003](adr/0003-policy-evidence-and-unknown.md))
 - **Advisory only:** a plan is a recommendation, and a scheduled job is not evidence that a backup ran. ([ADR 0004](adr/0004-advisory-resource-scheduler.md))

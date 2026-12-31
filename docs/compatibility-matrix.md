@@ -33,7 +33,8 @@ The rows marked "pair campaign" come from [`lab/compat-matrix.py`](../lab/README
 - type, label, start and stop times, database size, repository size and delta, error flag and WAL range present;
 - PostgreSQL major version and system identifier equal to those of the running server;
 - the differential and incremental backups linked to the backups they depend on;
-- a consistent chain, a successful exit of `collect`, and scheduled jobs in a plan made from the collected history.
+- a consistent chain, a successful exit of `collect`, and scheduled jobs in a plan made from the collected history;
+- with `collect --wal`, all WAL segments `PRESENT`, and after one segment was removed from repository 1, a `GAP` that names exactly that segment.
 
 The first complete run found one defect: healthy chains made by pgBackRest 2.40 were reported as `INCONSISTENT`. It is fixed, and the results above are from the fixed code; see [reference lists](metadata-compatibility.md#reference-lists-by-version).
 

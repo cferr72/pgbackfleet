@@ -17,7 +17,7 @@ import (
 )
 
 // SSHAdapter invokes the system OpenSSH client for one explicit host and only
-// constructs the pgBackRest info --output=json command. OpenSSH still uses a
+// constructs the two read-only pgBackRest commands. OpenSSH still uses a
 // remote shell, so each remote token is POSIX single-quoted before joining.
 type SSHAdapter struct {
 	Binary      string
@@ -26,6 +26,19 @@ type SSHAdapter struct {
 }
 
 func (a SSHAdapter) Info(ctx context.Context, host config.Host, target config.Target, repo config.Repository) (Result, error) {
+	return a.run(ctx, host, target, repo, infoCommand())
+}
+
+// ListArchive returns the names of all files in the WAL archive of the stanza.
+func (a SSHAdapter) ListArchive(ctx context.Context, host config.Host, target config.Target, repo config.Repository) (Result, error) {
+	command, err := archiveListCommand(target)
+	if err != nil {
+		return Result{}, err
+	}
+	return a.run(ctx, host, target, repo, command)
+}
+
+func (a SSHAdapter) run(ctx context.Context, host config.Host, target config.Target, repo config.Repository, command []string) (Result, error) {
 	if host.Transport != "ssh" || !config.ValidID(host.ID) || !safeSSHAddress(host.Address) || !safeSSHUser(host.User) {
 		return Result{}, errors.New("explicit SSH execution host is required")
 	}
@@ -47,7 +60,8 @@ func (a SSHAdapter) Info(ctx context.Context, host config.Host, target config.Ta
 	if strings.ContainsAny(include, "\x00\r\n") {
 		return Result{}, errors.New("invalid remote config include path")
 	}
-	args = append(args, "--config-include-path="+include, "--stanza="+target.Stanza, fmt.Sprintf("--repo=%d", repo.Index), "--log-level-file=off", "--log-level-console=off", "info", "--output=json")
+	args = append(args, "--config-include-path="+include, "--stanza="+target.Stanza, fmt.Sprintf("--repo=%d", repo.Index), "--log-level-file=off", "--log-level-console=off")
+	args = append(args, command...)
 	remote := "exec " + shellQuote(exe)
 	for _, arg := range args {
 		remote += " " + shellQuote(arg)
@@ -103,10 +117,10 @@ func (a SSHAdapter) Info(ctx context.Context, host config.Host, target config.Ta
 	outHash, errHash := sha256.Sum256(rawOut), sha256.Sum256(rawErr)
 	result := Result{Stdout: rawOut, Stderr: redactedErr, ExitCode: code, Duration: dur, StdoutSHA256: hex.EncodeToString(outHash[:]), StderrSHA256: hex.EncodeToString(errHash[:])}
 	if out.Overflow || errout.Overflow {
-		return result, &CommandError{ExitCode: code, OutputLimitExceeded: true, Cause: ErrOutputLimit}
+		return result, &CommandError{Command: command[0], ExitCode: code, OutputLimitExceeded: true, Cause: ErrOutputLimit}
 	}
 	if err != nil {
-		return result, &CommandError{ExitCode: code, TimedOut: errors.Is(err, context.DeadlineExceeded), Cause: err}
+		return result, &CommandError{Command: command[0], ExitCode: code, TimedOut: errors.Is(err, context.DeadlineExceeded), Cause: err}
 	}
 	return result, nil
 }

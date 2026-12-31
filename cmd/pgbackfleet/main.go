@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"pgbackfleet/internal/metadata"
 	"pgbackfleet/internal/policy"
 	"pgbackfleet/internal/version"
+	"pgbackfleet/internal/walcheck"
 )
 
 const compatibilityVersion = "0.1.0-phase1"
@@ -88,6 +90,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 	var fixtures stringsFlag
 	fs.Var(&fixtures, "fixture-target", "offline mapping target-id=path (repeatable)")
 	live := fs.Bool("live", false, "run local allow-listed pgBackRest info collection")
+	wal := fs.Bool("wal", false, "also list the WAL archive and report missing segment names")
 	ingestHistory := fs.Bool("ingest-history", false, "explicitly ingest successful live metadata into SQLite history")
 	historyDB := fs.String("history-db", "", "SQLite history database (required with --ingest-history)")
 	maxConcurrency := fs.Int("max-concurrency", 4, "maximum concurrent target/repository collections")
@@ -99,6 +102,10 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 	stanza := fs.String("stanza", "", "filter by stanza name")
 	repo := fs.String("repository", "", "filter by configured repository id")
 	if err := fs.Parse(args[1:]); err != nil {
+		return 1
+	}
+	if *wal && cmd != "collect" && !(cmd == "explain" && *live) {
+		fmt.Fprintln(stderr, "--wal requires collect, or explain with --live")
 		return 1
 	}
 	if cmd == "config validate" && *configPath == "" {
@@ -155,7 +162,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 		}
 		defer store.Close()
 	}
-	opt := app.Options{Fixture: *fixture, FixtureDir: *fixtureDir, Fixtures: fixtures, Live: *live || cmd == "collect", LiveTarget: *targetID, TargetID: *targetID, Host: *host, Cluster: *cluster, Stanza: *stanza, Repository: *repo, MaxConcurrency: *maxConcurrency, PerHostConcurrency: *perHostConcurrency, TargetTimeout: *targetTimeout}
+	opt := app.Options{Fixture: *fixture, FixtureDir: *fixtureDir, Fixtures: fixtures, Live: *live || cmd == "collect", LiveTarget: *targetID, TargetID: *targetID, Host: *host, Cluster: *cluster, Stanza: *stanza, Repository: *repo, MaxConcurrency: *maxConcurrency, PerHostConcurrency: *perHostConcurrency, TargetTimeout: *targetTimeout, WALContinuity: *wal}
 	if store != nil {
 		opt.OnCollected = func(ctx context.Context, target config.Target, repo config.Repository, raw []byte, observed time.Time) error {
 			// raw answers a --repo query. Importing it for the other configured
@@ -201,6 +208,7 @@ func runContext(ctx context.Context, args []string, stdout, stderr *os.File) int
 		printExplain(stdout, report)
 	} else {
 		printStatus(stdout, report)
+		printWAL(stdout, report)
 	}
 	return exitCode(report)
 }
@@ -216,7 +224,7 @@ func (s *stringsFlag) Set(v string) error {
 	return nil
 }
 func usage(w *os.File) {
-	fmt.Fprintln(w, "pgbackfleet version [--details|--compat] | tui [--demo [--clusters N] | --config FILE] | config validate --config FILE | collect --config FILE [--ingest-history --history-db FILE] | status|explain|inventory --config FILE [--fixture FILE | --fixture-dir DIR | --live] [--json] | history import|list|inspect|export|backup|prune|check | estimate | schedule recommend|compare|explain|validate --scenario NAME|FILE | simulate [adaptive] --scenario NAME")
+	fmt.Fprintln(w, "pgbackfleet version [--details|--compat] | tui [--demo [--clusters N] | --config FILE] | config validate --config FILE | collect --config FILE [--wal] [--ingest-history --history-db FILE] | status|explain|inventory --config FILE [--fixture FILE | --fixture-dir DIR | --live] [--json] | history import|list|inspect|export|backup|prune|check | estimate | schedule recommend|compare|explain|validate --scenario NAME|FILE | simulate [adaptive] --scenario NAME")
 }
 func filterTargets(in []config.Target, host, cluster, stanza, repo string) []config.Target {
 	out := []config.Target{}
@@ -292,11 +300,48 @@ func printExplain(w *os.File, r app.Report) {
 		for _, a := range t.Assessments {
 			fmt.Fprintf(w, "\n%s (%s):\n  Required: %s\n  Observed: %s\n  Result: %s\n  Evidence: %s\n  Reason: %s\n", a.Metric, a.RepositoryID, a.Required, a.Observed, a.State, a.ObservationID, a.Reason)
 		}
-		fmt.Fprintln(w, "\nPITR:\n  Status: UNKNOWN\n  Reason: WAL continuity was not evaluated")
+		if len(t.WALContinuity) == 0 {
+			fmt.Fprintln(w, "\nPITR:\n  Status: UNKNOWN\n  Reason: WAL continuity was not evaluated")
+			continue
+		}
+		printWAL(w, app.Report{Targets: []app.TargetReport{t}})
+		fmt.Fprintln(w, "\nPITR:\n  Status: UNKNOWN\n  Reason: only the names of WAL segments were checked; no restore was tested")
 	}
 	for _, e := range r.CollectionErrors {
 		fmt.Fprintf(w, "\nCollection error %s/%s: %s\n", e.TargetID, e.RepositoryID, e.Message)
 	}
+}
+
+// printWAL prints nothing when the check was not requested.
+func printWAL(w *os.File, r app.Report) {
+	for _, t := range r.Targets {
+		for _, repo := range t.WALContinuity {
+			fmt.Fprintf(w, "\nWAL segment names %s/%s (names only; content and recovery are not checked):\n", t.Target.ID, repo.RepositoryID)
+			if len(repo.Backups) == 0 {
+				fmt.Fprintf(w, "  %s\n", cmp.Or(repo.Reason, "no backups"))
+			}
+			for _, b := range repo.Backups {
+				fmt.Fprintf(w, "  %s\n    Backup range: %s\n    Following range: %s\n", b.Label, describeRange(b.BackupRange), describeRange(b.FollowingRange))
+				if b.NewerTimeline {
+					fmt.Fprintln(w, "    A newer timeline exists and is not followed.")
+				}
+			}
+		}
+	}
+}
+
+func describeRange(r walcheck.Range) string {
+	text := string(r.State)
+	if r.First != "" && r.Last != "" {
+		text += " " + r.First + ".." + r.Last
+	}
+	if r.State == walcheck.Gap {
+		text += fmt.Sprintf(", first missing %s, %d missing", r.FirstMissing, r.Missing)
+	}
+	if r.Reason != "" {
+		text += " (" + r.Reason + ")"
+	}
+	return text
 }
 func exitCode(r app.Report) int {
 	for _, t := range r.Targets {

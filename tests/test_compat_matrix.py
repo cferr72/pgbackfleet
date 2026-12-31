@@ -57,6 +57,26 @@ class CompatMatrixTests(unittest.TestCase):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(expected, problems[0])
 
+    def test_wal_check_finds_only_the_removed_segment(self):
+        def report(state="PRESENT", **gap):
+            def backups(index):
+                return [{"label": str(n), "backup_range": {"state": "PRESENT", "first": f"S{n}"},
+                         "following_range": {"state": "PRESENT"}} for n, _ in enumerate(compat.EXPECTED_TYPES[index])]
+            made = {"targets": [{"wal_continuity": [
+                {"repository_index": index, "backups": backups(index)} for index in compat.EXPECTED_TYPES]}]}
+            made["targets"][0]["wal_continuity"][0]["backups"][0]["following_range"] = {"state": state, **gap}
+            return made
+
+        gap = {"state": "GAP", "first_missing": "S1", "missing": 1}
+        self.assertEqual(compat.check_wal(report()), [])
+        self.assertEqual(compat.removable_segment(report()), "S1")
+        self.assertEqual(compat.check_wal(report(**gap), "S1"), [])
+        self.assertTrue(compat.check_wal(report(**gap)))
+        self.assertTrue(compat.check_wal(report(**gap), "S2"))
+        self.assertTrue(compat.check_wal(report(), "S1"))
+        self.assertTrue(compat.check_wal(report("UNKNOWN"), "S1"))
+        self.assertTrue(compat.check_wal({}))
+
     def test_empty_report_is_not_a_pass(self):
         self.assertTrue(compat.check_report({}, "17", "42"))
 
