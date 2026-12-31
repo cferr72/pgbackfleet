@@ -25,7 +25,11 @@ jobs:
   # Not named `test`: that is the CI check required by the main branch ruleset.
   release-test:
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
     steps:
@@ -79,12 +83,6 @@ jobs:
           scripts/build-release.sh "$VERSION" "$RUNNER_TEMP/second"
           diff -r "$RUNNER_TEMP/release/assets" "$RUNNER_TEMP/second"
           cp "docs/release-notes/$VERSION.md" "$RUNNER_TEMP/release/notes.md"
-      - name: Run the packaged binary
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/check"
-          tar -xzf "$RUNNER_TEMP/release/assets/pgbackfleet-$VERSION-linux-amd64.tar.gz" -C "$RUNNER_TEMP/check"
-          test "$("$RUNNER_TEMP/check/pgbackfleet-$VERSION/pgbackfleet" version)" = "${VERSION#v}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-unsigned
@@ -92,10 +90,38 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Each archive runs on a machine of its own architecture, also on pull requests.
+  run-binary:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-unsigned
+          path: release
+      - name: Run the packaged binary
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            x86_64) arch=amd64 ;;
+            aarch64) arch=arm64 ;;
+            *) echo "error: unexpected machine: $(uname -m)" >&2; exit 1 ;;
+          esac
+          (cd release/assets && sha256sum --check --strict SHA256SUMS)
+          mkdir check
+          tar -xzf release/assets/pgbackfleet-v*-linux-"$arch".tar.gz -C check
+          version="$(check/pgbackfleet-v*/pgbackfleet version)"
+          test -f "release/assets/pgbackfleet-v$version-linux-$arch.tar.gz"
+
   # This job can obtain a signing identity, so it runs no code from the repository.
   sign:
     if: github.event_name == 'push'
-    needs: [release-test, build]
+    needs: [release-test, run-binary]
     runs-on: ubuntu-latest
     permissions:
       id-token: write

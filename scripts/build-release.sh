@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Linux amd64 release archives and SHA256SUMS from the current commit.
+# Build the Linux amd64 and arm64 release archives and SHA256SUMS from the current commit.
 # This script never signs, tags or publishes anything.
 set -euo pipefail
 umask 022
@@ -35,16 +35,18 @@ epoch="$(git show -s --format=%ct HEAD)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 root="pgbackfleet-$version"
-mkdir "$work/$root"
+archives=()
 
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -buildvcs=false -ldflags "-buildid=" \
-  -o "$work/$root/pgbackfleet" ./cmd/pgbackfleet
+for arch in amd64 arm64; do
+  mkdir -p "$work/$arch/$root"
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+    go build -trimpath -buildvcs=false -ldflags "-buildid=" \
+    -o "$work/$arch/$root/pgbackfleet" ./cmd/pgbackfleet
 
-cp LICENSE "$work/$root/"
-cp -R THIRD_PARTY_LICENSES "$work/$root/"
-cat > "$work/$root/README.txt" <<README
-pgBackFleet $version - Linux amd64
+  cp LICENSE "$work/$arch/$root/"
+  cp -R THIRD_PARTY_LICENSES "$work/$arch/$root/"
+  cat > "$work/$arch/$root/README.txt" <<README
+pgBackFleet $version - Linux $arch
 Source revision: $revision
 Built with: $(go version)
 
@@ -54,13 +56,16 @@ evaluation scope and limitations.
 The MIT license and third-party dependency notices are beside the executable.
 README
 
-# Fixed order, owner, mode and time keep the archives reproducible.
-tar -C "$work" --sort=name --owner=0 --group=0 --numeric-owner \
-  --mode='u=rwX,go=rX' --mtime="@$epoch" -cf - "$root" |
-  gzip -n -9 > "$out/$root-linux-amd64.tar.gz"
+  # Fixed order, owner, mode and time keep the archives reproducible.
+  tar -C "$work/$arch" --sort=name --owner=0 --group=0 --numeric-owner \
+    --mode='u=rwX,go=rX' --mtime="@$epoch" -cf - "$root" |
+    gzip -n -9 > "$out/$root-linux-$arch.tar.gz"
+  archives+=("$root-linux-$arch.tar.gz")
+done
+
 git -c tar.umask=0022 archive --format=tar --prefix="$root/" HEAD |
   gzip -n -9 > "$out/$root-source.tar.gz"
 
 cd "$out"
-sha256sum "$root-linux-amd64.tar.gz" "$root-source.tar.gz" > SHA256SUMS
+sha256sum "${archives[@]}" "$root-source.tar.gz" > SHA256SUMS
 cat SHA256SUMS
