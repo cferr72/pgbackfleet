@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Planning time grew with the square of the number of jobs when many of them shared a resource with few slots, because the search for a free interval stepped over every earlier reservation. It now goes straight to intervals that are long enough. Plans and their reasons do not change. A generated plan with 4,000 jobs on one shared slot takes 0.07 s instead of 2.6 s with `edf`, and 0.1 s instead of 9.3 s with `flexible-target`.
 - `golang.org/x/text` goes from 0.3.8 to 0.39.0, which fixes CVE-2026-56852 (an infinite loop on invalid input). The Linux binaries do not contain this module, so published releases are not affected; only a Windows build would include it. `golang.org/x/sync` goes from 0.11.0 to 0.21.0 as a requirement of the new version. No behavior change.
 - The TUI needed more than 120 s to calculate a plan for 1,000 targets and 8,000 jobs, because it calculated the eleven strategies one after the other. They are now calculated in parallel on half of the processors, with the same results: 69 s at 1,000 targets, and 20 s instead of 38 s at 500.
 - Every screen of the TUI became slower with the size of the fleet, because each drawing compared the plan with its complete input, and the Resources screen read the whole plan once for each resource. Drawing the Resources screen at 1,000 targets now takes 23 ms instead of 77 ms.
