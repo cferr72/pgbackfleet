@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restart-aware 250-target lab soak; all inputs must point at disposable lab state."""
+"""Restart-aware lab soak, 250 targets by default; all inputs must point at disposable lab state."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 CHECKPOINT_HOURS = (1, 4, 8, 12, 24)
+# Least number of jobs per target in a 30-day plan of the lab configuration.
+JOBS_PER_TARGET, RECURRING_PER_TARGET = 8, 6
 
 
 def utc_now() -> str:
@@ -121,7 +123,7 @@ def run_logged(command: list[str], stdout: Path, stderr: Path) -> tuple[int, dic
     return code, {"peak_rss_bytes": peak_rss, "peak_fds": peak_fds, "peak_threads": peak_threads, "cpu_seconds": cpu_seconds, "peak_pgbackfleet_processes": peak_fleet, "peak_ssh_processes": peak_ssh}
 
 
-def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, state_dir: Path, duration_hours: float, interval_seconds: int) -> int:
+def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, state_dir: Path, duration_hours: float, interval_seconds: int, targets: int = 250) -> int:
     state_dir.mkdir(parents=True, exist_ok=True)
     lock_path = state_dir / "runner.lock"
     with lock_path.open("a+") as lock:
@@ -135,7 +137,7 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
             active_base = float(meta.get("active_seconds", 0))
         else:
             active_base = 0.0
-            meta = {"started_at": utc_now(), "duration_hours": duration_hours, "active_seconds": 0.0, "targets": 250, "database": str(database), "config": str(config)}
+            meta = {"started_at": utc_now(), "duration_hours": duration_hours, "active_seconds": 0.0, "targets": targets, "database": str(database), "config": str(config)}
         process_started = time.time()
         meta.update({"runner_pid": os.getpid(), "last_resumed_at": utc_now()})
         meta_path.write_text(json.dumps(meta, indent=2) + "\n")
@@ -169,7 +171,7 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
             validation_code, validation_metrics = -1, {}
             schedule_error = None
             try:
-                schedule_audit = check_schedule(schedule_path)
+                schedule_audit = check_schedule(schedule_path, JOBS_PER_TARGET * targets, RECURRING_PER_TARGET * targets)
                 plan_path = Path(str(prefix) + "-plan.json")
                 plan_path.write_text(json.dumps(json.loads(schedule_path.read_text())["results"][0]["plan"]))
                 validation_path = Path(str(prefix) + "-validation.json")
@@ -216,9 +218,12 @@ def main() -> int:
     parser.add_argument("--state-dir", type=Path, default=Path("lab/state/soak-250"))
     parser.add_argument("--duration-hours", type=float, default=24)
     parser.add_argument("--interval-seconds", type=int, default=300)
+    parser.add_argument("--targets", type=int, default=250, help="number of targets in the configuration")
     args = parser.parse_args()
+    if args.targets < 1:
+        parser.error("--targets must be at least 1")
     try:
-        return run_soak(args.binary.resolve(), args.config.resolve(), args.fault_config.resolve(), args.database.resolve(), args.state_dir.resolve(), args.duration_hours, args.interval_seconds)
+        return run_soak(args.binary.resolve(), args.config.resolve(), args.fault_config.resolve(), args.database.resolve(), args.state_dir.resolve(), args.duration_hours, args.interval_seconds, args.targets)
     except (OSError, RuntimeError, ValueError, KeyError) as exc:
         print(f"phase7-soak: {exc}", file=sys.stderr)
         return 2

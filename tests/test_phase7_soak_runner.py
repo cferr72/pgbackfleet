@@ -64,6 +64,22 @@ class Phase7SoakRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "empty"):
                 audit()
 
+    def test_target_count_scales_the_required_jobs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = (root / "binary", root / "normal", root / "fault", root / "db", root / "state")
+
+            def run_logged(command, *_):
+                return (3 if str(root / "fault") in command else 0), {}
+
+            with patch.object(SOAK, "run_logged", side_effect=run_logged), \
+                 patch.object(SOAK, "CHECKPOINT_HOURS", (0,)), \
+                 patch.object(SOAK, "check_schedule", side_effect=ValueError("stop here")) as audit:
+                with self.assertRaises(RuntimeError):
+                    SOAK.run_soak(*args, duration_hours=0, interval_seconds=0, targets=500)
+            self.assertEqual(audit.call_args.args[1:], (4000, 3000))
+            self.assertEqual(json.loads((root / "state" / "run.json").read_text())["targets"], 500)
+
     def test_restart_cycle_counter_ignores_checkpoint_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             rows = Path(temporary) / "checkpoints.jsonl"
