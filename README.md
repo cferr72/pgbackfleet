@@ -6,7 +6,7 @@
 
 pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. It evaluates explicitly configured PostgreSQL fleets and reports evidence, policy status and resource-aware schedule recommendations.
 
-It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit of `v0.5.0-alpha.6` is 50 configured targets on Linux amd64.
+It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit of `v0.5.0-alpha.7` is 250 configured targets on Linux amd64 and arm64.
 
 ![Fleet screen with 50 synthetic clusters](docs/screenshots/phase5u2/fleet-50-120x40-dark.png)
 
@@ -23,10 +23,10 @@ It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha
 
 ## Download
 
-Prebuilt binaries are available for Linux amd64.
+Prebuilt binaries are available for Linux amd64 and arm64. On arm64, replace `linux-amd64` with `linux-arm64` in these commands:
 
 ```sh
-version=v0.5.0-alpha.6
+version=v0.5.0-alpha.7
 base="https://github.com/cferr72/pgbackfleet/releases/download/$version"
 curl -fLO "$base/pgbackfleet-$version-linux-amd64.tar.gz"
 curl -fLO "$base/SHA256SUMS"
@@ -39,7 +39,7 @@ The checksum detects a damaged download. It does not prove who built the file. T
 
 ## Installation
 
-Requires Go 1.26.12 or newer. CI uses Go 1.27.5. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.6` pre-release targets Linux amd64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
+Requires Go 1.26.12 or newer. CI uses Go 1.27.5. From a checked-out source tree, install with `go install ./cmd/pgbackfleet`. The `v0.5.0-alpha.7` pre-release targets Linux amd64 and arm64; other operating systems and CPU architectures are untested. Live collection also requires system OpenSSH and pre-provisioned host keys.
 
 ## Quick start
 
@@ -100,6 +100,6 @@ The only permitted pgBackRest operations are `pgbackrest info --output=json` and
 
 ## Alpha status
 
-Current pre-release: `v0.5.0-alpha.6`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
+Current pre-release: `v0.5.0-alpha.7`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
-The provisional evaluation ceiling of this release is 50 configured targets on Linux amd64. The code after it is accepted for evaluation at up to 250 targets; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31). These ceilings are experimental guidance, not production certification or an SLO. Releases after `v0.5.0-alpha.3` are signed; see [how to verify a release](docs/verify-release.md). See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
+The provisional evaluation ceiling of this release is 250 configured targets on Linux amd64 and arm64, measured on emulated SSH endpoints; 500 and 1,000 targets are not accepted. See the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31). This ceiling is experimental guidance, not production certification or an SLO. Releases after `v0.5.0-alpha.3` are signed; see [how to verify a release](docs/verify-release.md). See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
