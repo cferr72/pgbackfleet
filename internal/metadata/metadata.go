@@ -65,6 +65,9 @@ type Backup struct {
 	ChainState                string     `json:"chain_state"`
 	ChainIssues               []string   `json:"chain_issues,omitempty"`
 	ObservationID             string     `json:"observation_id"`
+	// partialReferences is set when the pgBackRest version that made the backup
+	// lists only the backups whose files it reuses, not its whole prior chain.
+	partialReferences bool
 }
 type Observation struct {
 	ID                        string        `json:"id"`
@@ -112,6 +115,7 @@ type rawBackup struct {
 	Database  rawDB           `json:"database"`
 	Info      json.RawMessage `json:"info"`
 	Archive   json.RawMessage `json:"archive"`
+	Backrest  json.RawMessage `json:"backrest"`
 }
 type rawRepo struct {
 	Key    *int            `json:"key"`
@@ -256,6 +260,7 @@ func normalizeBackup(r rawBackup, dbs []rawDB, repo int, obs, targetID, repoID s
 	b.LabelState = stringValue(r.Label, &b.Label)
 	b.PriorState = stringValue(r.Prior, &b.Prior)
 	b.ReferencesState = stringSliceValue(r.Reference, &b.References)
+	applyReferenceVersion(&b, r.Backrest)
 	b.ErrorState = fieldState(r.Error)
 	if b.ErrorState == Value {
 		var v bool
@@ -306,6 +311,28 @@ func normalizeBackup(r rawBackup, dbs []rawDB, repo int, obs, targetID, repoID s
 	b.ID = shortID(fmt.Sprintf("%s|%s|%s|%s|%s", targetID, repoID, b.Label, databaseID, b.SystemID))
 	return b
 }
+
+// applyReferenceVersion accounts for what a reference list contains in the
+// pgBackRest version that made the backup. Up to 2.41 it has only the backups
+// whose files are reused, 2.42 adds the backup itself, and from 2.43 on it is
+// the whole prior chain. An unknown version gets the rule for current ones.
+func applyReferenceVersion(b *Backup, backrest json.RawMessage) {
+	var major, minor int
+	if n, _ := fmt.Sscanf(rawString(rawObjectField(backrest, "version")), "%d.%d", &major, &minor); n != 2 || major != 2 {
+		return
+	}
+	b.partialReferences = minor <= 41
+	if minor == 42 {
+		var others []string
+		for _, label := range b.References {
+			if label != b.Label {
+				others = append(others, label)
+			}
+		}
+		b.References = others
+	}
+}
+
 func assessChain(o *Observation) {
 	labels := map[string]int{}
 	for i := range o.Backups {
@@ -353,7 +380,7 @@ func assessChain(o *Observation) {
 						issues = append(issues, "missing backup in dependency reference list: "+ref)
 					}
 				}
-				if b.Prior != "" && !contains(b.References, b.Prior) {
+				if b.Prior != "" && !b.partialReferences && !contains(b.References, b.Prior) {
 					issues = append(issues, "reference list omits direct prior backup")
 				}
 			}
@@ -398,13 +425,22 @@ func assessChain(o *Observation) {
 			expected = append(expected, current)
 			current = parent.Prior
 		}
+		required := b.References
 		if cycle {
 			addIssue(b, "dependency cycle")
+		} else if b.ReferencesState == Value && b.partialReferences {
+			for _, label := range b.References {
+				if !contains(expected, label) {
+					addIssue(b, "dependency references disagree with prior chain")
+				}
+			}
+			// The list proves less than a complete one, so check the whole chain.
+			required = unique(append(append([]string{}, expected...), b.References...))
 		} else if b.ReferencesState == Value && !sameSet(expected, b.References) {
 			addIssue(b, "dependency references disagree with prior chain")
 		}
 		if b.ReferencesState == Value {
-			for _, label := range b.References {
+			for _, label := range required {
 				parent := findBackup(o.Backups, label)
 				if parent == nil {
 					addIssue(b, "backup dependency is missing from repository metadata")

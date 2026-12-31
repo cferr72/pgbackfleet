@@ -346,3 +346,69 @@ func TestDependentBackupCannotBeEligibleWhenParentSuccessIsUnknownOrFailed(t *te
 		t.Fatalf("dependent backup passed with unknown parent success: %+v", o.Backups[1])
 	}
 }
+
+// chainResponse is a full, a diff and an incr made by one pgBackRest version,
+// with the given reference lists.
+func chainResponse(t *testing.T, version string, diffRefs, incrRefs []string) []byte {
+	t.Helper()
+	backup := func(kind, label string, prior any, refs []string, start int) map[string]any {
+		b := map[string]any{
+			"type": kind, "label": label, "prior": prior, "reference": nil, "error": false,
+			"timestamp": map[string]any{"start": start, "stop": start + 1},
+			"database":  map[string]any{"id": 1, "repo-key": 1},
+		}
+		if refs != nil {
+			b["reference"] = refs
+		}
+		if version != "" {
+			b["backrest"] = map[string]any{"format": 5, "version": version}
+		}
+		return b
+	}
+	raw, err := json.Marshal([]any{map[string]any{
+		"name":   "demo",
+		"repo":   []any{map[string]any{"key": 1, "status": map[string]any{"code": 0, "message": "ok"}}},
+		"db":     []any{map[string]any{"id": 1, "repo-key": 1, "system-id": 7, "version": "14"}},
+		"backup": []any{backup("full", "f", nil, nil, 10), backup("diff", "d", "f", diffRefs, 20), backup("incr", "i", "d", incrRefs, 30)},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// The lists are those that each version reported for the same three backups of
+// an idle database; see docs/metadata-compatibility.md.
+func TestReferenceListsOfEachPgBackRestVersion(t *testing.T) {
+	target := config.Target{ID: "x", Stanza: "demo", Repositories: []config.Repository{{ID: "r", Index: 1}}}
+	for _, tc := range []struct {
+		name, version      string
+		diffRefs, incrRefs []string
+		want               string
+	}{
+		{"2.40 lists only backups with reused files", "2.40", []string{"f"}, []string{"f"}, "CONSISTENT"},
+		{"2.41 lists only backups with reused files", "2.41", []string{"f"}, []string{"f"}, "CONSISTENT"},
+		{"2.41 complete list", "2.41", []string{"f"}, []string{"f", "d"}, "CONSISTENT"},
+		{"2.41 reference outside the prior chain", "2.41", []string{"f", "i"}, []string{"f"}, "INCONSISTENT"},
+		{"2.41 unknown reference", "2.41", []string{"f"}, []string{"f", "gone"}, "INCONSISTENT"},
+		{"2.41 own label", "2.41", []string{"f"}, []string{"f", "d", "i"}, "INCONSISTENT"},
+		{"2.42 lists the backup itself", "2.42", []string{"f", "d"}, []string{"f", "d", "i"}, "CONSISTENT"},
+		{"2.42 omits the prior backup", "2.42", []string{"f", "d"}, []string{"f", "i"}, "INCONSISTENT"},
+		{"2.43 complete list", "2.43", []string{"f"}, []string{"f", "d"}, "CONSISTENT"},
+		{"2.43 omits the prior backup", "2.43", []string{"f"}, []string{"f"}, "INCONSISTENT"},
+		{"2.43 own label", "2.43", []string{"f"}, []string{"f", "d", "i"}, "INCONSISTENT"},
+		{"2.60.2 omits the prior backup", "2.60.2", []string{"f"}, []string{"f"}, "INCONSISTENT"},
+		{"no version omits the prior backup", "", []string{"f"}, []string{"f"}, "INCONSISTENT"},
+		{"unreadable version omits the prior backup", "2.x", []string{"f"}, []string{"f"}, "INCONSISTENT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, err := Normalize(chainResponse(t, tc.version, tc.diffRefs, tc.incrRefs), target, time.Unix(100, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o[0].ChainState != tc.want {
+				t.Fatalf("chain %s, want %s: %v", o[0].ChainState, tc.want, o[0].ChainIssues)
+			}
+		})
+	}
+}
