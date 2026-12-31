@@ -3,6 +3,9 @@
 ## Unreleased
 
 - `golang.org/x/text` goes from 0.3.8 to 0.39.0, which fixes CVE-2026-56852 (an infinite loop on invalid input). The Linux binaries do not contain this module, so published releases are not affected; only a Windows build would include it. `golang.org/x/sync` goes from 0.11.0 to 0.21.0 as a requirement of the new version. No behavior change.
+- The TUI needed more than 120 s to calculate a plan for 1,000 targets and 8,000 jobs, because it calculated the eleven strategies one after the other. They are now calculated in parallel on half of the processors, with the same results: 69 s at 1,000 targets, and 20 s instead of 38 s at 500.
+- Every screen of the TUI became slower with the size of the fleet, because each drawing compared the plan with its complete input, and the Resources screen read the whole plan once for each resource. Drawing the Resources screen at 1,000 targets now takes 23 ms instead of 77 ms.
+- Collection, TUI response, cancellation and goroutines were measured at 500 and 1,000 targets and are within their limits. The history was made by cloning the 250-target soak, and the SSH endpoints are emulated. The fleet decisions do not change: 500 and 1,000 targets remain NO-GO. See the [Phase 7 report](docs/reports/phase7-enterprise-fleet-scalability.md#500-and-1000-target-measurements-2026-12-31).
 
 ## v0.5.0-alpha.7 — experimental public alpha
 
