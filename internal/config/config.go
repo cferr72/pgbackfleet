@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type Config struct {
 	ResourceGroups       []ResourceGroup             `yaml:"resource_groups" json:"resource_groups"`
 	Resources            map[string]ResourceCapacity `yaml:"resources,omitempty" json:"resources,omitempty"`
 	BackupWindows        []BackupWindow              `yaml:"backup_windows,omitempty" json:"backup_windows,omitempty"`
+	Calendars            map[string]Calendar         `yaml:"calendars,omitempty" json:"calendars,omitempty"`
 	Blackouts            []Blackout                  `yaml:"blackouts,omitempty" json:"blackouts,omitempty"`
 	ExistingSchedules    []ExistingSchedule          `yaml:"existing_schedules,omitempty" json:"existing_schedules,omitempty"`
 	ExternalReservations []ExternalReservation       `yaml:"external_reservations,omitempty" json:"external_reservations,omitempty"`
@@ -105,6 +107,18 @@ type BackupWindow struct {
 	Policy string `yaml:"policy" json:"policy"`
 	Start  string `yaml:"start" json:"start"`
 	End    string `yaml:"end" json:"end"`
+	// The keys below limit the local dates on which the window starts. A
+	// missing key allows every date.
+	Days   []string `yaml:"days,omitempty" json:"days,omitempty"`
+	Except []string `yaml:"except,omitempty" json:"except,omitempty"`
+	Only   []string `yaml:"only,omitempty" json:"only,omitempty"`
+}
+
+// Calendar is an explicit list of local dates. Nothing is known about dates
+// after CompleteThrough.
+type Calendar struct {
+	Dates           []string `yaml:"dates" json:"dates"`
+	CompleteThrough string   `yaml:"complete_through" json:"complete_through"`
 }
 type Blackout struct {
 	Start  string `yaml:"start" json:"start"`
@@ -359,6 +373,20 @@ func (c Config) Validate() error {
 		if !validClock(w.Start) || !validClock(w.End) {
 			return errors.New("backup window times must use HH:MM")
 		}
+		if err := c.validateWindowDates(w); err != nil {
+			return fmt.Errorf("backup window of policy %q: %w", w.Policy, err)
+		}
+	}
+	if len(c.Calendars) > 0 && c.SchemaVersion != 2 {
+		return errors.New("calendars require schema_version 2")
+	}
+	for name, calendar := range c.Calendars {
+		if !validID(name) {
+			return fmt.Errorf("invalid calendar id %q", name)
+		}
+		if err := calendar.validate(); err != nil {
+			return fmt.Errorf("calendar %q: %w", name, err)
+		}
 	}
 	for _, s := range c.ExistingSchedules {
 		if !targets[s.Target] || s.At == "" || !validClock(s.At) || (s.BackupType != "full" && s.BackupType != "diff" && s.BackupType != "incr") {
@@ -390,6 +418,84 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+func (c Config) validateWindowDates(w BackupWindow) error {
+	if w.Days == nil && w.Except == nil && w.Only == nil {
+		return nil
+	}
+	if c.SchemaVersion != 2 {
+		return errors.New("days, except and only require schema_version 2")
+	}
+	for key, values := range map[string][]string{"days": w.Days, "except": w.Except, "only": w.Only} {
+		if values != nil && len(values) == 0 {
+			return fmt.Errorf("%s must not be empty", key)
+		}
+		seen := map[string]bool{}
+		for _, value := range values {
+			if seen[value] {
+				return fmt.Errorf("%s lists %q twice", key, value)
+			}
+			seen[value] = true
+			if key == "days" {
+				if _, ok := weekdays[value]; !ok {
+					return fmt.Errorf("unknown weekday %q, use mon, tue, wed, thu, fri, sat or sun", value)
+				}
+			} else if _, ok := c.Calendars[value]; !ok {
+				return fmt.Errorf("%s references unknown calendar %q", key, value)
+			}
+		}
+	}
+	return nil
+}
+
+var weekdays = map[string]time.Weekday{"mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday, "thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday, "sun": time.Sunday}
+
+func (c Calendar) validate() error {
+	if _, err := time.Parse(time.DateOnly, c.CompleteThrough); err != nil {
+		return errors.New("complete_through must be a YYYY-MM-DD date")
+	}
+	seen := map[string]bool{}
+	for _, date := range c.Dates {
+		if _, err := time.Parse(time.DateOnly, date); err != nil {
+			return fmt.Errorf("date %q must be YYYY-MM-DD", date)
+		}
+		if seen[date] {
+			return fmt.Errorf("date %q is listed twice", date)
+		}
+		seen[date] = true
+		if date > c.CompleteThrough {
+			return fmt.Errorf("date %q is after complete_through", date)
+		}
+	}
+	return nil
+}
+
+// WindowStartsOn reports whether the window starts on the local date of day.
+func (c Config) WindowStartsOn(w BackupWindow, day time.Time) bool {
+	date := day.Format(time.DateOnly)
+	listed := func(calendars []string) bool {
+		return slices.ContainsFunc(calendars, func(name string) bool { return slices.Contains(c.Calendars[name].Dates, date) })
+	}
+	if len(w.Days) > 0 && !slices.ContainsFunc(w.Days, func(name string) bool { return weekdays[name] == day.Weekday() }) {
+		return false
+	}
+	return !listed(w.Except) && (len(w.Only) == 0 || listed(w.Only))
+}
+
+// IncompleteCalendar returns a calendar used by the windows of the policy that
+// does not cover the local date of day, or an empty string.
+func (c Config) IncompleteCalendar(policy string, day time.Time) string {
+	for _, w := range c.BackupWindows {
+		if w.Policy != policy {
+			continue
+		}
+		for _, name := range slices.Concat(w.Except, w.Only) {
+			if day.Format(time.DateOnly) > c.Calendars[name].CompleteThrough {
+				return name
+			}
+		}
+	}
+	return ""
 }
 func validAddress(s string) bool {
 	return s != "" && !strings.HasPrefix(s, "-") && !strings.ContainsAny(s, " \t\x00\r\n")
