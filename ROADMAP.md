@@ -20,7 +20,7 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 
 ## Next
 
-1. Requalify 500 and 1,000 targets. The 1,000-target memory limit needs collected history.
+1. Decide on 500 and 1,000 targets. Collection, TUI response and cancellation were [measured](docs/reports/phase7-enterprise-fleet-scalability.md#500-and-1000-target-measurements-2026-12-31) on synthetic fleets; the 1,000-target memory limit still needs collected history.
 
 ## Later
 

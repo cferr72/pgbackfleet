@@ -1779,8 +1779,9 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		return fillViewport([]string{sectionHeader("Resources", width), "No resource capacities are configured."}, height, width)
 	}
 	selected := min(max(0, m.ResourceCursor), len(resources)-1)
+	peaks := resourcePeaks(m, result)
 	if width < 120 && m.Focus == 2 {
-		return resourceDetailLines(m, result, resources[selected], width, height)
+		return resourceDetailLines(m, result, resources[selected], peaks[resources[selected].ID], width, height)
 	}
 	if width >= 120 {
 		var summary strings.Builder
@@ -1801,7 +1802,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		}
 		for i := resourceStart; i < min(len(resources), resourceStart+visibleResources); i++ {
 			res := resources[i]
-			plan, sim := resourcePeaks(m, result, res.ID)
+			plan, sim := peaks[res.ID].planned, peaks[res.ID].simulated
 			mark := "  "
 			if i == selected {
 				mark = "› "
@@ -1810,7 +1811,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		}
 		left = append(left, "Resources "+scrollIndicator(resourceStart+1, min(len(resources), resourceStart+visibleResources), len(resources)))
 		left = append(left, "Configured tokens · no measured utilization")
-		right := resourceDetailLines(m, result, resources[selected], rightWidth, paneHeight)
+		right := resourceDetailLines(m, result, resources[selected], peaks[resources[selected].ID], rightWidth, paneHeight)
 		out := append([]string(nil), overview...)
 		for i := 0; i < paneHeight; i++ {
 			l, r := "", ""
@@ -1836,7 +1837,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 	}
 	for i := resourceStart; i < min(len(resources), resourceStart+listRows); i++ {
 		res := resources[i]
-		plan, sim := resourcePeaks(m, result, res.ID)
+		plan, sim := peaks[res.ID].planned, peaks[res.ID].simulated
 		mark := " "
 		if i == selected {
 			mark = "› "
@@ -1846,7 +1847,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 	}
 	content = append(content, "Resources "+scrollIndicator(resourceStart+1, min(len(resources), resourceStart+listRows), len(resources)))
 	content = append(content, sectionHeader("Selected resource", width))
-	detail := resourceDetailLines(m, result, resources[selected], width, max(0, height-len(content)))
+	detail := resourceDetailLines(m, result, resources[selected], peaks[resources[selected].ID], width, max(0, height-len(content)))
 	content = append(content, detail...)
 	return fillViewport(content, height, width)
 }
@@ -1868,75 +1869,53 @@ func resourceTableRow(width int, mark, id, capacity, plan, sim string) string {
 	return mark + name + strings.Repeat(" ", max(0, idWidth-ansi.StringWidth(name))) + values
 }
 
-func resourcePeaks(m Model, result StrategyResult, id string) (int, int) {
-	type usage struct {
+// resourcePeak is the highest use of one resource, in tokens.
+type resourcePeak struct{ planned, simulated int }
+
+// resourcePeaks reads the plan once for all resources: a large fleet has thousands
+// of jobs, and the screen shows many resources after every key press.
+func resourcePeaks(m Model, result StrategyResult) map[string]resourcePeak {
+	type interval = struct {
 		id         string
 		start, end time.Time
 		planned    bool
 		units      int
 	}
-	use := []usage{}
-	jobs := map[string]scheduler.Job{}
-	for _, job := range result.Jobs {
-		jobs[job.ID] = job
-	}
-	for _, decision := range result.Plan.Decisions {
-		if !decision.Scheduled {
-			continue
-		}
-		job := jobs[decision.JobID]
-		for _, req := range job.Requirements {
-			if req.ResourceID == id {
-				use = append(use, usage{job.ID, decision.Start, decision.Finish, true, req.Units})
-			}
+	use := map[string][]interval{}
+	add := func(id string, start, end time.Time, planned bool, requirements []scheduler.Requirement) {
+		for _, req := range requirements {
+			use[req.ResourceID] = append(use[req.ResourceID], interval{id, start, end, planned, req.Units})
 		}
 	}
-	for _, execution := range result.Simulation.Executions {
-		for _, req := range execution.Requirements {
-			if req.ResourceID == id {
-				use = append(use, usage{execution.JobID, execution.Start, execution.Finish, false, req.Units})
-			}
+	requirements := make(map[string][]scheduler.Requirement, len(result.Jobs))
+	for i := range result.Jobs {
+		requirements[result.Jobs[i].ID] = result.Jobs[i].Requirements
+	}
+	for i := range result.Plan.Decisions {
+		if decision := &result.Plan.Decisions[i]; decision.Scheduled {
+			add(decision.JobID, decision.Start, decision.Finish, true, requirements[decision.JobID])
 		}
+	}
+	for i := range result.Simulation.Executions {
+		execution := &result.Simulation.Executions[i]
+		add(execution.JobID, execution.Start, execution.Finish, false, execution.Requirements)
 	}
 	for _, reservation := range m.Schedule.Scenario.Reservations {
-		for _, req := range reservation.Requirements {
-			if req.ResourceID == id {
-				use = append(use, usage{"reservation:" + reservation.ID, reservation.Start, reservation.End, true, req.Units})
-			}
-		}
+		add("reservation:"+reservation.ID, reservation.Start, reservation.End, true, reservation.Requirements)
 	}
 	// Keep the existing independent interval peak calculation as the source of the displayed numbers.
-	convert := func() []struct {
-		id         string
-		start, end time.Time
-		planned    bool
-		units      int
-	} {
-		out := make([]struct {
-			id         string
-			start, end time.Time
-			planned    bool
-			units      int
-		}, len(use))
-		for i, x := range use {
-			out[i] = struct {
-				id         string
-				start, end time.Time
-				planned    bool
-				units      int
-			}{x.id, x.start, x.end, x.planned, x.units}
-		}
-		return out
+	peaks := make(map[string]resourcePeak, len(use))
+	for id, intervals := range use {
+		peaks[id] = resourcePeak{peakIntervals(intervals, true), peakIntervals(intervals, false)}
 	}
-	intervals := convert()
-	return peakIntervals(intervals, true), peakIntervals(intervals, false)
+	return peaks
 }
 
-func resourceDetailLines(m Model, result StrategyResult, res scheduler.Resource, width, height int) []string {
+func resourceDetailLines(m Model, result StrategyResult, res scheduler.Resource, peak resourcePeak, width, height int) []string {
 	if height <= 0 {
 		return nil
 	}
-	plan, sim := resourcePeaks(m, result, res.ID)
+	plan, sim := peak.planned, peak.simulated
 	state := "PASS"
 	if !result.Simulated {
 		state = "UNKNOWN"

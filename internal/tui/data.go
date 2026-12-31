@@ -9,9 +9,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"pgbackfleet/internal/app"
@@ -47,7 +51,25 @@ type Dataset struct {
 	HistoryIssues []string
 	// HistoryCheckPending is true until that check has ended.
 	HistoryCheckPending bool
+	fingerprint         fingerprintCache
 }
+
+// fingerprintCache keeps the last fingerprint with the input it belongs to. Records
+// and configuration are replaced as a whole and never edited in place, so the same
+// slices and time mean the same input. Holding the slices keeps their memory from
+// being used again for other data.
+type fingerprintCache struct {
+	targets  []config.Target
+	clusters []config.Cluster
+	records  []history.Record
+	now      time.Time
+	value    string
+}
+
+func sameSlice[T any](a, b []T) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
+}
+
 type StrategyResult struct {
 	Name            string
 	Algorithm       scheduler.Algorithm
@@ -547,7 +569,6 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		return snap, err
 	}
 	snap.Scenario = s
-	snap.Results = make([]StrategyResult, 0, 11)
 	algs := []struct {
 		name, description string
 		alg               scheduler.Algorithm
@@ -565,10 +586,10 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		{"Least slack", "Schedule the job with the least remaining deadline slack first.", scheduler.LeastSlack, false},
 		{"Weighted priority", "Order by configured priority and then deadline slack.", scheduler.Weighted, false},
 	}
-	for _, x := range algs {
-		if err := ctx.Err(); err != nil {
-			return snap, err
-		}
+	results := make([]StrategyResult, len(algs))
+	jobs := s.Jobs
+	err = runParallel(ctx, len(algs), planningWorkers(), func(ctx context.Context, i int) error {
+		x, s := algs[i], ownJobs(s)
 		start := time.Now()
 		var p scheduler.Plan
 		var validation []scheduler.Violation
@@ -576,13 +597,13 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 		var err error
 		p, err = scheduler.ScheduleContext(ctx, s, x.alg)
 		if err != nil {
-			return snap, err
+			return err
 		}
 		validation = scheduler.Validate(s, p)
 		m = scheduler.Measure(s, p, nil)
 		applyPolicyIntervalFindings(&m, validation)
 		m.PlanningLatency = time.Since(start)
-		r := StrategyResult{Name: x.name, Algorithm: x.alg, Experimental: x.experimental, Description: x.description, Plan: p, Metrics: m, Validation: validation, Jobs: s.Jobs}
+		r := StrategyResult{Name: x.name, Algorithm: x.alg, Experimental: x.experimental, Description: x.description, Plan: p, Metrics: m, Validation: validation, Jobs: jobs}
 		if x.alg == scheduler.EDF {
 			actual := map[string]time.Duration{}
 			for k, j := range s.Jobs {
@@ -594,11 +615,11 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 			simStart := time.Now()
 			res, e := simulation.DispatchContext(ctx, s, p, simulation.Options{Actual: actual})
 			if e != nil {
-				return snap, e
+				return e
 			}
 			res.PlanningLatency = time.Since(simStart)
 			if err := ctx.Err(); err != nil {
-				return snap, err
+				return err
 			}
 			res.Validation = simulation.ValidateExecutions(s, res.Executions, res.Events)
 			r.Simulation = res
@@ -609,9 +630,51 @@ func Calculate(ctx context.Context, d *Dataset, horizon time.Duration) (Schedule
 				r.SimulationBasis = "configured duration estimates; not measured execution"
 			}
 		}
-		snap.Results = append(snap.Results, r)
+		results[i] = r
+		return nil
+	})
+	if err != nil {
+		return snap, err
 	}
+	snap.Results = results
 	return snap, nil
+}
+
+// planningWorkers leaves processors free, so that keys keep working while a plan is calculated.
+func planningWorkers() int { return max(1, runtime.GOMAXPROCS(0)/2) }
+
+// ownJobs copies the parts of a scenario that the scheduler normalizes in place.
+func ownJobs(s scheduler.Scenario) scheduler.Scenario {
+	s.Jobs = slices.Clone(s.Jobs)
+	for i := range s.Jobs {
+		s.Jobs[i].Windows = slices.Clone(s.Jobs[i].Windows)
+	}
+	return s
+}
+
+// runParallel calls run for 0 to count-1 with at most workers calls at a time.
+// The first error cancels the other calls and is returned.
+func runParallel(ctx context.Context, count, workers int, run func(context.Context, int) error) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var next atomic.Int64
+	var group sync.WaitGroup
+	for range min(count, workers) {
+		group.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= count || ctx.Err() != nil {
+					return
+				}
+				if err := run(ctx, i); err != nil {
+					cancel(err)
+					return
+				}
+			}
+		})
+	}
+	group.Wait()
+	return context.Cause(ctx)
 }
 
 func applyPolicyIntervalFindings(metrics *scheduler.Metrics, validation []scheduler.Violation) {
@@ -681,13 +744,18 @@ func inputFingerprint(d *Dataset) string {
 	if d == nil {
 		return ""
 	}
+	last := &d.fingerprint
+	if last.value != "" && last.now == d.Now && sameSlice(last.records, d.Records) && sameSlice(last.targets, d.Config.Targets) && sameSlice(last.clusters, d.Config.Clusters) {
+		return last.value
+	}
 	b, _ := json.Marshal(struct {
 		Config  any
 		Records any
 		Now     time.Time
 	}{d.Config, d.Records, d.Now})
 	h := sha256.Sum256(b)
-	return fmt.Sprintf("%x", h[:])
+	*last = fingerprintCache{d.Config.Targets, d.Config.Clusters, d.Records, d.Now, fmt.Sprintf("%x", h[:])}
+	return last.value
 }
 
 // historyIssues checks the history database. SQLite reports damage in the result
