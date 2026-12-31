@@ -539,6 +539,50 @@ func TestBuildAppliesCrossMidnightWindowInConfiguredTimezone(t *testing.T) {
 	}
 }
 
+// The scheduler reads an empty window list as "no restriction", so a policy
+// whose windows all fall outside the horizon must still carry one.
+func TestBuildKeepsWindowRestrictionWhenNoWindowFallsInsideHorizon(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		policy config.Policy
+	}{
+		{"repository job", config.Policy{FullMaxAge: "24h", FallbackDuration: "10m", TimeZone: "UTC"}},
+		{"latest job", config.Policy{LatestBackupMaxAge: "24h", FullSatisfiesLatest: true, FallbackDuration: "10m", TimeZone: "UTC"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := baseConfig()
+			c.Policies["daily"] = tc.policy
+			c.BackupWindows = []config.BackupWindow{{Policy: "daily", Start: "22:00", End: "06:00"}}
+			record := successfulRecord("east", "full", now.Add(-23*time.Hour), now)
+			s, issues, err := Build(c, []history.Record{record}, now, 2*time.Hour)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(issues) != 0 || len(s.Jobs) == 0 {
+				t.Fatalf("issues=%+v jobs=%d", issues, len(s.Jobs))
+			}
+			want := scheduler.Window{Start: time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC), End: time.Date(2026, 12, 18, 6, 0, 0, 0, time.UTC)}
+			for _, job := range s.Jobs {
+				if len(job.Windows) != 1 || job.Windows[0] != want {
+					t.Errorf("job %s windows = %+v, want the next window %+v", job.ID, job.Windows, want)
+				}
+			}
+			for _, algorithm := range []scheduler.Algorithm{scheduler.EDF, scheduler.CadenceEDF, scheduler.FlexibleTarget} {
+				plan, err := scheduler.Schedule(s, algorithm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, d := range plan.Decisions {
+					if d.Scheduled {
+						t.Errorf("%s placed %s at %s, outside the 22:00-06:00 window", algorithm, d.JobID, d.Start)
+					}
+				}
+			}
+		})
+	}
+}
+
 func baseConfig() config.Config {
 	capacity := 2
 	return config.Config{SchemaVersion: 2, Fleet: config.Fleet{ID: "fleet"}, Hosts: []config.Host{{ID: "exec"}}, Clusters: []config.Cluster{{ID: "cluster", HostID: "exec"}}, Targets: []config.Target{{ID: "target", HostID: "exec", ClusterID: "cluster", Stanza: "main", ConfigPath: "/etc/pgbackrest.conf", Policy: "daily", SystemID: "12345", Repositories: []config.Repository{{ID: "east", Index: 1, ResourceGroups: []string{"storage"}}}}}, Policies: map[string]config.Policy{"daily": {FullMaxAge: "24h", FallbackDuration: "1h"}}, ResourceGroups: []config.ResourceGroup{{ID: "storage", Kind: "storage", Capacity: &capacity, PhysicalID: "san"}}}
