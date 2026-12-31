@@ -21,8 +21,7 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 ## Next
 
 1. Report WAL continuity as evidence, without claiming recoverability. The design needs an accepted ADR first.
-2. Build and test releases for Linux arm64.
-3. Requalify 500 and 1,000 targets. The 1,000-target memory limit needs collected history.
+2. Requalify 500 and 1,000 targets. The 1,000-target memory limit needs collected history.
 
 ## Later
 

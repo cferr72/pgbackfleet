@@ -15,7 +15,6 @@ Evidence for OP-1 is in the [acceptance criteria](acceptance/phase7-acceptance-c
 | ID | Work | What closes it |
 |---|---|---|
 | OP-9 | Recovery evidence starts with WAL continuity. Restore checks stay out of scope | An accepted ADR on how continuity is read and reported, then its implementation |
-| OP-10 | Linux arm64 is the next platform after Linux amd64 | A release build for arm64, and the tests run on an arm64 machine |
 | OP-18 | EDF stays the default. `flexible-target` meets the condition in [ADR 0012](adr/0012-keep-edf-as-default.md) only on the lab history and on generated fleets | A comparison on a collected history with varied durations and intervals, and a soak of its own; then a new decision |
 
 ## Questions to decide

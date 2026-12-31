@@ -8,14 +8,15 @@ A version tag starts the [release workflow](../.github/workflows/release.yml). I
 
 | Job | Work | Extra permission |
 |---|---|---|
-| `release-test` | Module verification, vet, race and Python tests | none |
-| `build` | Builds twice, compares the results and runs the packaged binary | none |
+| `release-test` | Module verification, vet, race and Python tests, on amd64 and arm64 | none |
+| `build` | Builds the amd64 and arm64 archives twice and compares the results | none |
+| `run-binary` | Checks the checksums and runs each packaged binary on a machine of its architecture | none |
 | `sign` | Signs `SHA256SUMS` with cosign and attests the archives | signing identity, attestations |
 | `draft` | Creates the draft release | repository contents |
 
 Signing is keyless: GitHub gives the job a short-lived identity, so there is no private key to store or rotate. The signature is recorded in the public Sigstore log. The jobs with extra permissions run no code from the repository.
 
-Pull requests that change the workflow, the build script, `internal/version/version.go` or the Go modules run only `build`. A version change is therefore built before it is tagged.
+Pull requests that change the workflow, the build script, `internal/version/version.go` or the Go modules run only `build` and `run-binary`. A version change is therefore built before it is tagged.
 
 ## Release steps
 
@@ -38,15 +39,15 @@ The build stops if the tag is not on `main`, if the version in the code differs 
 
 ## Build locally
 
-Use Go 1.27.5 on Linux amd64, in a clean checkout of the tagged commit. The output directory must be empty:
+Use Go 1.27.5 on Linux, in a clean checkout of the tagged commit. The output directory must be empty:
 
 ```sh
 scripts/build-release.sh v0.5.0-alpha.4 dist
 ```
 
-The binary is static and built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and an empty build ID. File order, ownership, modes and times in the archives are fixed. With the same toolchain and archive tools, the checksums should match the published ones.
+The script builds the archives for Linux amd64 and arm64 on either machine. The binaries are static and built with `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and an empty build ID. File order, ownership, modes and times in the archives are fixed. With the same toolchain and archive tools, the checksums should match the published ones.
 
-The binary archive contains the executable, the MIT license and the notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive is taken from the same commit.
+Each binary archive contains the executable, the MIT license and the notices in [`THIRD_PARTY_LICENSES/`](../THIRD_PARTY_LICENSES/). The source archive is taken from the same commit.
 
 ## Recommended repository settings
 
