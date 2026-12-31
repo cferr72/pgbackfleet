@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `golang.org/x/text` goes from 0.3.8 to 0.39.0, which fixes CVE-2026-56852 (an infinite loop on invalid input). The Linux binaries do not contain this module, so published releases are not affected; only a Windows build would include it. `golang.org/x/sync` goes from 0.11.0 to 0.21.0 as a requirement of the new version. No behavior change.
+
 ## v0.5.0-alpha.7 — experimental public alpha
 
 - When a live collection was refused before pgBackRest started, for example because the config include directory does not exist, the report only said `collection or metadata normalization failed`. It now gives the reason, without paths or configuration values.
