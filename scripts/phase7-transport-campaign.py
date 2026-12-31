@@ -119,7 +119,7 @@ def run_one(binary: Path, config_path: Path, target_count: int, global_limit: in
 configured_delay_ns = 0
 
 
-def run_campaign(binary: Path, state_dir: Path, known_hosts: Path, response_path: Path, delay_path: Path, fault_path: Path, fixture_path: Path, report_path: Path) -> int:
+def run_campaign(binary: Path, state_dir: Path, known_hosts: Path, response_path: Path, delay_path: Path, fault_path: Path, fixture_path: Path, report_path: Path, profiles: list[str] | None = None, fleet_sizes: list[int] | None = None) -> int:
     global configured_delay_ns
     state_dir.mkdir(parents=True, exist_ok=True)
     fixture = json.loads(fixture_path.read_text())
@@ -135,11 +135,15 @@ def run_campaign(binary: Path, state_dir: Path, known_hosts: Path, response_path
             except (ValueError, KeyError):
                 continue
     for profile, delay_ms, payload_size in PROFILES:
+        if profiles and profile not in profiles:
+            continue
         response_path.write_bytes(payload_of_size(fixture, payload_size))
         delay_path.write_text(f"{delay_ms}\n")
         fault_path.write_text(profile_fault_map(profile))
         configured_delay_ns = delay_ms * 1_000_000
         for target_count in FLEET_SIZES:
+            if fleet_sizes and target_count not in fleet_sizes:
+                continue
             config_path = state_dir / f"{profile.lower()}-{target_count}.yaml"
             config_path.write_text(serialize_fleet_config(fleet_config(target_count, known_hosts)))
             for global_limit, host_limit in CONCURRENCY:
@@ -170,8 +174,10 @@ def main() -> int:
     parser.add_argument("--fault-map", type=Path, default=Path("lab/state/phase7-fault-map"))
     parser.add_argument("--fixture", type=Path, default=Path("testdata/fixtures/default.json"))
     parser.add_argument("--report", type=Path, default=Path("reports/phase7-ssh-matrix.jsonl"))
+    parser.add_argument("--profile", action="append", choices=[name for name, _, _ in PROFILES], help="run only this profile; repeatable (default: all)")
+    parser.add_argument("--targets", action="append", type=int, choices=sorted(FLEET_SIZES), help="run only this fleet size; repeatable (default: all)")
     args = parser.parse_args()
-    return run_campaign(args.binary.resolve(), args.state_dir.resolve(), args.known_hosts.resolve(), args.response.resolve(), args.delay.resolve(), args.fault_map.resolve(), args.fixture.resolve(), args.report.resolve())
+    return run_campaign(args.binary.resolve(), args.state_dir.resolve(), args.known_hosts.resolve(), args.response.resolve(), args.delay.resolve(), args.fault_map.resolve(), args.fixture.resolve(), args.report.resolve(), args.profile, args.targets)
 
 
 if __name__ == "__main__":

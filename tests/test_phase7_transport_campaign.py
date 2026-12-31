@@ -59,6 +59,30 @@ class Phase7TransportCampaignTest(unittest.TestCase):
             report.write_text(json.dumps({"targets": [{"observations": None}]}))
             self.assertEqual(TRANSPORT.collect_observation_durations(report), [])
 
+    def test_campaign_runs_only_the_selected_profiles_and_fleet_sizes(self):
+        cases = (
+            (None, None, 60),
+            (["LAN", "Regional"], [250], 8),
+            (["Degraded"], None, 20),
+        )
+        for profiles, sizes, expected in cases:
+            with self.subTest(profiles=profiles, sizes=sizes), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                calls = []
+
+                def fake_run(binary, config, targets, global_limit, host_limit, output):
+                    calls.append((config.name.split("-")[0], targets, global_limit, host_limit))
+                    return {"targets": targets, "global_concurrency": global_limit, "per_host_concurrency": host_limit}
+
+                with patch.object(TRANSPORT, "run_one", side_effect=fake_run), patch("builtins.print"):
+                    TRANSPORT.run_campaign(root / "binary", root / "state", root / "known", root / "response", root / "delay", root / "faults", ROOT / "testdata/fixtures/default.json", root / "report.jsonl", profiles, sizes)
+                self.assertEqual(len(calls), expected)
+                self.assertEqual(len(set(calls)), expected)
+                if profiles:
+                    self.assertEqual({call[0] for call in calls}, {name.lower() for name in profiles})
+                if sizes:
+                    self.assertEqual({call[1] for call in calls}, set(sizes))
+
 
 if __name__ == "__main__":
     unittest.main()

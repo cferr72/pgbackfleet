@@ -294,12 +294,18 @@ func schedulerDecisions(m Model) []scheduler.Decision {
 	if row, ok := m.selectedRow(); ok {
 		cluster = row.Cluster
 	}
+	inCluster := map[string]bool{}
+	for i := range r.Jobs {
+		if r.Jobs[i].ClusterID == cluster {
+			inCluster[r.Jobs[i].ID] = true
+		}
+	}
 	out := []scheduler.Decision{}
 	for _, d := range r.Plan.Decisions {
 		if d.JobID == "" {
 			continue
 		}
-		if cluster != "all clusters" && jobByID(r.Jobs, d.JobID).ClusterID != cluster {
+		if cluster != "all clusters" && !inCluster[d.JobID] {
 			continue
 		}
 		out = append(out, d)

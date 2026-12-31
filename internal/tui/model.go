@@ -68,6 +68,7 @@ type Model struct {
 	HistoryType                                       string
 	HistoryFilter                                     string
 	tasks                                             *taskRegistry
+	scheduleCurrent                                   *bool // set only while a view is drawn
 }
 
 func New(rows []FleetRow) Model {

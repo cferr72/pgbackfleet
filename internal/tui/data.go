@@ -42,6 +42,9 @@ type Dataset struct {
 	Diagnostics   []Diagnostic
 	Scenario      scheduler.Scenario
 	Close         func() error
+	// HistoryIssues is the result of the integrity check made when the history
+	// was loaded. The check reads the whole database, so it is not repeated.
+	HistoryIssues []string
 }
 type StrategyResult struct {
 	Name            string
@@ -194,6 +197,7 @@ func LoadDemo(clusters int) (*Dataset, error) {
 	}
 	d := &Dataset{Config: c, Report: report, Records: records, PolicyHistory: policyHistory, Store: store, Now: demoAt, Synthetic: true, TempDir: temp, Scenario: scenario}
 	d.Close = func() error { e := store.Close(); cleanup(); return e }
+	d.HistoryIssues = historyIssues(d.Store)
 	d.Diagnostics = collectDiagnostics(d, nil)
 	d.Diagnostics = append(d.Diagnostics, importDiagnostics...)
 	return d, nil
@@ -237,6 +241,7 @@ func LoadConfigured(path, fixtureDir, historyPath string) (*Dataset, error) {
 			return nil, err
 		}
 	}
+	d.HistoryIssues = historyIssues(d.Store)
 	d.Diagnostics = collectDiagnostics(d, nil)
 	return d, nil
 }
@@ -683,6 +688,25 @@ func inputFingerprint(d *Dataset) string {
 	return fmt.Sprintf("%x", h[:])
 }
 
+// historyIssues checks the history database. SQLite reports damage in the result
+// rows; a healthy database gives the single row "ok".
+func historyIssues(store *history.Store) []string {
+	if store == nil {
+		return nil
+	}
+	rows, err := store.IntegrityCheck(context.Background())
+	if err != nil {
+		return []string{err.Error()}
+	}
+	if len(rows) == 1 && rows[0] == "ok" {
+		return nil
+	}
+	if len(rows) == 0 {
+		return []string{"the integrity check returned no result"}
+	}
+	return rows
+}
+
 func collectDiagnostics(d *Dataset, snap *ScheduleSnapshot) []Diagnostic {
 	out := []Diagnostic{}
 	if d != nil {
@@ -712,10 +736,8 @@ func collectDiagnostics(d *Dataset, snap *ScheduleSnapshot) []Diagnostic {
 				}
 			}
 		}
-		if d.Store != nil {
-			if _, e := d.Store.IntegrityCheck(context.Background()); e != nil {
-				out = append(out, Diagnostic{"ERROR", "history", "integrity", "", "", "", e.Error()})
-			}
+		if len(d.HistoryIssues) > 0 {
+			out = append(out, Diagnostic{"ERROR", "history", "integrity", "", "", "", strings.Join(d.HistoryIssues, "; ")})
 		}
 		historyClusters := map[string]bool{}
 		for _, record := range d.Records {

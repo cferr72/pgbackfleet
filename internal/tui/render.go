@@ -20,6 +20,10 @@ import (
 )
 
 func renderModel(m Model) string {
+	// The comparison reads the whole planning input, and one drawing asks for it
+	// many times. m is a copy, so the answer lasts for this drawing only.
+	current := scheduleIsCurrent(m)
+	m.scheduleCurrent = &current
 	width, height := m.Width, m.Height
 	if width < 1 {
 		width = 120
@@ -2278,6 +2282,9 @@ func countSchedulerCode(findings []scheduler.Violation, code string) int {
 	return count
 }
 func scheduleIsCurrent(m Model) bool {
+	if m.scheduleCurrent != nil {
+		return *m.scheduleCurrent
+	}
 	return m.Schedule != nil && m.Schedule.Horizon == horizonDuration(m.Horizon) && m.Schedule.InputFingerprint == inputFingerprint(m.Dataset) && m.Schedule.Generation == m.Generation
 }
 func peakIntervals(xs []struct {

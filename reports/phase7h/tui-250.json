@@ -1,0 +1,319 @@
+{
+ "cancel-live": {
+  "cycles": 10,
+  "ended_max_ms": 16.953794000073685,
+  "runs": [
+   {
+    "ended_ms": 16.173175000403717,
+    "ssh_processes": 4,
+    "visible_ms": 15.81444699968415
+   },
+   {
+    "ended_ms": 16.101893999802996,
+    "ssh_processes": 4,
+    "visible_ms": 15.540537000561017
+   },
+   {
+    "ended_ms": 16.571248000218475,
+    "ssh_processes": 4,
+    "visible_ms": 16.084056999716267
+   },
+   {
+    "ended_ms": 16.41189200017834,
+    "ssh_processes": 4,
+    "visible_ms": 15.991635999853315
+   },
+   {
+    "ended_ms": 15.942712000651227,
+    "ssh_processes": 4,
+    "visible_ms": 15.0776489999771
+   },
+   {
+    "ended_ms": 16.565762000027462,
+    "ssh_processes": 4,
+    "visible_ms": 16.165676999662537
+   },
+   {
+    "ended_ms": 16.941165999924124,
+    "ssh_processes": 4,
+    "visible_ms": 16.12416399984795
+   },
+   {
+    "ended_ms": 16.953794000073685,
+    "ssh_processes": 4,
+    "visible_ms": 16.48148999993282
+   },
+   {
+    "ended_ms": 16.031339000619482,
+    "ssh_processes": 4,
+    "visible_ms": 15.689086999373103
+   },
+   {
+    "ended_ms": 16.026023999984318,
+    "ssh_processes": 4,
+    "visible_ms": 15.64748199962196
+   }
+  ],
+  "visible_max_ms": 16.48148999993282
+ },
+ "growth-cancelled": {
+  "cancelled": true,
+  "few": {
+   "goroutines": 24,
+   "open_files": 8,
+   "origins": {
+    "github.com/charmbracelet/bubbletea.(*Program).handleCommands": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleResize": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleSignals": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).initCancelReader": 1,
+    "github.com/charmbracelet/bubbletea.(*standardRenderer).start": 1,
+    "os/signal.Notify.func2.1": 1,
+    "os/signal.NotifyContext": 1,
+    "runtime.(*cleanupQueue).createGs": 1,
+    "runtime.createfing": 1,
+    "runtime.defaultGOMAXPROCSUpdateEnable": 1,
+    "runtime.ensureSigM": 1,
+    "runtime.gcBgMarkStartWorkers": 8,
+    "runtime.gcenable": 2,
+    "runtime.init.7": 1
+   },
+   "refreshes": 2,
+   "rss_bytes": 22757376
+  },
+  "many": {
+   "goroutines": 24,
+   "open_files": 8,
+   "origins": {
+    "github.com/charmbracelet/bubbletea.(*Program).handleCommands": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleResize": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleSignals": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).initCancelReader": 1,
+    "github.com/charmbracelet/bubbletea.(*standardRenderer).start": 1,
+    "os/signal.Notify.func2.1": 1,
+    "os/signal.NotifyContext": 1,
+    "runtime.(*cleanupQueue).createGs": 1,
+    "runtime.createfing": 1,
+    "runtime.defaultGOMAXPROCSUpdateEnable": 1,
+    "runtime.ensureSigM": 1,
+    "runtime.gcBgMarkStartWorkers": 8,
+    "runtime.gcenable": 2,
+    "runtime.init.7": 1
+   },
+   "refreshes": 20,
+   "rss_bytes": 21905408
+  }
+ },
+ "growth-completed": {
+  "cancelled": false,
+  "few": {
+   "goroutines": 24,
+   "open_files": 8,
+   "origins": {
+    "github.com/charmbracelet/bubbletea.(*Program).handleCommands": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleResize": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleSignals": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).initCancelReader": 1,
+    "github.com/charmbracelet/bubbletea.(*standardRenderer).start": 1,
+    "os/signal.Notify.func2.1": 1,
+    "os/signal.NotifyContext": 1,
+    "runtime.(*cleanupQueue).createGs": 1,
+    "runtime.createfing": 1,
+    "runtime.defaultGOMAXPROCSUpdateEnable": 1,
+    "runtime.ensureSigM": 1,
+    "runtime.gcBgMarkStartWorkers": 8,
+    "runtime.gcenable": 2,
+    "runtime.init.7": 1
+   },
+   "refreshes": 2,
+   "rss_bytes": 16850944
+  },
+  "many": {
+   "goroutines": 24,
+   "open_files": 8,
+   "origins": {
+    "github.com/charmbracelet/bubbletea.(*Program).handleCommands": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleResize": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).handleSignals": 1,
+    "github.com/charmbracelet/bubbletea.(*Program).initCancelReader": 1,
+    "github.com/charmbracelet/bubbletea.(*standardRenderer).start": 1,
+    "os/signal.Notify.func2.1": 1,
+    "os/signal.NotifyContext": 1,
+    "runtime.(*cleanupQueue).createGs": 1,
+    "runtime.createfing": 1,
+    "runtime.defaultGOMAXPROCSUpdateEnable": 1,
+    "runtime.ensureSigM": 1,
+    "runtime.gcBgMarkStartWorkers": 8,
+    "runtime.gcenable": 2,
+    "runtime.init.7": 1
+   },
+   "refreshes": 30,
+   "rss_bytes": 17448960
+  }
+ },
+ "navigation": {
+  "exit_code": 0,
+  "focus_change_ms": [
+   16.265573999589833,
+   32.70987900032196,
+   33.54865900018922,
+   33.46587400028511,
+   15.442568000253232,
+   33.42003099987778,
+   32.76077800001076,
+   33.12954300054116,
+   17.22447199972521,
+   32.907309000620444,
+   32.13473300002079,
+   34.15112400034559,
+   15.374399000393169,
+   17.16589900024701,
+   32.682781999938015,
+   31.721665000077337,
+   33.77020199968683,
+   33.29530100018019,
+   32.36220200051321,
+   33.041456999853835,
+   16.58802800011472,
+   16.51622800000041,
+   32.255037000140874,
+   16.843560999404872,
+   33.89259499999753,
+   16.237892000390275,
+   16.64938500016433,
+   33.06690099998377,
+   16.49164100035705,
+   33.97759300059988
+  ],
+  "focus_changes": 30,
+  "latency_ms": {
+   "BACKUPS": [
+    16.85556800021004,
+    16.881214000022737,
+    16.268579000097816
+   ],
+   "DIAGNOSTICS": [
+    16.739556999709748,
+    15.682494999964547,
+    15.935278999677394
+   ],
+   "FLEET": [
+    32.22084299977723,
+    17.009592999784218,
+    33.10411699931137
+   ],
+   "HISTORY": [
+    15.699010000389535,
+    16.639051999845833,
+    15.285280000171042
+   ],
+   "PITR": [
+    16.50950200018997,
+    17.028704000040307,
+    16.843977000462473
+   ],
+   "POLICY": [
+    16.80244999988645,
+    16.440093000710476,
+    17.345329999443493
+   ],
+   "RESOURCES": [
+    16.37821299937059,
+    16.147360999639204,
+    14.962419999392296
+   ],
+   "SCHEDULER": [
+    16.655483999784337,
+    16.437421999398794,
+    16.354723000404192
+   ]
+  },
+  "max_ms": 34.15112400034559,
+  "median_ms": 16.85556800021004,
+  "open_files": 11,
+  "p95_ms": 33.89259499999753,
+  "rss_bytes": 115576832,
+  "schedule_ready_ms": [
+   7732.7631499993,
+   7566.503007999927,
+   7466.571676000058,
+   7616.252883000016,
+   7498.414445999515,
+   7632.304846999432
+  ],
+  "startup_seconds": 15.15580627700001,
+  "switches": 24
+ },
+ "navigation-before-fix": {
+  "exit_code": 0,
+  "focus_change_ms": [
+   99.9193239995293,
+   99.46424400004616,
+   82.58148300046741,
+   100.02235999945697,
+   99.83846399973118,
+   49.18886199993722,
+   50.164407000011124,
+   32.650452000780206,
+   50.26976400040439,
+   49.20759900051053,
+   99.5795939998061,
+   99.16140499990433,
+   99.84389700002794,
+   100.0496500000736,
+   99.41438300029404,
+   33.425661000364926,
+   49.36164299942902,
+   33.446692999859806,
+   50.048447999870405,
+   32.46510799999669
+  ],
+  "focus_changes": 20,
+  "latency_ms": {
+   "BACKUPS": [
+    16.70672700038267,
+    15.032121999865922
+   ],
+   "DIAGNOSTICS": [
+    50.82683300042845,
+    66.27035299970885
+   ],
+   "FLEET": [
+    16.826299000058498,
+    16.47637099995336
+   ],
+   "HISTORY": [
+    16.893639999580046,
+    17.080796000300325
+   ],
+   "PITR": [
+    16.358048999791208,
+    16.70797000042512
+   ],
+   "POLICY": [
+    16.090254000118875,
+    16.478740999446018
+   ],
+   "RESOURCES": [
+    16.02330800051277,
+    16.783463999672676
+   ],
+   "SCHEDULER": [
+    15.856952999456553,
+    17.007069000101183
+   ]
+  },
+  "max_ms": 100.0496500000736,
+  "median_ms": 33.446692999859806,
+  "open_files": 11,
+  "p95_ms": 100.02235999945697,
+  "rss_bytes": 116187136,
+  "schedule_ready_ms": [
+   7683.410046999597,
+   7549.9260969991155,
+   7449.958635000257,
+   7565.698897000402
+  ],
+  "startup_seconds": 13.975967127999866,
+  "switches": 16
+ }
+}
