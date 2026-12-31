@@ -5,7 +5,7 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 ## Where the project is
 
 - **Released:** `v0.5.0-alpha.6`, an experimental pre-release for up to 50 configured targets on Linux amd64.
-- **In progress:** Phase 7, collection and history at larger fleet sizes ([PR #7](https://github.com/cferr72/pgbackfleet/pull/7)).
+- **In progress:** Phase 7, collection and history at larger fleet sizes. The code after alpha.6 is accepted for evaluation at up to 250 targets; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31).
 
 | Phase | Outcome | Status |
 |---:|---|---|
@@ -16,18 +16,18 @@ This is the single source for the direction of pgBackFleet. It lists intentions,
 | 4 | Interactive terminal interface | Done |
 | 5 | Configured fleets, SSH collection, first public alphas | Done |
 | 6 | Policy-aware scheduling | Done, in alpha.3 |
-| 7 | Enterprise fleet scalability | In progress; 250, 500 and 1,000 targets are NO-GO |
+| 7 | Enterprise fleet scalability | In progress; 250 targets are GO for evaluation, 500 and 1,000 are NO-GO |
 
 ## Next
 
-1. Finish Phase 7: review the fleet decisions against the 24-hour run of 2026-12-30, which passed at 250 targets, and requalify the acceptance criteria that are still pending.
-2. Decide whether the evaluation ceiling can rise above 50 targets, based on that evidence.
+1. Report WAL continuity as evidence, without claiming recoverability. The design needs an accepted ADR first.
+2. Build and test releases for Linux arm64.
+3. Requalify 500 and 1,000 targets. The 1,000-target memory limit needs collected history.
 
 ## Later
 
-- More tested PostgreSQL and pgBackRest version pairs, and more repository backends.
-- Backup windows that understand calendars and holidays.
-- A decision on the default scheduling algorithm.
+- More repository backends in the compatibility tests.
+- A new decision on the default scheduling algorithm, once there is a collected history with varied durations.
 
 ## Not planned
 

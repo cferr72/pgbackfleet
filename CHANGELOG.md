@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The evaluation limit rises from 50 to 250 configured targets with the next release. 500 and 1,000 targets remain NO-GO. This is not production certification; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31) for the basis and the gaps. No behavior change.
 - The TUI calculated the plan again each time the Scheduler or Resources screen was opened, which took about 7.5 s with 250 targets and 2,000 jobs. A plan that still matches its input and horizon is now shown again at once, with the strategy that was selected.
 - A TUI opened with `--history-db` waited for an integrity check of the whole database before the first screen. The check now runs in the background, and Diagnostics shows an `INFO` line until it ends. With a history of 1.1 GB the first screen appears after 8.5 s instead of 13 to 15 s.
 - After a live refresh in the TUI, the Diagnostics screen went back to the diagnostics of the program start when the next plan was ready, so the collection errors of the refresh disappeared.
