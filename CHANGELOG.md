@@ -2,11 +2,13 @@
 
 ## Unreleased
 
+## v0.5.0-alpha.7 — experimental public alpha
+
 - When a live collection was refused before pgBackRest started, for example because the config include directory does not exist, the report only said `collection or metadata normalization failed`. It now gives the reason, without paths or configuration values.
 - `collect`, `status --live` and `explain --live` ignored `--repository` for targets that have the repository: they contacted all repositories of those targets. Now only the named one is contacted. As with fixtures, policy rules for the other repositories are `UNKNOWN`, so the exit code can become 3.
 - `collect --wal` and `explain --live --wal` report, for each backup, whether the repository holds a file name for every WAL segment the backup needs, and how far the WAL after it is continuous. `pgbackrest info` does not show such gaps. Without `--wal` commands and output do not change. The check reads names only and does not prove recovery. It adds `repo-ls` to the allowed pgBackRest commands, so a restricted SSH wrapper must allow it. New optional target key `wal_segment_size`; earlier versions reject a configuration that has it. Closes open point OP-9; see [WAL segment names](docs/cli-reference.md#wal-segment-names).
-- The release build also produces an archive for Linux arm64. CI runs all tests on an arm64 machine, and each packaged binary runs on its own architecture before anything is signed. No published release contains an arm64 archive yet. Closes open point OP-10.
-- The evaluation limit rises from 50 to 250 configured targets with the next release. 500 and 1,000 targets remain NO-GO. This is not production certification; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31) for the basis and the gaps. No behavior change.
+- The release build also produces an archive for Linux arm64. CI runs all tests on an arm64 machine, and each packaged binary runs on its own architecture before anything is signed. This is the first release with an arm64 archive. Closes open point OP-10.
+- The evaluation limit rises from 50 to 250 configured targets with this release. 500 and 1,000 targets remain NO-GO. This is not production certification; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31) for the basis and the gaps. No behavior change.
 - The TUI calculated the plan again each time the Scheduler or Resources screen was opened, which took about 7.5 s with 250 targets and 2,000 jobs. A plan that still matches its input and horizon is now shown again at once, with the strategy that was selected.
 - A TUI opened with `--history-db` waited for an integrity check of the whole database before the first screen. The check now runs in the background, and Diagnostics shows an `INFO` line until it ends. With a history of 1.1 GB the first screen appears after 8.5 s instead of 13 to 15 s.
 - After a live refresh in the TUI, the Diagnostics screen went back to the diagnostics of the program start when the next plan was ready, so the collection errors of the refresh disappeared.
@@ -36,6 +38,8 @@
 - A live refresh in the TUI that did find backups could not be used for planning, and the recommendations of the refreshed repositories became `UNKNOWN`. Backups found by the refresh are now accepted under the same rules as stored history.
 - A cluster whose collected inventories are all empty now shows the missing duration evidence diagnostic.
 - `history import --file` ignored `--repository` and stored every repository in the response. It now stores only the selected one, and is rejected when the response does not cover it. `history import` with a repository that the target does not have is rejected; with `--live` it did nothing and reported success.
+
+See [alpha.7 release notes](docs/release-notes/v0.5.0-alpha.7.md) and [known limitations](docs/known-limitations.md).
 
 ## v0.5.0-alpha.6 — experimental public alpha
 
