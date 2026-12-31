@@ -498,12 +498,25 @@ func TestSQLiteBusyTimeoutPreservesExistingSnapshot(t *testing.T) {
 	next := request
 	next.ObservedAt = request.ObservedAt.Add(time.Hour)
 	next.SourceID = "blocked-by-exclusive-lock"
-	started := time.Now()
-	if _, err = writer.Import(context.Background(), next); err == nil || !strings.Contains(strings.ToLower(err.Error()), "locked") {
-		t.Fatalf("exclusive writer lock did not fail at SQLite busy timeout: %v", err)
+	// A signal, such as the one the Go runtime sends to preempt a goroutine, ends
+	// a sleep of SQLite's busy handler early, so a single attempt can wait less
+	// than the timeout. One full wait shows that the timeout is in effect.
+	const attempts = 10
+	var longest time.Duration
+	for attempt := 0; attempt < attempts && longest < 75*time.Millisecond; attempt++ {
+		started := time.Now()
+		_, err = writer.Import(context.Background(), next)
+		elapsed := time.Since(started)
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "locked") {
+			t.Fatalf("exclusive writer lock did not fail at SQLite busy timeout: %v", err)
+		}
+		if elapsed > time.Second {
+			t.Fatalf("busy timeout elapsed=%s, want about 100ms", elapsed)
+		}
+		longest = max(longest, elapsed)
 	}
-	if elapsed := time.Since(started); elapsed < 75*time.Millisecond || elapsed > time.Second {
-		t.Fatalf("busy timeout elapsed=%s, want about 100ms", elapsed)
+	if longest < 75*time.Millisecond {
+		t.Fatalf("longest busy timeout of %d attempts=%s, want about 100ms", attempts, longest)
 	}
 	if _, err = lock.ExecContext(context.Background(), `ROLLBACK`); err != nil {
 		t.Fatal(err)
