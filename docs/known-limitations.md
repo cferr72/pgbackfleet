@@ -1,7 +1,7 @@
 # Known limitations for the 0.5.0 alpha target
 
 - Live collection currently depends on system OpenSSH and the host's reviewed SSH configuration. Unknown host keys are rejected. Do not use a `known_hosts` file populated with unverified keys.
-- The provisional evaluation envelope is Linux amd64 and at most 50 configured targets. This is not production certification or a throughput SLO; the 250/1,000-target transport campaign is deferred. See the [alpha evaluation scope](alpha-release.md).
+- The provisional evaluation envelope of `v0.5.0-alpha.6` is Linux amd64 and at most 50 configured targets. This is not production certification or a throughput SLO. The code after `v0.5.0-alpha.6` is accepted for evaluation at up to 250 targets, on emulated SSH endpoints; 500 and 1,000 targets are not accepted. See the [fleet decisions](acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31) and the [alpha evaluation scope](alpha-release.md).
 - pgBackRest remote configuration is not inspected. `info` may make read-only connections to storage or PostgreSQL locations described by that configuration.
 - PostgreSQL 14–19 were each tested over live SSH with pgBackRest 2.60.2, and with at least one other version from 2.40 to 2.60.1 for each major. Transport failures were tested only with PostgreSQL 15 and 17. Other pairings, repository types and platforms remain untested; see the [compatibility matrix](compatibility-matrix.md).
 - Scheduling requires explicit capacities and qualifying evidence. Missing dependencies or unknown success remain `UNKNOWN`/unresolved; no backup-chain recoverability is inferred.

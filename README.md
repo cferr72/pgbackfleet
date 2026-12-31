@@ -6,7 +6,7 @@
 
 pgBackFleet is an experimental, read-only fleet monitoring and advisory scheduling tool for pgBackRest. It evaluates explicitly configured PostgreSQL fleets and reports evidence, policy status and resource-aware schedule recommendations.
 
-It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit is 50 configured targets on Linux amd64.
+It is not affiliated with pgBackRest and does not replace pgBackRest. This alpha does not execute backups, restore data, expire repository content, manage stanzas, or change PostgreSQL configuration. It does not prove PITR recoverability and is not production-certified. The provisional evaluation limit of `v0.5.0-alpha.6` is 50 configured targets on Linux amd64.
 
 ![Fleet screen with 50 synthetic clusters](docs/screenshots/phase5u2/fleet-50-120x40-dark.png)
 
@@ -102,4 +102,4 @@ The only permitted pgBackRest operation is `pgbackrest info --output=json` with 
 
 Current pre-release: `v0.5.0-alpha.6`. Compatibility and laboratory evidence are in [the compatibility matrix](docs/compatibility-matrix.md) and [the Phase 5 report](docs/reports/phase5-readiness.md). Synthetic benchmark results are labeled separately from live lab measurements.
 
-The provisional evaluation ceiling remains 50 configured targets on Linux amd64; synthetic 250/1,000-target scheduler experiments do not expand the configured-fleet scope, and the larger transport campaign is deferred. This ceiling is experimental guidance, not production certification or an SLO. Releases after `v0.5.0-alpha.3` are signed; see [how to verify a release](docs/verify-release.md). See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).
+The provisional evaluation ceiling of this release is 50 configured targets on Linux amd64. The code after it is accepted for evaluation at up to 250 targets; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31). These ceilings are experimental guidance, not production certification or an SLO. Releases after `v0.5.0-alpha.3` are signed; see [how to verify a release](docs/verify-release.md). See [Alpha evaluation scope](docs/alpha-release.md) and [known limitations](docs/known-limitations.md). pgBackFleet is licensed under [MIT](LICENSE); third-party dependency notices are included in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES/). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md), and [changelog](CHANGELOG.md).

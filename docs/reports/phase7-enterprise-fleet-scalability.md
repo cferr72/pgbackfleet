@@ -2,7 +2,9 @@
 
 ## Status
 
-**Update (2026-12-30): a new 24-hour soak at 250 targets, with a populated schedule and independent validation, passed. Scheduler RSS peaked at 34.7 MiB.** See [24-hour soak with a populated schedule (2026-12-30)](#24-hour-soak-with-a-populated-schedule-2026-12-30). The fleet decisions remain NO-GO until they are reviewed. The status below describes the earlier candidate.
+**Decision (2026-12-31): GO for evaluation at 250 targets, for the code after `v0.5.0-alpha.6`; 500 and 1,000 targets remain NO-GO.** See the [fleet decisions](../acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31) for the basis and the gaps. Decisions further down in this report are the earlier ones.
+
+**Update (2026-12-30): a new 24-hour soak at 250 targets, with a populated schedule and independent validation, passed. Scheduler RSS peaked at 34.7 MiB.** See [24-hour soak with a populated schedule (2026-12-30)](#24-hour-soak-with-a-populated-schedule-2026-12-30). The status below describes the earlier candidate.
 
 **Status (2026-12-21): evidence gate INCOMPLETE. The 250-target candidate soak recorded all five checkpoints through 24 hours, but scheduler RSS peaked at 1,028.7 MiB and still requires assessment against the resource acceptance criteria. Decisions at 250, 500 and 1,000 targets remain NO-GO.** See [Candidate soak checkpoint recovery (2026-12-21)](#candidate-soak-checkpoint-recovery-2026-12-21).
 
@@ -501,4 +503,4 @@ The [acceptance criteria](../acceptance/phase7-acceptance-criteria.md) still mar
 - A TUI on this history needed about 15 s to start, and about 7.6 s to calculate a plan each time the Scheduler or Resources screen was opened. Keys work during the calculation. There is no limit for these times. Both were reduced afterwards: in [two runs each](../../reports/phase7h/tui-250-startup.json) the start took 13.2 and 14.7 s before and 8.5 s after, and a current plan is no longer calculated again. The first plan can take longer (about 9.1 s) while the integrity check still runs in the background. The highest key response was 49.7 ms, P95 34.4 ms.
 - Nothing was measured at 500 or 1,000 targets.
 
-The fleet decisions remain NO-GO until they are reviewed against this evidence.
+The fleet decisions were reviewed against this evidence on 2026-12-31: see the [fleet decisions](../acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31).

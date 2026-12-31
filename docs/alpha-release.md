@@ -28,7 +28,7 @@ Every other pair is untested. These rows record tested combinations; they do not
 
 ## Known limitations
 
-- The 50-target ceiling was measured with controlled mock transport. The 250/1,000-target transport and ingestion campaign is deferred; larger Phase 6 scheduler results are synthetic and do not expand the configured-target scope.
+- The 50-target ceiling was measured with controlled mock transport. A later campaign accepted 250 targets for evaluation of the code after this release, not of this release; see the [fleet decisions](acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31). Larger Phase 6 scheduler results are synthetic and do not expand the configured-target scope.
 - A successful `pgbackrest info --output=json` response does not verify stored backup contents, WAL continuity, restore behavior or PITR.
 - Missing, stale, conflicting or generation-incomplete evidence remains UNKNOWN. A differential or incremental request may become a full. The planner reserves full duration and resources only when the original policy allows that effective type and measured full duration evidence exists; otherwise it withholds the recommendation.
 - The independent scheduler validator rejects projected coverage when any required interval is uncovered, including the tail through the planning horizon. A projected job is not observed policy evidence.
