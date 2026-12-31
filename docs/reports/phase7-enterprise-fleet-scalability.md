@@ -498,7 +498,7 @@ The [acceptance criteria](../acceptance/phase7-acceptance-criteria.md) still mar
 
 - The SSH endpoints are eight local containers that emulate pgBackRest responses. It is not evidence for 250 separate hosts.
 - Goroutines after completed refreshes were counted with 8 targets, and after cancelled ones with 250.
-- A TUI on this history needs about 15 s to start, and about 7.6 s to calculate a plan each time the Scheduler or Resources screen is opened. Keys work during the calculation. There is no limit for these times.
+- A TUI on this history needed about 15 s to start, and about 7.6 s to calculate a plan each time the Scheduler or Resources screen was opened. Keys work during the calculation. There is no limit for these times. Both were reduced afterwards: in [two runs each](../../reports/phase7h/tui-250-startup.json) the start took 13.2 and 14.7 s before and 8.5 s after, and a current plan is no longer calculated again. The first plan can take longer (about 9.1 s) while the integrity check still runs in the background. The highest key response was 49.7 ms, P95 34.4 ms.
 - Nothing was measured at 500 or 1,000 targets.
 
 The fleet decisions remain NO-GO until they are reviewed against this evidence.

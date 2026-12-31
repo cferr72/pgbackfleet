@@ -90,6 +90,7 @@ type scheduleResultMsg struct {
 }
 
 type startLiveRefreshMsg struct{}
+type historyCheckResultMsg struct{ issues []string }
 type periodicRefreshMsg struct{ id uint64 }
 type liveRefreshResultMsg struct {
 	id     uint64
@@ -99,6 +100,37 @@ type liveRefreshResultMsg struct {
 type liveRefreshProgressMsg struct {
 	id       uint64
 	progress app.Progress
+}
+
+// checkHistory runs the integrity check of the loaded history. It is a task, so
+// quitting interrupts it before the database is closed.
+func (m Model) checkHistory() tea.Cmd {
+	if m.Dataset == nil || !m.Dataset.HistoryCheckPending || m.tasks == nil {
+		return nil
+	}
+	tasks, store := m.tasks, m.Dataset.Store
+	return func() tea.Msg {
+		id, ctx, ok := tasks.start()
+		if !ok {
+			return nil
+		}
+		defer tasks.finish(id)
+		if !tasks.begin(id) {
+			return nil
+		}
+		issues := historyIssues(ctx, store)
+		if ctx.Err() != nil {
+			return nil
+		}
+		return historyCheckResultMsg{issues: issues}
+	}
+}
+
+// updateDiagnostics collects the diagnostics of the current data and plan again.
+func (m *Model) updateDiagnostics() {
+	m.Dataset.Diagnostics = collectDiagnostics(m.Dataset, nil)
+	m.Diagnostics = append([]Diagnostic(nil), m.Dataset.Diagnostics...)
+	m.Diagnostics = append(m.Diagnostics, collectDiagnostics(nil, m.Schedule)...)
 }
 
 func (m *Model) beginRefresh() tea.Cmd {

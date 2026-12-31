@@ -61,7 +61,7 @@ class Phase7TuiAcceptanceTest(unittest.TestCase):
             subprocess.run([GO, "build", "-trimpath", "-o", str(binary), "./cmd/pgbackfleet"], cwd=ROOT, check=True)
             result = TUI.measure_navigation(binary, ["--demo"], 1)
         self.assertEqual(result["switches"], 8)
-        self.assertEqual(result["focus_changes"] % TUI.FOCUS_CHANGES, 0)
+        self.assertEqual(result["focus_changes"], 2 * TUI.FOCUS_CHANGES)
         self.assertEqual(result["exit_code"], 0)
         self.assertGreater(result["p95_ms"], 0)
 
