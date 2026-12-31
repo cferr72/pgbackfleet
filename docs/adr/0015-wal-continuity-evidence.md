@@ -1,6 +1,6 @@
 # ADR 0015: WAL continuity as evidence
 
-- Status: Proposed on 2026-12-31. Concerns open point OP-9.
+- Status: Accepted on 2026-12-31. Concerns open point OP-9.
 - Context:
   - pgBackFleet shows the WAL range of each backup but does not check that the segments in it exist. Every view says that WAL continuity is not evaluated.
   - The only pgBackRest command it runs is `info`, which reports the lowest and highest segment of each archive and nothing in between.
