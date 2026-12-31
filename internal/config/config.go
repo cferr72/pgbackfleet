@@ -54,18 +54,20 @@ type Cluster struct {
 	Criticality    string `yaml:"criticality,omitempty" json:"criticality,omitempty"`
 }
 type Target struct {
-	ID                 string       `yaml:"id" json:"id"`
-	HostID             string       `yaml:"execution_host" json:"execution_host"`
-	ClusterID          string       `yaml:"cluster_id" json:"cluster_id"`
-	Stanza             string       `yaml:"stanza" json:"stanza"`
-	ConfigPath         string       `yaml:"config_path" json:"config_path"`
-	Executable         string       `yaml:"executable,omitempty" json:"executable,omitempty"`
-	Policy             string       `yaml:"policy" json:"policy"`
-	Repositories       []Repository `yaml:"repositories" json:"repositories"`
-	ResourceGroups     []string     `yaml:"resource_groups,omitempty" json:"resource_groups,omitempty"`
-	SystemID           string       `yaml:"system_id,omitempty" json:"system_id,omitempty"`
-	ConfigIncludePath  string       `yaml:"config_include_path,omitempty" json:"config_include_path,omitempty"`
-	ClusterCriticality string       `yaml:"-" json:"cluster_criticality,omitempty"`
+	ID                string       `yaml:"id" json:"id"`
+	HostID            string       `yaml:"execution_host" json:"execution_host"`
+	ClusterID         string       `yaml:"cluster_id" json:"cluster_id"`
+	Stanza            string       `yaml:"stanza" json:"stanza"`
+	ConfigPath        string       `yaml:"config_path" json:"config_path"`
+	Executable        string       `yaml:"executable,omitempty" json:"executable,omitempty"`
+	Policy            string       `yaml:"policy" json:"policy"`
+	Repositories      []Repository `yaml:"repositories" json:"repositories"`
+	ResourceGroups    []string     `yaml:"resource_groups,omitempty" json:"resource_groups,omitempty"`
+	SystemID          string       `yaml:"system_id,omitempty" json:"system_id,omitempty"`
+	ConfigIncludePath string       `yaml:"config_include_path,omitempty" json:"config_include_path,omitempty"`
+	// WALSegmentSize is written as PostgreSQL shows it, for example 64MB.
+	WALSegmentSize     string `yaml:"wal_segment_size,omitempty" json:"wal_segment_size,omitempty"`
+	ClusterCriticality string `yaml:"-" json:"cluster_criticality,omitempty"`
 }
 type Repository struct {
 	ID             string   `yaml:"id" json:"id"`
@@ -271,6 +273,9 @@ func (c Config) Validate() error {
 		cluster, clusterOK := clusters[t.ClusterID]
 		if !clusterOK {
 			return fmt.Errorf("target %q references unknown cluster %q", t.ID, t.ClusterID)
+		}
+		if _, err := t.WALSegmentBytes(); err != nil {
+			return err
 		}
 		if cluster.HostID != t.HostID {
 			return fmt.Errorf("target %q host does not match cluster %q host", t.ID, t.ClusterID)
@@ -497,6 +502,21 @@ func (c Config) IncompleteCalendar(policy string, day time.Time) string {
 	}
 	return ""
 }
+
+// WALSegmentBytes returns the configured WAL segment size, or 16 MiB. PostgreSQL
+// allows powers of two from 1MB to 1GB.
+func (t Target) WALSegmentBytes() (int64, error) {
+	if t.WALSegmentSize == "" {
+		return 16 << 20, nil
+	}
+	for size := int64(1); size <= 1024; size *= 2 {
+		if t.WALSegmentSize == fmt.Sprintf("%dMB", size) || size == 1024 && t.WALSegmentSize == "1GB" {
+			return size << 20, nil
+		}
+	}
+	return 0, fmt.Errorf("target %q: wal_segment_size must be a power of two from 1MB to 1GB, for example 16MB", t.ID)
+}
+
 func validAddress(s string) bool {
 	return s != "" && !strings.HasPrefix(s, "-") && !strings.ContainsAny(s, " \t\x00\r\n")
 }

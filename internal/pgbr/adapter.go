@@ -36,6 +36,7 @@ type Adapter struct {
 	OutputLimit int64
 }
 type CommandError struct {
+	Command             string
 	ExitCode            int
 	TimedOut            bool
 	OutputLimitExceeded bool
@@ -45,12 +46,18 @@ type CommandError struct {
 func (e *CommandError) Error() string {
 	switch {
 	case e.TimedOut:
-		return "pgBackRest info command timed out"
+		return "pgBackRest " + e.command() + " command timed out"
 	case e.OutputLimitExceeded:
-		return "pgBackRest info output exceeded the configured limit"
+		return "pgBackRest " + e.command() + " output exceeded the configured limit"
 	default:
-		return fmt.Sprintf("pgBackRest info exited with status %d", e.ExitCode)
+		return fmt.Sprintf("pgBackRest %s exited with status %d", e.command(), e.ExitCode)
 	}
+}
+func (e *CommandError) command() string {
+	if e.Command == "" {
+		return "info"
+	}
+	return e.Command
 }
 func (e *CommandError) Unwrap() error { return e.Cause }
 
@@ -114,7 +121,31 @@ func filteredEnvironment(env []string) []string {
 	return out
 }
 
+// infoCommand and archiveListCommand build the only two pgBackRest commands that
+// the adapters run. Both read from the repository and change nothing in it.
+func infoCommand() []string { return []string{"info", "--output=json"} }
+
+func archiveListCommand(t config.Target) ([]string, error) {
+	if !config.ValidID(t.Stanza) || t.Stanza == "." || t.Stanza == ".." {
+		return nil, errors.New("the stanza name cannot be used in an archive path")
+	}
+	return []string{"repo-ls", "archive/" + t.Stanza, "--recurse", "--output=json"}, nil
+}
+
 func (a Adapter) Info(ctx context.Context, t config.Target, r config.Repository) (Result, error) {
+	return a.run(ctx, t, r, infoCommand())
+}
+
+// ListArchive returns the names of all files in the WAL archive of the stanza.
+func (a Adapter) ListArchive(ctx context.Context, t config.Target, r config.Repository) (Result, error) {
+	command, err := archiveListCommand(t)
+	if err != nil {
+		return Result{}, err
+	}
+	return a.run(ctx, t, r, command)
+}
+
+func (a Adapter) run(ctx context.Context, t config.Target, r config.Repository, command []string) (Result, error) {
 	if t.ID == "" || t.Stanza == "" || t.ConfigPath == "" || r.Index < 1 {
 		return Result{}, errors.New("explicit target, stanza, config path, and positive repository index are required")
 	}
@@ -145,7 +176,8 @@ func (a Adapter) Info(ctx context.Context, t config.Target, r config.Repository)
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	args := []string{"--config=" + t.ConfigPath, "--config-include-path=" + includePath, "--stanza=" + t.Stanza, fmt.Sprintf("--repo=%d", r.Index), "--log-level-file=off", "--log-level-console=off", "info", "--output=json"}
+	args := []string{"--config=" + t.ConfigPath, "--config-include-path=" + includePath, "--stanza=" + t.Stanza, fmt.Sprintf("--repo=%d", r.Index), "--log-level-file=off", "--log-level-console=off"}
+	args = append(args, command...)
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.SysProcAttr = processGroupAttributes()
 	cmd.Cancel = func() error { return terminateProcessGroup(cmd.Process) }
@@ -179,10 +211,10 @@ func (a Adapter) Info(ctx context.Context, t config.Target, r config.Repository)
 	eh := sha256.Sum256(rawErr)
 	res := Result{Stdout: o, Stderr: er, ExitCode: rc, Duration: dur, StdoutSHA256: hex.EncodeToString(oh[:]), StderrSHA256: hex.EncodeToString(eh[:])}
 	if out.Overflow || errout.Overflow {
-		return res, &CommandError{ExitCode: rc, OutputLimitExceeded: true, Cause: ErrOutputLimit}
+		return res, &CommandError{Command: command[0], ExitCode: rc, OutputLimitExceeded: true, Cause: ErrOutputLimit}
 	}
 	if e != nil {
-		return res, &CommandError{ExitCode: rc, TimedOut: errors.Is(e, context.DeadlineExceeded), Cause: e}
+		return res, &CommandError{Command: command[0], ExitCode: rc, TimedOut: errors.Is(e, context.DeadlineExceeded), Cause: e}
 	}
 	return res, nil
 }

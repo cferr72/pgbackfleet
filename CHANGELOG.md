@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `collect --wal` and `explain --live --wal` report, for each backup, whether the repository holds a file name for every WAL segment the backup needs, and how far the WAL after it is continuous. `pgbackrest info` does not show such gaps. Without `--wal` commands and output do not change. The check reads names only and does not prove recovery. It adds `repo-ls` to the allowed pgBackRest commands, so a restricted SSH wrapper must allow it. New optional target key `wal_segment_size`; earlier versions reject a configuration that has it. Closes open point OP-9; see [WAL segment names](docs/cli-reference.md#wal-segment-names).
 - The release build also produces an archive for Linux arm64. CI runs all tests on an arm64 machine, and each packaged binary runs on its own architecture before anything is signed. No published release contains an arm64 archive yet. Closes open point OP-10.
 - The evaluation limit rises from 50 to 250 configured targets with the next release. 500 and 1,000 targets remain NO-GO. This is not production certification; see the [fleet decisions](docs/acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31) for the basis and the gaps. No behavior change.
 - The TUI calculated the plan again each time the Scheduler or Resources screen was opened, which took about 7.5 s with 250 targets and 2,000 jobs. A plan that still matches its input and horizon is now shown again at once, with the strategy that was selected.

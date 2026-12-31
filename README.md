@@ -96,7 +96,7 @@ The [Phase 6 alpha.3 PTY captures](docs/screenshots/phase6b/README.md) were reco
 
 ## Read-only collection
 
-The only permitted pgBackRest operation is `pgbackrest info --output=json` with validated config, stanza and repository selectors. SSH uses the system OpenSSH client, `BatchMode=yes`, strict host-key checking, no agent forwarding, bounded output and a timeout. Unknown host keys are rejected. pgBackFleet does not store SSH keys, passwords or repository credentials and has no arbitrary remote-command interface. Operators may use a restricted SSH command wrapper; see [security](SECURITY.md).
+The only permitted pgBackRest operations are `pgbackrest info --output=json` and, when `--wal` is given, a `pgbackrest repo-ls` of the WAL archive, both with validated config, stanza and repository selectors. SSH uses the system OpenSSH client, `BatchMode=yes`, strict host-key checking, no agent forwarding, bounded output and a timeout. Unknown host keys are rejected. pgBackFleet does not store SSH keys, passwords or repository credentials and has no arbitrary remote-command interface. Operators may use a restricted SSH command wrapper; see [security](SECURITY.md).
 
 ## Alpha status
 

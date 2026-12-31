@@ -7,7 +7,7 @@ See [the legacy fixture example](examples/pgbackfleet.example.yaml) and the [rea
 - `sites[]`: named site identities.
 - `hosts[]`: explicit execution and PostgreSQL hosts. SSH execution hosts use `address`, `transport: ssh`, `user`, optional `port`, optional `known_hosts_file`, and resource group references. pgBackFleet stores no keys or passwords.
 - `clusters[]`: `host_id` is the execution host; optional `postgres_host_id` identifies the database host. System ID and criticality are configured identifiers, not observed truth.
-- `targets[]`: stanza, pgBackRest config path, policy and logical repositories. `executable` can only be `pgbackrest` when specified.
+- `targets[]`: stanza, pgBackRest config path, policy and logical repositories. `executable` can only be `pgbackrest` when specified. Optional `wal_segment_size` is used by `--wal`: the value that `SHOW wal_segment_size` prints, from `1MB` to `1GB`; default `16MB`. With a wrong value the result can be `UNKNOWN`, or a gap can be reported that does not exist.
 - `repositories[]`: stable logical ID and positive pgBackRest index. `physical_id` names the shared physical repository; indexes do not imply independent storage.
 - `resources{}`: direct named capacities such as `global: {capacity: 8}`. Capacity must be positive and physical identities unique.
 - `resource_groups[]`: named storage/network/host/repository groups with optional positive `capacity` and `physical_id`; references are combined into weighted scheduler requirements.

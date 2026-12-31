@@ -11,6 +11,7 @@ Collection controls include `--max-concurrency`, `--per-host-concurrency`, and `
 - `config validate`: strict YAML and reference validation.
 - `inventory`: configured target/repository rows.
 - `collect`: explicit live metadata refresh; optional `--ingest-history --history-db FILE` enables SQLite creation/migrations and idempotent ingestion.
+- `collect --wal`, `explain --live --wal`: also check that the repository holds a file name for every WAL segment of each backup. See [WAL segment names](#wal-segment-names).
 - `status`: one row per configured target/repository with metadata and policy state.
 - `explain`: policy assessments and evidence for the selected target.
 - `tui`: offline, demo, or explicitly enabled live read-only interaction.
@@ -49,3 +50,20 @@ go run ./cmd/pgbackfleet collect --config fleet.yaml
 go run ./cmd/pgbackfleet collect --config fleet.yaml --ingest-history --history-db ./history.sqlite
 go run ./cmd/pgbackfleet schedule recommend --config fleet.yaml
 ```
+
+## WAL segment names
+
+`--wal` runs `info`, `repo-ls` and `info` again for each repository. It is off by default: on object storage, listing an archive costs requests and time. Each backup gets two results:
+
+- **Backup range:** from the first to the last WAL segment of the backup. A backup needs all of them to be consistent.
+- **Following range:** from the last segment of the backup to the first gap, or to the newest segment on the same timeline.
+
+| State | Meaning |
+|---|---|
+| `PRESENT` | A file name exists for every segment |
+| `GAP` | At least one segment is absent. The first one and the number are given; for the following range the number counts up to the newest segment |
+| `UNKNOWN` | It could not be evaluated; the reason is given |
+
+`PRESENT` does not say that files are intact, that a restore works or that point-in-time recovery is possible. A gap in a following range can be normal: pgBackRest removes WAL between older backups when `repo-retention-archive` is set. With several archiving processes, a segment near the newest one can be absent for a short time.
+
+The result is in the text output and in `wal_continuity` of the JSON report. It is not stored in the history, and it changes neither policy states nor the exit code. If the servers do not use 16 MiB segments, set [`wal_segment_size`](configuration-reference.md). The decision is [ADR 0015](adr/0015-wal-continuity-evidence.md).

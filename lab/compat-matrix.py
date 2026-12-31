@@ -3,8 +3,8 @@
 
 For each pair: build an image, create a full, differential and incremental
 backup in repository 1 and a full backup in repository 2, collect them with
-pgbackfleet over SSH, check every normalized field, and require a plan from the
-collected history. Only containers started by this run are removed.
+pgbackfleet over SSH, check every normalized field, remove one WAL segment and
+require `collect --wal` to name it, and require a plan from the collected history. Only containers started by this run are removed.
 """
 
 import argparse
@@ -92,6 +92,38 @@ def check_report(report, major, system_id):
                 if not backup.get("dependency_ids"):
                     problems.append(f"{name}: dependencies not resolved")
     return problems
+
+
+def check_wal(report, missing=None):
+    """Return the differences from a complete archive, or from one without the
+    segment `missing` in repository 1."""
+    problems = []
+    checks = {w.get("repository_index"): w for t in report.get("targets") or [] for w in t.get("wal_continuity") or []}
+    if sorted(checks, key=str) != sorted(EXPECTED_TYPES, key=str):
+        problems.append(f"WAL checked in repositories {sorted(checks, key=str)}, expected {sorted(EXPECTED_TYPES)}")
+    for index, check in checks.items():
+        backups = check.get("backups") or []
+        if len(backups) != len(EXPECTED_TYPES.get(index, [])):
+            problems.append(f"repo{index}: WAL checked for {len(backups)} backups")
+        gaps = set()
+        for backup in backups:
+            for key in ("backup_range", "following_range"):
+                result = backup.get(key) or {}
+                if result.get("state") == "GAP" and index == 1 and missing:
+                    gaps.add((result.get("first_missing"), result.get("missing")))
+                elif result.get("state") != "PRESENT":
+                    problems.append(f"repo{index} {backup.get('label')}: {key}={result}")
+        if index == 1 and missing and gaps != {(missing, 1)}:
+            problems.append(f"repo1: gaps {sorted(gaps, key=str)}, expected {missing}")
+    return problems
+
+
+def removable_segment(report):
+    """Return a segment of repository 1 that a backup needs and that is neither
+    the first nor the last one of the archive."""
+    backups = [b for t in report["targets"] for w in t["wal_continuity"] if w["repository_index"] == 1
+               for b in w["backups"]]
+    return backups[1]["backup_range"]["first"]
 
 
 def scheduled_jobs(plan):
@@ -225,6 +257,16 @@ def test_pair(major, package, image, binary, state, env):
         problems = check_report(report, major, system_id)
         if collected.returncode != 0:
             problems.append(f"collect exited {collected.returncode}")
+        def collect_wal(name):
+            text = run([binary, "collect", "--config", config, "--wal", "--json"], env=env, check=False).stdout
+            (work / name).write_text(text, encoding="utf-8")
+            return json.loads(text)
+
+        complete = collect_wal("collect-wal.json")
+        problems += check_wal(complete)
+        segment = removable_segment(complete)
+        inside("find", f"/repo/compat/repo1/archive/{STANZA}", "-name", f"{segment}-*", "-delete")
+        problems += check_wal(collect_wal("collect-wal-gap.json"), segment)
         planned = run([binary, "schedule", "recommend", "--config", config, "--history", history,
                        "--horizon", "30d", "--format", "json"], env=env)
         (work / "schedule.json").write_text(planned.stdout, encoding="utf-8")
