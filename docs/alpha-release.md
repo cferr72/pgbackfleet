@@ -33,7 +33,7 @@ Every other pair is untested. These rows record tested combinations; they do not
 - Missing, stale, conflicting or generation-incomplete evidence remains UNKNOWN. A differential or incremental request may become a full. The planner reserves full duration and resources only when the original policy allows that effective type and measured full duration evidence exists; otherwise it withholds the recommendation.
 - The independent scheduler validator rejects projected coverage when any required interval is uncovered, including the tail through the planning horizon. A projected job is not observed policy evidence.
 - Historical data is not automatically retained or deleted. Keep SQLite databases private and back them up before maintenance.
-- Backup windows support daily local times, not full calendar, holiday or cron rules.
+- Backup windows support local times, weekdays and dates listed by the operator, not cron rules or built-in holidays.
 - CI uses Go 1.27.5; the module minimum is Go 1.26.12 to include the patched standard library. Linux amd64 is the only alpha evaluation platform in scope.
 
 ## Publication checklist

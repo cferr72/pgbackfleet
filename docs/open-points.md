@@ -15,7 +15,6 @@ Evidence for OP-1 is in the [acceptance criteria](acceptance/phase7-acceptance-c
 | ID | Point | What closes it |
 |---|---|---|
 | OP-4 | Few PostgreSQL and pgBackRest pairs are tested, and only PostgreSQL 15 and 17 over live SSH | New rows with evidence in the [compatibility matrix](compatibility-matrix.md) |
-| OP-6 | Backup windows support only daily local times | A decision on the design in [ADR 0014](adr/0014-calendar-backup-windows.md) (proposed), then its implementation |
 
 ## Questions to decide
 

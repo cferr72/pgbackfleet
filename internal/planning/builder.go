@@ -128,7 +128,11 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 					issues = append(issues, Issue{"UNSCHEDULED", target.ID, repo.ID, requirement.Type, "no explicit resource requirements are configured"})
 					continue
 				}
-				windows, err := windowsFor(c.BackupWindows, target.Policy, loc, now, horizon)
+				if calendar := c.IncompleteCalendar(target.Policy, now.Add(horizon-1).In(loc)); calendar != "" && !deadline.After(now.Add(horizon)) {
+					issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, fmt.Sprintf("calendar %q is complete only through %s, before the end of the horizon; recommendation withheld", calendar, c.Calendars[calendar].CompleteThrough)})
+					continue
+				}
+				windows, err := windowsFor(c, target.Policy, loc, now, horizon)
 				if err != nil {
 					return s, issues, err
 				}
@@ -196,7 +200,11 @@ func Build(c config.Config, records []history.Record, now time.Time, horizon tim
 				issues = append(issues, Issue{"UNSCHEDULED", target.ID, repo.ID, requirement.Type, "no explicit resource requirements are configured"})
 				continue
 			}
-			windows, err := windowsFor(c.BackupWindows, target.Policy, loc, now, horizon)
+			if calendar := c.IncompleteCalendar(target.Policy, now.Add(horizon-1).In(loc)); calendar != "" && !completion.completed.Add(maxAge).After(now.Add(horizon)) {
+				issues = append(issues, Issue{"UNKNOWN", target.ID, repo.ID, requirement.Type, fmt.Sprintf("calendar %q is complete only through %s, before the end of the horizon; recommendation withheld", calendar, c.Calendars[calendar].CompleteThrough)})
+				continue
+			}
+			windows, err := windowsFor(c, target.Policy, loc, now, horizon)
 			if err != nil {
 				return s, issues, err
 			}
@@ -616,21 +624,27 @@ func requirementsFor(c config.Config, t config.Target, r config.Repository, grou
 	return out, nil
 }
 
-// windowsFor expands the daily windows of a policy that intersect the horizon.
-// The scheduler reads an empty list as "no restriction", so when the policy has
-// windows but none intersects, the next one is returned to keep the restriction.
-func windowsFor(ws []config.BackupWindow, policy string, loc *time.Location, now time.Time, h time.Duration) ([]scheduler.Window, error) {
+// windowsFor expands the windows of a policy that intersect the horizon. The
+// scheduler reads an empty list as "no restriction", so when the policy has
+// windows but none intersects, one after the horizon is returned instead.
+func windowsFor(c config.Config, policy string, loc *time.Location, now time.Time, h time.Duration) ([]scheduler.Window, error) {
 	out := []scheduler.Window{}
 	var next scheduler.Window
-	for _, w := range ws {
+	restricted := false
+	for _, w := range c.BackupWindows {
 		if w.Policy != policy {
 			continue
 		}
+		restricted = true
 		sh, _ := time.Parse("15:04", w.Start)
 		eh, _ := time.Parse("15:04", w.End)
 		local := now.In(loc)
 		for day := -1; time.Duration(day)*24*time.Hour <= h+24*time.Hour; day++ {
-			d := local.AddDate(0, 0, day)
+			// Noon exists on every date, so a time change cannot move the date.
+			d := time.Date(local.Year(), local.Month(), local.Day()+day, 12, 0, 0, 0, loc)
+			if !c.WindowStartsOn(w, d) {
+				continue
+			}
 			start, err := resolveCivilTime(d.Year(), d.Month(), d.Day(), sh.Hour(), sh.Minute(), loc)
 			if err != nil {
 				return nil, fmt.Errorf("backup window %q start: %w", w.Policy, err)
@@ -654,7 +668,13 @@ func windowsFor(ws []config.BackupWindow, policy string, loc *time.Location, now
 			}
 		}
 	}
-	if len(out) == 0 && !next.Start.IsZero() {
+	if len(out) == 0 && restricted {
+		if next.Start.IsZero() {
+			// No window starts within a day after the horizon either. Nothing
+			// can finish inside the horizon in an interval that starts at its end.
+			end := now.Add(h).UTC()
+			next = scheduler.Window{Start: end, End: end.Add(time.Minute)}
+		}
 		out = append(out, next)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Start.Before(out[j].Start) })

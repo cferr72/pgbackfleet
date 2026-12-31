@@ -117,3 +117,46 @@ resources: {global: {capacity: 8, physical_id: fleet-concurrency}}
 		}
 	}
 }
+
+func TestDecodeValidatesWindowDays(t *testing.T) {
+	base := `schema_version: 2
+fleet: {id: fleet-a}
+hosts: [{id: exec}]
+clusters: [{id: c, host_id: exec}]
+targets: [{id: t, execution_host: exec, cluster_id: c, stanza: main, config_path: /etc/pgbackrest.conf, policy: p, repositories: [{id: repo, pgbackrest_index: 1}]}]
+policies: {p: {full_max_age: 24h}}
+calendars: {holidays: {dates: [2027-01-01, "2027-01-06"], complete_through: 2027-12-31}}
+backup_windows: [{policy: p, start: "22:00", end: "06:00", days: [mon, fri], except: [holidays]}, {policy: p, start: "08:00", end: "20:00", only: [holidays]}]
+`
+	c, err := Decode(strings.NewReader(base))
+	if err != nil {
+		t.Fatalf("valid calendar config rejected: %v", err)
+	}
+	if got := c.Calendars["holidays"]; len(got.Dates) != 2 || got.Dates[0] != "2027-01-01" || got.CompleteThrough != "2027-12-31" {
+		t.Fatalf("dates changed while decoding: %+v", got)
+	}
+	for _, tc := range []struct{ name, old, new, want string }{
+		{"unknown weekday", "[mon, fri]", "[monday]", "unknown weekday"},
+		{"empty weekdays", "[mon, fri]", "[]", "days must not be empty"},
+		{"repeated weekday", "[mon, fri]", "[mon, mon]", "twice"},
+		{"unknown except calendar", "except: [holidays]", "except: [other]", "unknown calendar"},
+		{"unknown only calendar", "only: [holidays]", "only: [other]", "unknown calendar"},
+		{"empty only", "only: [holidays]", "only: []", "only must not be empty"},
+		{"invalid date", "2027-01-01", "2027-02-30", "must be YYYY-MM-DD"},
+		{"repeated date", "2027-01-01", "2027-01-06", "listed twice"},
+		{"date not covered", "2027-01-01", "2028-01-01", "after complete_through"},
+		{"missing coverage", ", complete_through: 2027-12-31", "", "complete_through must be"},
+		{"invalid calendar id", "{holidays: {dates", "{\"a b\": {dates: [], complete_through: 2027-12-31}, holidays: {dates", "invalid calendar id"},
+		{"old schema", "schema_version: 2", "schema_version: 1", "require schema_version 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := strings.Replace(base, tc.old, tc.new, 1)
+			if changed == base {
+				t.Fatal("test case did not change the configuration")
+			}
+			if _, err := Decode(strings.NewReader(changed)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

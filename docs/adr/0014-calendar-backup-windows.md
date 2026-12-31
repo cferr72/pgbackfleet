@@ -1,11 +1,11 @@
 # ADR 0014: Weekdays and date lists for backup windows
 
-- Status: Proposed on 2026-12-31. Design for open point OP-6. Nothing is implemented.
+- Status: Accepted on 2026-12-31. Answers open point OP-6.
 - Context:
   - A backup window is a policy plus a daily local start and end. Rules such as "only at weekends", "not on the last working day of the month" or "longer on holidays" cannot be written.
   - `blackouts[]` can exclude single periods, but only as absolute instants for the whole fleet, and it cannot add time.
   - The scheduler works on UTC intervals and knows no calendar. The planning builder expands local windows ([Phase 2 design](../phase2-scheduler-design.md)). This can stay as it is.
-- Proposed decision:
+- Decision:
   1. Add optional keys to `backup_windows[]`, and named date lists under `calendars`:
 
      ```yaml
@@ -23,7 +23,7 @@
   4. Dates are written out by the operator. `complete_through` is required and is the last date the list covers. If the horizon goes past it, the affected obligations are reported as `UNKNOWN` instead of treating later dates as normal days.
   5. A policy with windows stays restricted when none of them falls inside the horizon. Its jobs are unscheduled with a reason, never placed at any time.
   6. Nonexistent and ambiguous local times are still rejected, but only on dates on which the window applies.
-  7. The keys need `schema_version: 2`. Unknown calendar names, invalid or duplicate dates, and unknown or empty weekday lists are configuration errors.
+  7. The keys need `schema_version: 2`. Unknown calendar names, invalid or duplicate dates, dates after `complete_through`, and unknown, duplicate or empty list values are configuration errors.
 - Rejected:
   - Cron or iCalendar rules: they are hard to review, and need a parser and more rules for time zones and intervals.
   - Built-in or downloaded holidays: they differ by region and company, change over time, and would add a dependency or network access.
@@ -36,4 +36,4 @@
   - Older versions reject a configuration with the new keys, because unknown keys are errors. They do not ignore the limits silently.
   - Fewer windows can make a policy impossible to meet, for example a 24-hour maximum age with weekend windows. The plan shows this as unscheduled jobs; the configuration check does not detect it.
   - Operators must extend the date lists, normally once a year.
-- Tests needed: each key alone and combined, a window that crosses midnight into an excluded date, time changes on applied and skipped dates, a horizon past `complete_through`, a horizon without any window, and identical plans for configurations without the new keys.
+- Tests: each key alone and combined, a window that crosses midnight into an excluded date, time changes on applied and skipped dates, a horizon past `complete_through`, a horizon without any window, and identical plans for configurations without the new keys.
