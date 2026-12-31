@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When a live collection was refused before pgBackRest started, for example because the config include directory does not exist, the report only said `collection or metadata normalization failed`. It now gives the reason, without paths or configuration values.
 - `collect`, `status --live` and `explain --live` ignored `--repository` for targets that have the repository: they contacted all repositories of those targets. Now only the named one is contacted. As with fixtures, policy rules for the other repositories are `UNKNOWN`, so the exit code can become 3.
 - `collect --wal` and `explain --live --wal` report, for each backup, whether the repository holds a file name for every WAL segment the backup needs, and how far the WAL after it is continuous. `pgbackrest info` does not show such gaps. Without `--wal` commands and output do not change. The check reads names only and does not prove recovery. It adds `repo-ls` to the allowed pgBackRest commands, so a restricted SSH wrapper must allow it. New optional target key `wal_segment_size`; earlier versions reject a configuration that has it. Closes open point OP-9; see [WAL segment names](docs/cli-reference.md#wal-segment-names).
 - The release build also produces an archive for Linux arm64. CI runs all tests on an arm64 machine, and each packaged binary runs on its own architecture before anything is signed. No published release contains an arm64 archive yet. Closes open point OP-10.
