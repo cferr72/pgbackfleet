@@ -501,6 +501,45 @@ The [acceptance criteria](../acceptance/phase7-acceptance-criteria.md) still mar
 - The SSH endpoints are eight local containers that emulate pgBackRest responses. It is not evidence for 250 separate hosts.
 - Goroutines after completed refreshes were counted with 8 targets, and after cancelled ones with 250.
 - A TUI on this history needed about 15 s to start, and about 7.6 s to calculate a plan each time the Scheduler or Resources screen was opened. Keys work during the calculation. There is no limit for these times. Both were reduced afterwards: in [two runs each](../../reports/phase7h/tui-250-startup.json) the start took 13.2 and 14.7 s before and 8.5 s after, and a current plan is no longer calculated again. The first plan can take longer (about 9.1 s) while the integrity check still runs in the background. The highest key response was 49.7 ms, P95 34.4 ms.
-- Nothing was measured at 500 or 1,000 targets.
+- Nothing was measured at 500 or 1,000 targets in this campaign; see the [next section](#500-and-1000-target-measurements-2026-12-31).
 
 The fleet decisions were reviewed against this evidence on 2026-12-31: see the [fleet decisions](../acceptance/phase7-acceptance-criteria.md#fleet-decisions-of-2026-12-31).
+
+### 500 and 1,000 target measurements (2026-12-31)
+
+The same criteria were measured at 500 and 1,000 targets, on commit `25b2847` for the collection and with the corrections below for the TUI. Same hardware: 4 cores, 8 threads, 31 GiB RAM. There is no separate limit for 500 targets; the limits of 1,000 targets are shown.
+
+| Criterion | Limit | 500 targets | 1,000 targets |
+|---|---:|---:|---:|
+| Collection, clean LAN and Regional profiles, 8 runs each | 180 s | 20.2–49.2 s | 42.5–97.0 s |
+| Collection peak RSS | 500 MiB | 49.4 MiB | 98.7 MiB |
+| TUI interaction P95, 54 key presses | 50 ms | 33.3 ms (highest 33.8 ms) | 33.7 ms (highest 50.2 ms) |
+| Cancellation until no SSH process is left, 10 cycles | 1 s | 30.5 ms | 33.4 ms |
+| Goroutines after 2 / 20 cancelled refreshes | no growth | not measured | 24 / 24 |
+
+**Corrections.** Before them the P95 at 500 targets was 49.8 ms, and at 1,000 targets the plan was not ready after 120 s, so the measurement could not be completed.
+
+- The TUI calculated its eleven strategies one after the other. They now run in parallel on half of the processors.
+- Every drawing calculated a fingerprint of the complete planning input. It is now kept until the input is replaced.
+- The Resources screen read the whole plan once for each resource. It now reads it once for all. One drawing at 1,000 targets went from 77 to 23 ms.
+
+| | 500 targets | 1,000 targets |
+|---|---:|---:|
+| Backup observations in the history | 808,080 | 1,616,160 |
+| Jobs in 30 days | 4,000 | 8,000 |
+| First plan, before / after | 37.9 / 20.0 s | more than 120 / 68.6 s |
+| Start, after | 16.9 s | 37.8 s |
+| TUI resident memory with a plan, after | 174.6 MiB | 315.2 MiB |
+
+There is no limit for the start and for the plan. Keys work during the calculation. The time of one strategy still grows faster than the number of jobs; that was not corrected.
+
+**Method.** `scripts/phase7-transport-campaign.py`, `scripts/phase7-tui-acceptance.py`, and `scripts/phase7-clone-fleet.py`, which makes the larger fleets from the history of the 24-hour soak. Records: [collection](../../reports/phase7i/ssh-500-1000.jsonl), [TUI](../../reports/phase7i/tui-500-1000.json). As at 250 targets, the collections ended with exit code 2 because the emulated backup is older than the policy allows; all repositories answered in every run.
+
+**What this does not show.**
+
+- The history is synthetic: two or four copies of 250 collected targets, with identical times and sizes. It has the size of a large fleet, not its variety, and it does not close OP-1.
+- The SSH endpoints are eight local containers that emulate pgBackRest responses, not 500 or 1,000 hosts.
+- Goroutines after 30 completed refreshes were counted with 8 targets only (24 / 24).
+- There was no soak at these sizes, the degraded network profile was not run, and scheduler memory was not measured again.
+
+The fleet decisions do not change: 500 and 1,000 targets remain NO-GO until the owner reviews this evidence.
