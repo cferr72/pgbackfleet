@@ -615,8 +615,13 @@ func requirementsFor(c config.Config, t config.Target, r config.Repository, grou
 	sort.Slice(out, func(i, j int) bool { return out[i].ResourceID < out[j].ResourceID })
 	return out, nil
 }
+
+// windowsFor expands the daily windows of a policy that intersect the horizon.
+// The scheduler reads an empty list as "no restriction", so when the policy has
+// windows but none intersects, the next one is returned to keep the restriction.
 func windowsFor(ws []config.BackupWindow, policy string, loc *time.Location, now time.Time, h time.Duration) ([]scheduler.Window, error) {
 	out := []scheduler.Window{}
+	var next scheduler.Window
 	for _, w := range ws {
 		if w.Policy != policy {
 			continue
@@ -638,10 +643,19 @@ func windowsFor(ws []config.BackupWindow, policy string, loc *time.Location, now
 			if err != nil {
 				return nil, fmt.Errorf("backup window %q end: %w", w.Policy, err)
 			}
-			if end.After(now) && start.Before(now.Add(h)) {
-				out = append(out, scheduler.Window{Start: start.UTC(), End: end.UTC()})
+			if !end.After(now) {
+				continue
+			}
+			window := scheduler.Window{Start: start.UTC(), End: end.UTC()}
+			if start.Before(now.Add(h)) {
+				out = append(out, window)
+			} else if next.Start.IsZero() || window.Start.Before(next.Start) {
+				next = window
 			}
 		}
+	}
+	if len(out) == 0 && !next.Start.IsZero() {
+		out = append(out, next)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Start.Before(out[j].Start) })
 	return out, nil
