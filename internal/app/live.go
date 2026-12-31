@@ -33,6 +33,9 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 	tasks := []liveTask{}
 	for _, t := range targets {
 		for _, r := range t.Repositories {
+			if opt.Repository != "" && r.ID != opt.Repository {
+				continue
+			}
 			tasks = append(tasks, liveTask{t, r})
 		}
 	}
@@ -164,6 +167,9 @@ func collectLive(ctx context.Context, c config.Config, targets []config.Target, 
 		}
 		tr := TargetReport{Target: target, State: policy.Unknown}
 		for _, repo := range target.Repositories {
+			if opt.Repository != "" && repo.ID != opt.Repository {
+				continue
+			}
 			x, ok := got[key{target.ID, repo.ID}]
 			if !ok {
 				x = liveResult{task: liveTask{target, repo}, err: errors.New("collection cancelled")}
