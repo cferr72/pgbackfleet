@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Differential and incremental backups made by pgBackRest 2.42 or earlier could be reported with an `INCONSISTENT` chain although they were healthy, because those versions write a different `reference` list. Such backups did not count as recent backups in the policy evaluation. The list is now read according to the version that made each backup. Other versions are not affected. See [reference lists by version](docs/metadata-compatibility.md#reference-lists-by-version).
+- PostgreSQL 14 to 19 and pgBackRest 2.40 to 2.60.2 were tested in 15 pairs with live SSH collection, history and planning; earlier only PostgreSQL 15 and 17 with pgBackRest 2.60.1 were. The new script `lab/compat-matrix.py` repeats the campaign. No behavior change. Closes open point OP-4; see the [compatibility matrix](docs/compatibility-matrix.md#pair-campaign).
 - Backup windows can be limited to weekdays (`days`) and to dates in named lists (`except`, `only`, `calendars`). Each list states the last date it covers; when the horizon goes past it, the affected obligations are `UNKNOWN`. Existing configurations do not change. Earlier versions reject a configuration with the new keys. Closes open point OP-6; see [ADR 0014](docs/adr/0014-calendar-backup-windows.md).
 - In time zones that change time at midnight, such as `America/Havana`, a plan made between 00:00 and 01:00 could lack the backup window of the day of the spring change.
 - With a planning horizon shorter than a day, for example `--horizon 2h`, a policy whose backup windows all fell outside the horizon was planned as if it had no window, and `schedule validate` did not report it. Such jobs now stay unscheduled. Horizons of 24 hours or more always contain a daily window and are not affected.

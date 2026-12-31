@@ -12,9 +12,7 @@ Evidence for OP-1 is in the [acceptance criteria](acceptance/phase7-acceptance-c
 
 ## Work to do
 
-| ID | Point | What closes it |
-|---|---|---|
-| OP-4 | Few PostgreSQL and pgBackRest pairs are tested, and only PostgreSQL 15 and 17 over live SSH | New rows with evidence in the [compatibility matrix](compatibility-matrix.md) |
+None at the moment.
 
 ## Questions to decide
 
