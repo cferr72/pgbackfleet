@@ -10,8 +10,9 @@ import (
 )
 
 func (m Model) Init() tea.Cmd {
+	check := m.checkHistory()
 	if m.LiveEnabled {
-		cmds := []tea.Cmd{func() tea.Msg { return startLiveRefreshMsg{} }}
+		cmds := []tea.Cmd{check, func() tea.Msg { return startLiveRefreshMsg{} }}
 		if m.RefreshInterval > 0 {
 			delay := m.RefreshInterval
 			if !m.NextRefreshAt.IsZero() {
@@ -25,10 +26,20 @@ func (m Model) Init() tea.Cmd {
 		}
 		return tea.Batch(cmds...)
 	}
-	return nil
+	return check
 }
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case historyCheckResultMsg:
+		m.Dataset.HistoryIssues, m.Dataset.HistoryCheckPending = v.issues, false
+		previous := m.Diagnostics
+		m.updateDiagnostics()
+		for _, row := range previous {
+			if row.Code == "calculation_failed" {
+				m.Diagnostics = append(m.Diagnostics, row)
+			}
+		}
+		return m, nil
 	case startLiveRefreshMsg:
 		return m, m.beginRefresh()
 	case periodicRefreshMsg:
@@ -78,7 +89,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.report.Cancelled {
 			m.RefreshError = "live refresh cancelled; retained observations are marked stale"
 		}
-		m.Diagnostics = collectDiagnostics(m.Dataset, m.Schedule)
+		m.updateDiagnostics()
 		if m.Screen == "Scheduler" || m.Screen == "Resources" {
 			return m, tea.Batch(m.beginSchedule(), m.schedulePeriodicRefresh())
 		}
@@ -246,15 +257,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Quit {
 			return m, tea.Quit
 		}
-		if (oldScreen == "Scheduler" || oldScreen == "Resources") && oldScreen != m.Screen {
-			m.cancelSchedule()
+		if !showsPlan(m.Screen) {
+			if showsPlan(oldScreen) {
+				m.cancelSchedule()
+			}
+			return m, nil
 		}
-		if (m.Screen == "Scheduler" || m.Screen == "Resources") && (oldScreen != m.Screen || oldHorizon != m.Horizon) {
+		if oldHorizon != m.Horizon {
+			return m, m.beginSchedule()
+		}
+		// A plan that is current, or already being calculated, is kept.
+		if oldScreen != m.Screen && !m.Calculating && !scheduleIsCurrent(m) {
 			return m, m.beginSchedule()
 		}
 	}
 	return m, nil
 }
+
+func showsPlan(screen string) bool { return screen == "Scheduler" || screen == "Resources" }
 
 func refreshReportFailed(report app.Report) bool {
 	return report.Cancelled || len(report.CollectionErrors) > 0

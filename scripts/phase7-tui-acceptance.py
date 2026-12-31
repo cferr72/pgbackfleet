@@ -159,10 +159,11 @@ def measure_navigation(binary: Path, arguments: list[str], rounds: int, horizon_
                         if line and "calculating" in line:
                             schedule.append(session.wait_context(lambda text: "calculating" not in text, 120, "schedule"))
                             session.drain(0.2)
-                            for _ in range(FOCUS_CHANGES):
-                                session.send("\t")
-                                focus.append(session.wait_context(lambda text: "focus" in text, 30, "focus change"))
-                                session.drain(0.1)
+                        # A plan that is still current is shown without a new calculation.
+                        for _ in range(FOCUS_CHANGES):
+                            session.send("\t")
+                            focus.append(session.wait_context(lambda text: "focus" in text, 30, "focus change"))
+                            session.drain(0.1)
                     session.drain(0.1)
             switches = [value for item in latency.values() for value in item]
             values = switches + focus

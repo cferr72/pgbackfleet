@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The TUI calculated the plan again each time the Scheduler or Resources screen was opened, which took about 7.5 s with 250 targets and 2,000 jobs. A plan that still matches its input and horizon is now shown again at once, with the strategy that was selected.
+- A TUI opened with `--history-db` waited for an integrity check of the whole database before the first screen. The check now runs in the background, and Diagnostics shows an `INFO` line until it ends. With a history of 1.1 GB the first screen appears after 8.5 s instead of 13 to 15 s.
+- After a live refresh in the TUI, the Diagnostics screen went back to the diagnostics of the program start when the next plan was ready, so the collection errors of the refresh disappeared.
 - The TUI answered slowly on the Scheduler and Diagnostics screens of a large plan. With 250 targets and 2,000 jobs, the P95 time from a key press to the new screen went from 100 to 34 ms.
 - After each live refresh in a TUI opened with `--history-db`, keys had no effect until an integrity check of the whole database ended: about 6 s for a history of 1.1 GB. The check now runs only when the history is loaded.
 - The Diagnostics screen did not show a damaged history database, because the result of the integrity check was ignored. It is now an `ERROR`. `history check` was not affected.

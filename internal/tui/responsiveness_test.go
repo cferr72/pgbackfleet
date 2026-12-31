@@ -79,7 +79,7 @@ func TestDamagedHistoryIsReportedInDiagnostics(t *testing.T) {
 	store := openTestHistory(t)
 	d, _ := liveFleet(time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
 	d.Store = store
-	d.HistoryIssues = historyIssues(store)
+	d.HistoryIssues = historyIssues(context.Background(), store)
 	if rows := integrityDiagnostics(collectDiagnostics(d, nil)); len(rows) != 0 {
 		t.Fatalf("healthy history reported as damaged: %+v", rows)
 	}
@@ -96,7 +96,7 @@ func TestDamagedHistoryIsReportedInDiagnostics(t *testing.T) {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
-	d.HistoryIssues = historyIssues(store)
+	d.HistoryIssues = historyIssues(context.Background(), store)
 	rows := integrityDiagnostics(collectDiagnostics(d, nil))
 	if len(rows) != 1 || rows[0].Severity != "ERROR" || !strings.Contains(rows[0].Message, "damaged.a") {
 		t.Fatalf("damaged history diagnostics = %+v, want one ERROR that names damaged.a", rows)

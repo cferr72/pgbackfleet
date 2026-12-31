@@ -42,9 +42,11 @@ type Dataset struct {
 	Diagnostics   []Diagnostic
 	Scenario      scheduler.Scenario
 	Close         func() error
-	// HistoryIssues is the result of the integrity check made when the history
-	// was loaded. The check reads the whole database, so it is not repeated.
+	// HistoryIssues is the result of the integrity check of the history. The
+	// check reads the whole database, so it is made once, in the background.
 	HistoryIssues []string
+	// HistoryCheckPending is true until that check has ended.
+	HistoryCheckPending bool
 }
 type StrategyResult struct {
 	Name            string
@@ -197,7 +199,7 @@ func LoadDemo(clusters int) (*Dataset, error) {
 	}
 	d := &Dataset{Config: c, Report: report, Records: records, PolicyHistory: policyHistory, Store: store, Now: demoAt, Synthetic: true, TempDir: temp, Scenario: scenario}
 	d.Close = func() error { e := store.Close(); cleanup(); return e }
-	d.HistoryIssues = historyIssues(d.Store)
+	d.HistoryIssues = historyIssues(context.Background(), d.Store)
 	d.Diagnostics = collectDiagnostics(d, nil)
 	d.Diagnostics = append(d.Diagnostics, importDiagnostics...)
 	return d, nil
@@ -241,7 +243,7 @@ func LoadConfigured(path, fixtureDir, historyPath string) (*Dataset, error) {
 			return nil, err
 		}
 	}
-	d.HistoryIssues = historyIssues(d.Store)
+	d.HistoryCheckPending = d.Store != nil
 	d.Diagnostics = collectDiagnostics(d, nil)
 	return d, nil
 }
@@ -690,11 +692,11 @@ func inputFingerprint(d *Dataset) string {
 
 // historyIssues checks the history database. SQLite reports damage in the result
 // rows; a healthy database gives the single row "ok".
-func historyIssues(store *history.Store) []string {
+func historyIssues(ctx context.Context, store *history.Store) []string {
 	if store == nil {
 		return nil
 	}
-	rows, err := store.IntegrityCheck(context.Background())
+	rows, err := store.IntegrityCheck(ctx)
 	if err != nil {
 		return []string{err.Error()}
 	}
@@ -735,6 +737,9 @@ func collectDiagnostics(d *Dataset, snap *ScheduleSnapshot) []Diagnostic {
 					out = append(out, Diagnostic{sev, "policy", string(a.State), tr.Target.ID, tr.Target.ClusterID, a.RepositoryID, a.Metric + ": " + a.Reason})
 				}
 			}
+		}
+		if d.HistoryCheckPending {
+			out = append(out, Diagnostic{"INFO", "history", "integrity_check_running", "", "", "", "the integrity check of the history database has not ended yet"})
 		}
 		if len(d.HistoryIssues) > 0 {
 			out = append(out, Diagnostic{"ERROR", "history", "integrity", "", "", "", strings.Join(d.HistoryIssues, "; ")})
