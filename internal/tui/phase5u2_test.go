@@ -215,7 +215,7 @@ func TestFinalReviewOutcomeCountsEvents(t *testing.T) {
 		Missed:     1,
 	}}
 	var b strings.Builder
-	writeOutcomeSummary(&b, r)
+	writeOutcomeSummary(&b, Model{Schedule: &ScheduleSnapshot{}}, r)
 	for _, want := range []string{"completed jobs=1", "missed obligations=1", "External reservations=1", "failed or incomplete attempts=2"} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("missing %s in %s", want, b.String())

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -77,5 +78,81 @@ func TestResourcePeaksCoverEveryResourceInOnePass(t *testing.T) {
 		if peaks[id] != peak {
 			t.Errorf("%s: peaks %+v, want %+v", id, peaks[id], peak)
 		}
+	}
+}
+
+// largePlanModel shows the plan of 1,000 targets with 8,000 jobs.
+func largePlanModel() Model {
+	at := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	d, _ := liveFleet(at)
+	m := NewDatasetModel(d)
+	m.Width, m.Height = 160, 45
+	var resources []scheduler.Resource
+	for i := range 20 {
+		resources = append(resources, scheduler.Resource{ID: fmt.Sprintf("resource-%02d", i), Capacity: 4})
+	}
+	result := StrategyResult{Name: "edf", Algorithm: scheduler.EDF, Simulated: true}
+	for i := range 8000 {
+		id := fmt.Sprintf("job-%04d", i)
+		start := at.Add(time.Duration(i) * 5 * time.Minute)
+		need := []scheduler.Requirement{{ResourceID: resources[i%4].ID, Units: 1}, {ResourceID: resources[4+i%16].ID, Units: 1}}
+		result.Jobs = append(result.Jobs, scheduler.Job{ID: id, Requirements: need})
+		result.Plan.Decisions = append(result.Plan.Decisions, scheduler.Decision{JobID: id, Scheduled: true, Start: start, Finish: start.Add(30 * time.Minute)})
+		result.Simulation.Executions = append(result.Simulation.Executions, simulation.Execution{JobID: id, Attempt: 1, Start: start, Finish: start.Add(20 * time.Minute), Requirements: need})
+		result.Simulation.Events = append(result.Simulation.Events, simulation.Event{Kind: "completed", JobID: id, Attempt: 1})
+	}
+	m.Schedule = &ScheduleSnapshot{Horizon: horizonDuration(m.Horizon), InputFingerprint: inputFingerprint(d), Generation: m.Generation, GeneratedAt: at, Scenario: scheduler.Scenario{GeneratedAt: at, Resources: resources}, Results: []StrategyResult{result}}
+	return m
+}
+
+func BenchmarkResourcesViewOnALargePlan(b *testing.B) {
+	m := largePlanModel()
+	m.Screen = "Resources"
+	for b.Loop() {
+		_ = m.View()
+	}
+}
+
+func TestResourceUseIsReadAgainForAnotherPlan(t *testing.T) {
+	m := largePlanModel()
+	result := m.Schedule.Results[0]
+	use := resourceUseOf(m, result)
+	if again := resourceUseOf(m, result); again != use {
+		t.Fatal("the use of the same plan was calculated again")
+	}
+	if want := resourcePeaks(m, result); len(want) != 20 || !reflect.DeepEqual(use.peaks, want) {
+		t.Fatalf("peaks %v, want %v", use.peaks, want)
+	}
+	first := result.Jobs[0].Requirements[0].ResourceID
+	other := result
+	other.Plan.Decisions = append([]scheduler.Decision(nil), result.Plan.Decisions[1:2]...)
+	other.Simulation.Executions = nil
+	if peak := resourceUseOf(m, other).peaks[first]; peak != (resourcePeak{}) {
+		t.Fatalf("another plan shows the old peak %+v", peak)
+	}
+	m.Schedule.Scenario.Reservations = []scheduler.Reservation{{ID: "r", Start: m.Schedule.GeneratedAt, End: m.Schedule.GeneratedAt.Add(time.Hour), Requirements: []scheduler.Requirement{{ResourceID: first, Units: 9}}}}
+	if peak := resourceUseOf(m, other).peaks[first]; peak.planned != 9 {
+		t.Fatalf("a new reservation is not in the peak %+v", peak)
+	}
+	m.Schedule = &ScheduleSnapshot{Scenario: m.Schedule.Scenario}
+	if resourceUseOf(m, result) == use {
+		t.Fatal("another snapshot shows the use of the old one")
+	}
+}
+
+func TestAttemptCountsFollowTheSimulation(t *testing.T) {
+	m := largePlanModel()
+	result := m.Schedule.Results[0]
+	counts := attemptCountsOf(m, result)
+	if counts.completed != 8000 || counts.external != 0 || counts.incomplete != 0 {
+		t.Fatalf("counts %d/%d/%d, want 8000/0/0", counts.completed, counts.external, counts.incomplete)
+	}
+	if attemptCountsOf(m, result) != counts {
+		t.Fatal("the same simulation was counted again")
+	}
+	result.Simulation.Events = append([]simulation.Event{{Kind: "completed", JobID: "r", External: true}}, result.Simulation.Events[1:]...)
+	result.Simulation.Executions = append([]simulation.Execution{{JobID: "r", External: true}}, result.Simulation.Executions...)
+	if counts = attemptCountsOf(m, result); counts.completed != 7999 || counts.external != 1 || counts.incomplete != 1 {
+		t.Fatalf("counts %d/%d/%d, want 7999/1/1", counts.completed, counts.external, counts.incomplete)
 	}
 }
