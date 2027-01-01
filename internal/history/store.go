@@ -25,7 +25,10 @@ import (
 
 const SchemaVersion = 1
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB   *sql.DB
+	path string
+}
 
 type PolicyAssessment struct {
 	ID, TargetID, PolicyID string
@@ -53,11 +56,14 @@ func Open(path string) (*Store, error) {
 	// WAL lets a long, consistent read transaction coexist with ingestion from
 	// another process. Without it SQLite's rollback journal would hold writers
 	// behind a full-history export.
-	if _, err = db.ExecContext(context.Background(), `PRAGMA journal_mode=WAL`); err != nil {
+	if err = waitForRecovery(func() error {
+		_, e := db.ExecContext(context.Background(), `PRAGMA journal_mode=WAL`)
+		return e
+	}); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("enable SQLite WAL for concurrent history readers: %w", err)
 	}
-	s := &Store{DB: db}
+	s := &Store{DB: db, path: abs}
 	if err = s.Migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, err
@@ -90,11 +96,15 @@ func OpenReadOnly(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err = db.Ping(); err != nil {
+	// The first read of the file recovers the write-ahead log, or waits for it.
+	if err = waitForRecovery(func() error {
+		var version int
+		return db.QueryRowContext(context.Background(), `PRAGMA schema_version`).Scan(&version)
+	}); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{DB: db}, nil
+	return &Store{DB: db, path: abs}, nil
 }
 
 func secureWritablePath(path string) error {
@@ -117,7 +127,15 @@ func secureWritablePath(path string) error {
 	}
 	return nil
 }
-func (s *Store) Close() error { return s.DB.Close() }
+
+// Close closes the database and returns the space of a large write-ahead log.
+func (s *Store) Close() error {
+	if err := s.DB.Close(); err != nil {
+		return err
+	}
+	reclaimWAL(s.path)
+	return nil
+}
 
 func (s *Store) Migrate(ctx context.Context) error {
 	tx, err := s.DB.BeginTx(ctx, nil)

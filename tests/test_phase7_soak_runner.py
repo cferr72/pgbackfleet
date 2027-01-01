@@ -80,6 +80,31 @@ class Phase7SoakRunnerTest(unittest.TestCase):
             self.assertEqual(audit.call_args.args[1:], (4000, 3000))
             self.assertEqual(json.loads((root / "state" / "run.json").read_text())["targets"], 500)
 
+    def test_records_the_write_ahead_log_and_stops_when_it_is_not_reclaimed(self):
+        for size, passes in ((0, True), (SOAK.MAX_WAL_BYTES + 1, False)):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with (root / "db-wal").open("wb") as stream:
+                    stream.truncate(size)
+                args = (root / "binary", root / "normal", root / "fault", root / "db", root / "state")
+
+                def run_logged(command, stdout, *_):
+                    if str(stdout).endswith("-schedule.json"):
+                        stdout.write_text(json.dumps({"results": [{"plan": {}}]}))
+                    return 0, {}
+
+                with patch.object(SOAK, "run_logged", side_effect=run_logged), \
+                     patch.object(SOAK, "CHECKPOINT_HOURS", (0,)), \
+                     patch.object(SOAK, "check_schedule", return_value={}), \
+                     patch.object(SOAK, "check_independent_validation"):
+                    if passes:
+                        self.assertEqual(SOAK.run_soak(*args, duration_hours=0, interval_seconds=0), 0)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "write-ahead log"):
+                            SOAK.run_soak(*args, duration_hours=0, interval_seconds=0)
+                row = json.loads((root / "state" / "checkpoints.jsonl").read_text().splitlines()[0])
+                self.assertEqual(row["wal_bytes"], size)
+
     def test_restart_cycle_counter_ignores_checkpoint_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             rows = Path(temporary) / "checkpoints.jsonl"
