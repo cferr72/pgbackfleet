@@ -24,6 +24,7 @@ type engine struct {
 	scenario         Scenario
 	resources        map[string]Resource
 	calendars        map[string]*calendar
+	gaps             map[string][]*gapIndex
 	decisions        map[string]Decision
 	latestCompletion map[string]time.Time
 	end              time.Time
@@ -344,6 +345,17 @@ func (e *engine) reserve(id string, start, end time.Time, reqs []Requirement) {
 			e.calendars[q.ResourceID] = cal
 		}
 		cal.insert(allocation{start.UTC(), end.UTC(), q.Units, id})
+		e.updateGaps(q.ResourceID, start, end)
+	}
+}
+
+// release undoes reserve.
+func (e *engine) release(id string, start, end time.Time, reqs []Requirement) {
+	for _, q := range reqs {
+		if cal := e.calendars[q.ResourceID]; cal != nil {
+			cal.remove(allocation{start: start, end: end, units: q.Units, id: id})
+			e.updateGaps(q.ResourceID, start, end)
+		}
 	}
 }
 func (e *engine) place(j Job, index int, alg Algorithm) error {
@@ -401,7 +413,7 @@ func (e *engine) place(j Job, index int, alg Algorithm) error {
 			} else if overlapsBlackout(targetStart, targetStart.Add(reserved), j.Blackouts) {
 				cadenceShiftReason = "target overlaps a configured blackout"
 			}
-			candidate, ok, err := e.latestCadenceStart(j, start, targetStart, reserved)
+			candidate, ok, err := e.latestStart(j, start, targetStart, reserved)
 			if err != nil {
 				return err
 			}
@@ -453,61 +465,46 @@ func (e *engine) place(j Job, index int, alg Algorithm) error {
 	if !placementDeadline.After(e.scenario.GeneratedAt) {
 		placementDeadline = e.end
 	}
-	for start.Add(reserved).Equal(placementDeadline) || start.Add(reserved).Before(placementDeadline) {
-		if err := e.ctx.Err(); err != nil {
-			return err
-		}
-		if end, ok := e.nextPolicyInterval(start, reserved, j.Windows, j.Blackouts); !ok {
-			break
-		} else if end.After(start) {
-			start = end
-			continue
-		}
-		if start.Add(reserved).After(e.end) {
-			break
-		}
-		conflict, resource, next, err := e.conflict(start, start.Add(reserved), j.Requirements)
-		if err != nil {
-			return err
-		}
-		if !conflict {
-			d.Scheduled = true
-			d.Start = start
-			d.Finish = start.Add(reserved)
-			d.Slack = j.Deadline.Sub(d.Finish)
-			d.Status = "SCHEDULED"
-			d.Reasons = append(d.Reasons, "all configured resource capacities available for estimated interval")
-			if backward || ((alg == CadenceEDF || alg == BufferedCadenceEDF) && j.MaxCompletionInterval > 0 && j.Occurrence > 0) {
-				if cadenceShifted {
-					d.Reasons = append(d.Reasons, "cadence target shifted earlier because "+cadenceShiftReason)
-				} else if d.Finish.Equal(cadenceTargetFinish) {
-					d.Reasons = append(d.Reasons, "policy deadline completion target reached; reserved completion is the planning finish")
-				} else {
-					d.Reasons = append(d.Reasons, "cadence target unresolved: earliest feasible placement does not reach the policy interval deadline")
-				}
+	found, ok, blockedBy, err := e.earliestStart(j, start, placementDeadline, reserved)
+	if err != nil {
+		return err
+	}
+	for _, resource := range blockedBy {
+		d.Reasons = append(d.Reasons, "resource capacity reached: "+resource)
+	}
+	if ok {
+		start = found
+		d.Scheduled = true
+		d.Start = start
+		d.Finish = start.Add(reserved)
+		d.Slack = j.Deadline.Sub(d.Finish)
+		d.Status = "SCHEDULED"
+		d.Reasons = append(d.Reasons, "all configured resource capacities available for estimated interval")
+		if backward || ((alg == CadenceEDF || alg == BufferedCadenceEDF) && j.MaxCompletionInterval > 0 && j.Occurrence > 0) {
+			if cadenceShifted {
+				d.Reasons = append(d.Reasons, "cadence target shifted earlier because "+cadenceShiftReason)
+			} else if d.Finish.Equal(cadenceTargetFinish) {
+				d.Reasons = append(d.Reasons, "policy deadline completion target reached; reserved completion is the planning finish")
+			} else {
+				d.Reasons = append(d.Reasons, "cadence target unresolved: earliest feasible placement does not reach the policy interval deadline")
 			}
-			if !j.Deadline.After(e.scenario.GeneratedAt) {
-				d.Reasons = append(d.Reasons, "safe catch-up placement; original missed deadline retained")
-			}
-			if alg == BufferedCadenceEDF && j.CompletionSafetyMargin > 0 {
-				d.Reasons = append(d.Reasons, "reserved interval includes an explicit completion safety margin; this is not a guarantee")
-			}
-			if d.Finish.After(j.Deadline) {
-				d.Status = "OVERDUE"
-				d.Reasons = append(d.Reasons, "reserved finish exceeds deadline")
-			}
-			e.reserve(j.ID, d.Start, d.Finish, j.Requirements)
-			e.decisions[j.ID] = d
-			return nil
 		}
-		d.Reasons = appendUnique(d.Reasons, "resource capacity reached: "+resource)
-		if !next.After(start) {
-			break
+		if !j.Deadline.After(e.scenario.GeneratedAt) {
+			d.Reasons = append(d.Reasons, "safe catch-up placement; original missed deadline retained")
 		}
-		start = next
+		if alg == BufferedCadenceEDF && j.CompletionSafetyMargin > 0 {
+			d.Reasons = append(d.Reasons, "reserved interval includes an explicit completion safety margin; this is not a guarantee")
+		}
+		if d.Finish.After(j.Deadline) {
+			d.Status = "OVERDUE"
+			d.Reasons = append(d.Reasons, "reserved finish exceeds deadline")
+		}
+		e.reserve(j.ID, d.Start, d.Finish, j.Requirements)
+		e.decisions[j.ID] = d
+		return nil
 	}
 	d.Status = "HEURISTIC_UNSCHEDULED"
-	d.Reasons = appendUnique(d.Reasons, "no feasible interval found by deterministic heuristic")
+	d.Reasons = append(d.Reasons, "no feasible interval found by deterministic heuristic")
 	if !j.Deadline.After(e.scenario.GeneratedAt) {
 		d.Status = "OVERDUE_UNSCHEDULED"
 		d.Reasons = append(d.Reasons, "policy completion deadline passed before planning horizon")
@@ -618,10 +615,8 @@ func (e *engine) move(job Job, earliest, finish time.Time) error {
 		return err
 	}
 	d := e.decisions[job.ID]
-	for _, q := range job.Requirements {
-		e.calendars[q.ResourceID].remove(allocation{start: d.Start, end: d.Finish, units: q.Units, id: job.ID})
-	}
-	start, ok, err := e.latestCadenceStart(job, earliest, finish.Add(-d.ReservedDuration), d.ReservedDuration)
+	e.release(job.ID, d.Start, d.Finish, job.Requirements)
+	start, ok, err := e.latestStart(job, earliest, finish.Add(-d.ReservedDuration), d.ReservedDuration)
 	if err != nil {
 		return err
 	}
@@ -740,15 +735,8 @@ func repairPolicySchedule(ctx context.Context, s Scenario, plan Plan) (Plan, err
 		if latestStart.Before(earliest) || !latestStart.After(current.Start) {
 			continue
 		}
-		for _, requirement := range job.Requirements {
-			if err := ctx.Err(); err != nil {
-				return Plan{}, err
-			}
-			if cal := calendarEngine.calendars[requirement.ResourceID]; cal != nil {
-				cal.remove(allocation{start: current.Start, end: current.Finish, units: requirement.Units, id: job.ID})
-			}
-		}
-		candidate, repaired, err := calendarEngine.latestRepairStart(job, earliest, latestStart, reservationDuration(job))
+		calendarEngine.release(job.ID, current.Start, current.Finish, job.Requirements)
+		candidate, repaired, err := calendarEngine.latestStart(job, maxTime(earliest, latestStart.Add(-2*reservationDuration(job))), latestStart, reservationDuration(job))
 		if err != nil {
 			return Plan{}, err
 		}
@@ -776,138 +764,6 @@ func repairPolicySchedule(ctx context.Context, s Scenario, plan Plan) (Plan, err
 	return plan, nil
 }
 
-func (e *engine) latestRepairStart(job Job, earliest, target time.Time, duration time.Duration) (time.Time, bool, error) {
-	lower := maxTime(earliest, target.Add(-2*duration))
-	upperFinish := target.Add(duration)
-	candidates := map[int64]time.Time{target.UnixNano(): target, lower.UnixNano(): lower}
-	add := func(at time.Time) {
-		if !at.Before(lower) && !at.After(target) {
-			candidates[at.UnixNano()] = at
-		}
-	}
-	for _, requirement := range job.Requirements {
-		if err := e.ctx.Err(); err != nil {
-			return time.Time{}, false, err
-		}
-		if cal := e.calendars[requirement.ResourceID]; cal != nil {
-			allocations, err := cal.overlappingContext(e.ctx, lower, upperFinish, nil)
-			if err != nil {
-				return time.Time{}, false, err
-			}
-			for _, allocation := range allocations {
-				add(allocation.start.Add(-duration))
-				add(allocation.end)
-			}
-		}
-	}
-	for _, window := range job.Windows {
-		add(window.Start.UTC())
-		add(window.End.UTC().Add(-duration))
-	}
-	for _, blackout := range job.Blackouts {
-		add(blackout.Start.UTC().Add(-duration))
-		add(blackout.End.UTC())
-	}
-	ordered := make([]time.Time, 0, len(candidates))
-	for _, candidate := range candidates {
-		ordered = append(ordered, candidate)
-	}
-	sort.Slice(ordered, func(i, j int) bool { return ordered[i].After(ordered[j]) })
-	for _, candidate := range ordered {
-		if err := e.ctx.Err(); err != nil {
-			return time.Time{}, false, err
-		}
-		finish := candidate.Add(duration)
-		if !withinWindow(candidate, finish, job.Windows) || overlapsBlackout(candidate, finish, job.Blackouts) {
-			continue
-		}
-		conflict, _, _, err := e.conflict(candidate, finish, job.Requirements)
-		if err != nil {
-			return time.Time{}, false, err
-		}
-		if !conflict {
-			return candidate, true, nil
-		}
-	}
-	return time.Time{}, false, nil
-}
-
-// latestCadenceStart returns the latest feasible start no later than the
-// requested cadence target. Resource calendar endpoints form the finite set of
-// points at which feasibility can change for a non-preemptive interval.
-func (e *engine) latestCadenceStart(j Job, earliest, target time.Time, duration time.Duration) (time.Time, bool, error) {
-	for bound := target; !bound.Before(earliest); {
-		if err := e.ctx.Err(); err != nil {
-			return time.Time{}, false, err
-		}
-		finishBound := bound.Add(duration)
-		lower := maxTime(earliest, bound.Add(-duration))
-		candidates := map[int64]time.Time{lower.UnixNano(): lower, bound.UnixNano(): bound}
-		add := func(t time.Time) {
-			if !t.Before(lower) && !t.After(bound) {
-				candidates[t.UnixNano()] = t
-			}
-		}
-		for _, requirement := range j.Requirements {
-			if err := e.ctx.Err(); err != nil {
-				return time.Time{}, false, err
-			}
-			if cal := e.calendars[requirement.ResourceID]; cal != nil {
-				allocations, err := cal.overlappingContext(e.ctx, lower, finishBound, nil)
-				if err != nil {
-					return time.Time{}, false, err
-				}
-				for _, allocation := range allocations {
-					add(allocation.start.Add(-duration))
-					add(allocation.end)
-				}
-			}
-		}
-		for _, window := range j.Windows {
-			add(window.Start.UTC())
-			add(window.End.UTC().Add(-duration))
-		}
-		for _, blackout := range j.Blackouts {
-			add(blackout.Start.UTC().Add(-duration))
-			add(blackout.End.UTC())
-		}
-		ordered := make([]time.Time, 0, len(candidates))
-		for _, candidate := range candidates {
-			ordered = append(ordered, candidate)
-		}
-		sort.Slice(ordered, func(i, j int) bool { return ordered[i].After(ordered[j]) })
-		for _, candidate := range ordered {
-			if err := e.ctx.Err(); err != nil {
-				return time.Time{}, false, err
-			}
-			finish := candidate.Add(duration)
-			if !withinWindow(candidate, finish, j.Windows) || overlapsBlackout(candidate, finish, j.Blackouts) {
-				continue
-			}
-			conflict, _, _, err := e.conflict(candidate, finish, j.Requirements)
-			if err != nil {
-				return time.Time{}, false, err
-			}
-			if !conflict {
-				return candidate, true, nil
-			}
-		}
-		if lower.Equal(earliest) {
-			break
-		}
-		bound = lower
-	}
-	return time.Time{}, false, nil
-}
-
-func appendUnique(a []string, v string) []string {
-	for _, x := range a {
-		if x == v {
-			return a
-		}
-	}
-	return append(a, v)
-}
 func (e *engine) conflict(start, end time.Time, reqs []Requirement) (bool, string, time.Time, error) {
 	next := time.Time{}
 	name := ""

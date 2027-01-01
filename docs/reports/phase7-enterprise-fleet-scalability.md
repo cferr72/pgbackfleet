@@ -531,7 +531,7 @@ The same criteria were measured at 500 and 1,000 targets, on commit `25b2847` fo
 | Start, after | 16.9 s | 37.8 s |
 | TUI resident memory with a plan, after | 174.6 MiB | 315.2 MiB |
 
-There is no limit for the start and for the plan. Keys work during the calculation. The time of one strategy still grows faster than the number of jobs; that was not corrected.
+There is no limit for the start and for the plan. Keys work during the calculation. The time of one strategy still grows faster than the number of jobs; that was not corrected. (Corrected afterwards: on 2027-01-01 one run on a 500-target history with 4,000 jobs showed the first plan after 1.4 s, and after 20.3 s without the correction.)
 
 **Method.** `scripts/phase7-transport-campaign.py`, `scripts/phase7-tui-acceptance.py`, and `scripts/phase7-clone-fleet.py`, which makes the larger fleets from the history of the 24-hour soak. Records: [collection](../../reports/phase7i/ssh-500-1000.jsonl), [TUI](../../reports/phase7i/tui-500-1000.json). As at 250 targets, the collections ended with exit code 2 because the emulated backup is older than the policy allows; all repositories answered in every run.
 
