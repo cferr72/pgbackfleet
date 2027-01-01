@@ -93,6 +93,8 @@ type ScheduleSnapshot struct {
 	GeneratedAt      time.Time
 	Err              string
 	Issues           []planning.Issue
+	use              *resourceUse
+	attempts         *attemptCounts
 }
 
 type repoFixture struct {

@@ -120,9 +120,41 @@ func (a SSHAdapter) run(ctx context.Context, host config.Host, target config.Tar
 		return result, &CommandError{Command: command[0], ExitCode: code, OutputLimitExceeded: true, Cause: ErrOutputLimit}
 	}
 	if err != nil {
-		return result, &CommandError{Command: command[0], ExitCode: code, TimedOut: errors.Is(err, context.DeadlineExceeded), Cause: err}
+		return result, &CommandError{Command: command[0], ExitCode: code, TimedOut: errors.Is(err, context.DeadlineExceeded), Reason: sshFailure(code, rawErr), Cause: err}
 	}
 	return result, nil
+}
+
+// sshFailure names the cause of a failure before pgBackRest started, or returns
+// an empty text when it is not known. The result never contains text from
+// stderr, which can hold addresses, users and remote messages. The cause is a
+// hint for the operator: a remote command can also end with these statuses.
+func sshFailure(code int, stderr []byte) string {
+	switch code {
+	case 127: // the status of a POSIX shell that does not find the command
+		return "pgBackRest was not found on the host"
+	case 255: // the status of ssh for its own errors
+	default:
+		return ""
+	}
+	// The cause is the last message, after banners and details.
+	lines := strings.Split(string(stderr), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		switch {
+		case strings.HasPrefix(line, "ssh: connect to host "):
+			return "SSH connection failed: the host could not be reached"
+		case strings.HasPrefix(line, "ssh: Could not resolve hostname "):
+			return "SSH connection failed: the host name could not be resolved"
+		case line == "Host key verification failed.":
+			return "SSH connection failed: the host key is unknown or has changed"
+		case strings.Contains(line, ": Permission denied ("), strings.HasSuffix(line, "Too many authentication failures"):
+			return "SSH connection failed: authentication was refused"
+		case strings.HasPrefix(line, "Connection closed by "), strings.HasPrefix(line, "Connection reset by "):
+			return "SSH connection failed: the connection was closed"
+		}
+	}
+	return ""
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }

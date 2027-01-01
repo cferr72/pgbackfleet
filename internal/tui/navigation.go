@@ -573,9 +573,9 @@ func (m Model) selectedResourceJobs() []scheduler.Job {
 	resource := m.Schedule.Scenario.Resources[min(max(0, m.ResourceCursor), len(m.Schedule.Scenario.Resources)-1)].ID
 	result := m.Schedule.Results[min(max(0, m.Schedule.Selected), len(m.Schedule.Results)-1)]
 	out := make([]scheduler.Job, 0)
-	for _, job := range result.Jobs {
-		if hasResource(job.Requirements, resource) {
-			out = append(out, job)
+	for i := range result.Jobs {
+		if hasResource(result.Jobs[i].Requirements, resource) {
+			out = append(out, result.Jobs[i])
 		}
 	}
 	return out

@@ -47,7 +47,10 @@ type CommandError struct {
 	ExitCode            int
 	TimedOut            bool
 	OutputLimitExceeded bool
-	Cause               error
+	// Reason is a constant text for a failure before pgBackRest started. Like
+	// every text of this error it is shown in reports.
+	Reason string
+	Cause  error
 }
 
 func (e *CommandError) Error() string {
@@ -56,6 +59,8 @@ func (e *CommandError) Error() string {
 		return "pgBackRest " + e.command() + " command timed out"
 	case e.OutputLimitExceeded:
 		return "pgBackRest " + e.command() + " output exceeded the configured limit"
+	case e.Reason != "":
+		return e.Reason
 	default:
 		return fmt.Sprintf("pgBackRest %s exited with status %d", e.command(), e.ExitCode)
 	}

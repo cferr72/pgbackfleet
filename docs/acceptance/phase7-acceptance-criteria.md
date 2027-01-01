@@ -38,7 +38,7 @@ These are decisions made after the kickoff. They are not recovered criteria.
 | 500 | **NO-GO** | Nothing was requalified at this size |
 | 1,000 | **NO-GO** | Nothing was requalified at this size; the scheduler memory limit is met on synthetic input only, which was not accepted as sufficient (OP-1) |
 
-The table shows the decisions as they were taken. Measurements at 500 and 1,000 targets were made afterwards, on the same day: see the [report](../reports/phase7-enterprise-fleet-scalability.md#500-and-1000-target-measurements-2026-12-31). They do not change the decisions, and OP-1 stays open.
+The table shows the decisions as they were taken. Measurements at 500 and 1,000 targets were made afterwards, on the same day: see the [report](../reports/phase7-enterprise-fleet-scalability.md#500-and-1000-target-measurements-2026-12-31). They do not change the decisions, and OP-1 stays open. The measurements that were still missing, and a repeated fault campaign at 250 targets, followed on [2027-01-01](../reports/phase7-enterprise-fleet-scalability.md#remaining-500-and-1000-target-measurements-2027-01-01).
 
 The owner took the 250-target decision knowing that this evidence is incomplete:
 

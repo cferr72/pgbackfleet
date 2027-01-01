@@ -1779,7 +1779,7 @@ func renderResourcesViewport(m Model, layout screenLayout) []string {
 		return fillViewport([]string{sectionHeader("Resources", width), "No resource capacities are configured."}, height, width)
 	}
 	selected := min(max(0, m.ResourceCursor), len(resources)-1)
-	peaks := resourcePeaks(m, result)
+	peaks := resourceUseOf(m, result).peaks
 	if width < 120 && m.Focus == 2 {
 		return resourceDetailLines(m, result, resources[selected], peaks[resources[selected].ID], width, height)
 	}
@@ -1872,6 +1872,34 @@ func resourceTableRow(width int, mark, id, capacity, plan, sim string) string {
 // resourcePeak is the highest use of one resource, in tokens.
 type resourcePeak struct{ planned, simulated int }
 
+// resourceUse is what the Resources screen needs from a whole plan. It is kept
+// with the snapshot, because every key press draws the screen again.
+type resourceUse struct {
+	jobs         []scheduler.Job
+	decisions    []scheduler.Decision
+	executions   []simulation.Execution
+	reservations []scheduler.Reservation
+	requirements map[string][]scheduler.Requirement
+	peaks        map[string]resourcePeak
+}
+
+func resourceUseOf(m Model, result StrategyResult) *resourceUse {
+	reservations := m.Schedule.Scenario.Reservations
+	if last := m.Schedule.use; last != nil && sameSlice(last.jobs, result.Jobs) && sameSlice(last.decisions, result.Plan.Decisions) && sameSlice(last.executions, result.Simulation.Executions) && sameSlice(last.reservations, reservations) {
+		return last
+	}
+	m.Schedule.use = &resourceUse{result.Jobs, result.Plan.Decisions, result.Simulation.Executions, reservations, jobRequirements(result), resourcePeaks(m, result)}
+	return m.Schedule.use
+}
+
+func jobRequirements(result StrategyResult) map[string][]scheduler.Requirement {
+	requirements := make(map[string][]scheduler.Requirement, len(result.Jobs))
+	for i := range result.Jobs {
+		requirements[result.Jobs[i].ID] = result.Jobs[i].Requirements
+	}
+	return requirements
+}
+
 // resourcePeaks reads the plan once for all resources: a large fleet has thousands
 // of jobs, and the screen shows many resources after every key press.
 func resourcePeaks(m Model, result StrategyResult) map[string]resourcePeak {
@@ -1887,10 +1915,7 @@ func resourcePeaks(m Model, result StrategyResult) map[string]resourcePeak {
 			use[req.ResourceID] = append(use[req.ResourceID], interval{id, start, end, planned, req.Units})
 		}
 	}
-	requirements := make(map[string][]scheduler.Requirement, len(result.Jobs))
-	for i := range result.Jobs {
-		requirements[result.Jobs[i].ID] = result.Jobs[i].Requirements
-	}
+	requirements := jobRequirements(result)
 	for i := range result.Plan.Decisions {
 		if decision := &result.Plan.Decisions[i]; decision.Scheduled {
 			add(decision.JobID, decision.Start, decision.Finish, true, requirements[decision.JobID])
@@ -1992,18 +2017,16 @@ func resourceTracks(m Model, result StrategyResult, resourceID string) (string, 
 		planned[i] = '·'
 		simulated[i] = '·'
 	}
-	jobs := map[string]scheduler.Job{}
-	for _, job := range result.Jobs {
-		jobs[job.ID] = job
-	}
+	requirements := resourceUseOf(m, result).requirements
 	base, horizon := m.Schedule.Scenario.GeneratedAt, m.Schedule.Horizon
-	for _, d := range result.Plan.Decisions {
-		job := jobs[d.JobID]
-		if d.Scheduled && hasResource(job.Requirements, resourceID) {
+	for i := range result.Plan.Decisions {
+		d := &result.Plan.Decisions[i]
+		if d.Scheduled && hasResource(requirements[d.JobID], resourceID) {
 			paintTimeline(planned, d.Start, d.Finish, base, horizon, 'P')
 		}
 	}
-	for _, x := range result.Simulation.Executions {
+	for i := range result.Simulation.Executions {
+		x := &result.Simulation.Executions[i]
 		if hasResource(x.Requirements, resourceID) {
 			mark := 'A'
 			if x.External {
@@ -2142,7 +2165,49 @@ func unresolvedIntervals(m Model, r StrategyResult) int {
 	return count
 }
 
-func writeOutcomeSummary(b *strings.Builder, r StrategyResult) {
+// attemptCounts summarizes a simulation. It is kept with the snapshot for the same
+// reason as resourceUse.
+type attemptCounts struct {
+	events                          []simulation.Event
+	executions                      []simulation.Execution
+	completed, external, incomplete int
+}
+
+func attemptCountsOf(m Model, r StrategyResult) *attemptCounts {
+	if last := m.Schedule.attempts; last != nil && sameSlice(last.events, r.Simulation.Events) && sameSlice(last.executions, r.Simulation.Executions) {
+		return last
+	}
+	m.Schedule.attempts = countAttempts(r.Simulation)
+	return m.Schedule.attempts
+}
+
+func countAttempts(simulated simulation.Result) *attemptCounts {
+	completed := map[string]bool{}
+	type attempt struct {
+		job    string
+		number int
+	}
+	success := map[attempt]bool{}
+	for i := range simulated.Events {
+		event := &simulated.Events[i]
+		if event.Kind == "completed" && !event.External {
+			completed[event.JobID] = true
+			success[attempt{event.JobID, event.Attempt}] = true
+		}
+	}
+	external, incomplete := 0, 0
+	for i := range simulated.Executions {
+		x := &simulated.Executions[i]
+		if x.External {
+			external++
+		} else if !success[attempt{x.JobID, x.Attempt}] {
+			incomplete++
+		}
+	}
+	return &attemptCounts{simulated.Events, simulated.Executions, len(completed), external, incomplete}
+}
+
+func writeOutcomeSummary(b *strings.Builder, m Model, r StrategyResult) {
 	fmt.Fprintf(b, "Planned scheduled jobs=%d · projected policy findings=%d\n", r.Metrics.Scheduled, countSchedulerCode(r.Validation, "projected_policy_interval"))
 	fmt.Fprintf(b, "Planned deadline misses=%d · unscheduled obligations=%d · resource conflicts=%d\n", countSchedulerCode(r.Validation, "deadline_violation"), countSchedulerCode(r.Validation, "missing_required_job"), countSchedulerCode(r.Validation, "resource_capacity")+countSchedulerCode(r.Validation, "external_reservation_conflict"))
 	if !r.Simulated {
@@ -2151,26 +2216,7 @@ func writeOutcomeSummary(b *strings.Builder, r StrategyResult) {
 		fmt.Fprintln(b, "External reservations=N/A · failed or incomplete attempts=N/A")
 		return
 	}
-	completed := map[string]bool{}
-	type attempt struct {
-		job    string
-		number int
-	}
-	success := map[attempt]bool{}
-	for _, event := range r.Simulation.Events {
-		if event.Kind == "completed" && !event.External {
-			completed[event.JobID] = true
-			success[attempt{event.JobID, event.Attempt}] = true
-		}
-	}
-	external, incomplete := 0, 0
-	for _, x := range r.Simulation.Executions {
-		if x.External {
-			external++
-		} else if !success[attempt{x.JobID, x.Attempt}] {
-			incomplete++
-		}
-	}
+	counts := attemptCountsOf(m, r)
 	schedulerViolations, externalViolations := 0, 0
 	for _, v := range r.Simulation.Validation {
 		switch v.Code {
@@ -2180,9 +2226,9 @@ func writeOutcomeSummary(b *strings.Builder, r StrategyResult) {
 			externalViolations++
 		}
 	}
-	fmt.Fprintf(b, "Simulated completed jobs=%d · simulated missed obligations=%d\n", len(completed), r.Simulation.Missed)
+	fmt.Fprintf(b, "Simulated completed jobs=%d · simulated missed obligations=%d\n", counts.completed, r.Simulation.Missed)
 	fmt.Fprintf(b, "Simulated scheduler conflicts=%d · external/outage conflicts=%d\n", schedulerViolations, externalViolations)
-	fmt.Fprintf(b, "External reservations=%d · failed or incomplete attempts=%d\n", external, incomplete)
+	fmt.Fprintf(b, "External reservations=%d · failed or incomplete attempts=%d\n", counts.external, counts.incomplete)
 }
 
 func writeSelectedStrategySummary(b *strings.Builder, m Model) {
@@ -2244,7 +2290,7 @@ func writeStrategySummary(b *strings.Builder, m Model, r StrategyResult) {
 			fmt.Fprintf(b, "Selected job expected completion=%s · reserved completion=%s · policy deadline=%s\n", decision.Start.Add(decision.EstimatedDuration).UTC().Format("01-02 15:04"), decision.Finish.UTC().Format("01-02 15:04"), decision.Deadline.UTC().Format("01-02 15:04"))
 		}
 	}
-	writeOutcomeSummary(b, r)
+	writeOutcomeSummary(b, m, r)
 	if r.Simulated && r.SimulationBasis != "" {
 		fmt.Fprintf(b, "Simulation basis: %s\n", r.SimulationBasis)
 	}

@@ -1,0 +1,9 @@
+{"run": "collect", "targets": 1000, "wall_seconds": 90.91, "user_cpu_seconds": 37.1, "peak_rss_bytes": 119705600, "exit_code": 0}
+{"run": "edf-1", "targets": 1000, "wall_seconds": 44.42, "user_cpu_seconds": 35.69, "peak_rss_bytes": 82124800, "exit_code": 0}
+{"run": "edf-2", "targets": 1000, "wall_seconds": 39.16, "user_cpu_seconds": 36.29, "peak_rss_bytes": 68624384, "exit_code": 0}
+{"run": "edf-3", "targets": 1000, "wall_seconds": 38.8, "user_cpu_seconds": 35.8, "peak_rss_bytes": 75251712, "exit_code": 0}
+{"run": "validate-edf", "targets": 1000, "wall_seconds": 43.58, "user_cpu_seconds": 38.88, "peak_rss_bytes": 68907008, "exit_code": 2}
+{"run": "flexible-target-1", "targets": 1000, "wall_seconds": 38.96, "user_cpu_seconds": 36.12, "peak_rss_bytes": 70017024, "exit_code": 0}
+{"run": "flexible-target-2", "targets": 1000, "wall_seconds": 38.84, "user_cpu_seconds": 36.09, "peak_rss_bytes": 84672512, "exit_code": 0}
+{"run": "flexible-target-3", "targets": 1000, "wall_seconds": 39.26, "user_cpu_seconds": 36.46, "peak_rss_bytes": 85901312, "exit_code": 0}
+{"run": "validate-flexible-target", "targets": 1000, "wall_seconds": 41.02, "user_cpu_seconds": 36.79, "peak_rss_bytes": 76345344, "exit_code": 0}

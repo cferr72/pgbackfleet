@@ -24,6 +24,8 @@ Collection controls include `--max-concurrency`, `--per-host-concurrency`, and `
 
 Exit codes: `0` with no policy FAIL/UNKNOWN; `1` for usage/config/selection errors; `2` for policy FAIL; `3` for collection or policy evidence UNKNOWN.
 
+When an SSH collection fails before pgBackRest starts, `collection_errors` names the likely cause: host not reached, host name not resolved, unknown or changed host key, authentication refused, connection closed, or pgBackRest not found. Other failures show the exit status. The text of the remote or SSH error is never shown.
+
 ## Configured schedules
 
 `schedule recommend`, `compare` and `validate` accept `--config FILE`. `schedule explain` does not. `--history FILE` opens an existing history database read-only, and `--horizon` takes `24h` (default), `7d`, `30d` or a positive Go duration. With `--config`, `recommend` and `compare` support text and JSON output, not CSV.
