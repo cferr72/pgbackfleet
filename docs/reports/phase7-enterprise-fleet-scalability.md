@@ -543,3 +543,27 @@ There is no limit for the start and for the plan. Keys work during the calculati
 - There was no soak at these sizes, the degraded network profile was not run, and scheduler memory was not measured again.
 
 The fleet decisions do not change: 500 and 1,000 targets remain NO-GO until the owner reviews this evidence.
+
+### Remaining 500 and 1,000 target measurements (2027-01-01)
+
+These are the measurements that were missing on 2026-12-31, on commit `b785d2f` and the same hardware. Records: [collection](../../reports/phase7l/ssh-degraded-500-1000.jsonl), [plans](../../reports/phase7l/schedule-1000.jsonl), [TUI](../../reports/phase7l/tui-1000.json), [faults](../../reports/phase7l/faults-250.jsonl).
+
+| Measurement | 500 targets | 1,000 targets |
+|---|---:|---:|
+| Collection, Degraded profile, 4 runs each | 42.8–100.9 s | 86.4–203.5 s |
+| Collection peak RSS, Degraded profile | 45.4 MiB | 70.6 MiB |
+| Repositories that answered, Degraded profile | 975–976 of 1,000 | 1,950 of 2,000 |
+| Plan peak RSS, EDF / `flexible-target`, 3 runs each | not measured | 78.3 / 81.9 MiB (limit 500 MiB) |
+| Hard-constraint violations, EDF / `flexible-target` | not measured | 0 / 0 |
+| First plan in the TUI, 3 runs | 1.4 s (one run) | 4.1–4.8 s, before 68.6 s |
+| Goroutines after 2 / 12 completed refreshes | not measured | 24 / 24 |
+| TUI resident memory after 2 / 12 completed refreshes | not measured | 76.5 / 82.9 MiB |
+
+- **Degraded profile.** One emulated host interrupts every fifth command and one is slow. The missing answers are the interrupted commands. With 4 connections and 1 per host, 1,000 targets took 203.5 s; the limit of 180 s applies to the clean profiles only.
+- **Plans.** The history had 1,620,160 backup observations and was brought up to date by one collection of 1,000 targets from the two real lab containers (90.9 s, no error). Each plan had 8,000 jobs in 30 days, all scheduled. EDF had 2,000 `projected_policy_interval` findings, `flexible-target` none.
+- **TUI response.** Before a correction the P95 in three runs was 49.5, 33.5 and 49.8 ms, with a limit of 50 ms: the Resources screen read the whole plan again after every key press. What it needs is now kept with the plan, and the P95 is 17.5, 17.2 and 33.1 ms, highest single value 34.2 ms. 1,200 drawings of five screens were identical before and after.
+- **Faults.** At 250 targets one of eight hosts returned malformed JSON, too much output or an error status, was unreachable, refused authentication or had an unknown host key. In every case the other hosts gave all 438 answers, all 31 targets of the failing host were `UNKNOWN`, and the collection ended within 20 s. The last three cases had the same message; they now have different ones.
+
+**What this does not show.** The history is still cloned, so OP-1 stays open. The SSH endpoints of the Degraded profile and of the faults are eight local containers. No 24-hour soak has passed at these sizes: the one at 500 targets failed on 2027-01-01 after 19 hours because of the growth of the write-ahead log, which was corrected afterwards, and it has not been repeated yet.
+
+The fleet decisions do not change.
