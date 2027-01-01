@@ -18,6 +18,8 @@ from pathlib import Path
 CHECKPOINT_HOURS = (1, 4, 8, 12, 24)
 # Least number of jobs per target in a 30-day plan of the lab configuration.
 JOBS_PER_TARGET, RECURRING_PER_TARGET = 8, 6
+# No process uses the history after a cycle, so its write-ahead log must be small.
+MAX_WAL_BYTES = 64 * 1024 * 1024
 
 
 def utc_now() -> str:
@@ -182,6 +184,8 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
             check_code, check_metrics = run_logged([str(binary), "history", "check", "--database", str(database)], Path(str(prefix) + "-integrity.out"), Path(str(prefix) + "-integrity.err"))
             elapsed = active_base + time.time() - process_started
             row = {"kind": "cycle", "cycle": cycle, "at": utc_now(), "elapsed_seconds": elapsed, "collection_seconds": time.monotonic() - started_cycle, "controlled_failure": failing, "collection_exit": code, "reader_exit": reader_code, "schedule_exit": schedule_code, "integrity_exit": check_code, "collection": metrics, "reader": reader_metrics, "schedule": schedule_metrics, "integrity": check_metrics, "database_bytes": database.stat().st_size if database.exists() else 0}
+            wal = Path(str(database) + "-wal")
+            row["wal_bytes"] = wal.stat().st_size if wal.exists() else 0
             row.update({"schedule_audit": schedule_audit, "schedule_error": schedule_error,
                         "validation_exit": validation_code, "validation": validation_metrics})
             with rows_path.open("a") as stream:
@@ -195,6 +199,8 @@ def run_soak(binary: Path, config: Path, fault_config: Path, database: Path, sta
             if (code != (3 if failing else 0) or reader_code != 0 or schedule_code != 0 or
                     check_code != 0 or schedule_error):
                 raise RuntimeError(f"cycle {cycle} failed acceptance checks: {schedule_error or 'unexpected command exit'}")
+            if row["wal_bytes"] > MAX_WAL_BYTES:
+                raise RuntimeError(f"cycle {cycle} left a write-ahead log of {row['wal_bytes']} bytes")
             for hours in CHECKPOINT_HOURS:
                 if elapsed >= hours * 3600 and hours not in recorded:
                     checkpoint = {"kind": "checkpoint", "checkpoint_hours": hours, "actual_elapsed_seconds": elapsed, "at": utc_now(), "cycle": cycle, "database_bytes": row["database_bytes"], "last_cycle_status": row}

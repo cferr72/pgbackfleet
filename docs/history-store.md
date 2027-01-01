@@ -63,6 +63,12 @@ pgBackFleet does not delete these backup files. Remove old ones under your own r
 
 To restore, stop every pgBackFleet process that uses the database, move `history.db` and any `history.db-wal` and `history.db-shm` files away together, and copy the backup file to `history.db` with permissions `0600`.
 
+## Write-ahead log
+
+While the history is in use, new data is first written to `history.db-wal`. Commands that read the history also have to read this file. When a command closes the history and the log is larger than 16 MiB, pgBackFleet copies it into `history.db` and empties it. Commands that only read, such as `history export`, do this too if they have write permission on the files; they change no stored evidence.
+
+The log cannot be emptied while another process reads or writes. If reads overlap all the time, with no moment in which the history is closed, the log continues to grow. Leave a pause between long exports.
+
 ## Estimation semantics
 
 Successful duration evidence is selected as-of the requested planning time. Error/failed records, absent durations, invalid timestamps, and future observations are excluded. Duplicate snapshots of one backup count once. Estimators are separated by cluster, physical repository, and backup type. Available methods are last successful, rolling median, P75, P90, EWMA, size-adjusted with sufficient evidence, and configured fallback. The planning duration is at least P90 when history is sufficiently large; this is a conservative heuristic, not a runtime guarantee. Missing evidence remains labeled as fallback/synthetic rather than measured.
